@@ -61,7 +61,7 @@ static void pgoHandle(PgpEvent ev, uint8_t shakes, uint32_t now) {
     } else if (pts) {
       sfxPlay(SFX_MEDAL);
     }
-    Serial.printf("go+: %s (%u) +%u pts, hoy %u/%u\n", pgpEventName(ev), shakes, pts, pet.pgoCatch, pet.pgoSpin);
+    Serial.printf("go+: %s (%u) +%u pts, caught %u spun %u\n", pgpEventName(ev), shakes, pts, pet.pgoCatch, pet.pgoSpin);
   } else if (ev == PGP_EV_BAG_FULL || ev == PGP_EV_BOX_FULL || ev == PGP_EV_BALLS_EMPTY) {
     if (principal && (int32_t)(now - pgoNextFullSay) >= 0) {
       pgoNextFullSay = now + PGO_FULL_SAY_MS;
@@ -85,6 +85,11 @@ void pgoInject(uint8_t ev) {
 
 // loop(): what arrives from the emulator, and what happened while nobody was looking
 void pgoTick(uint32_t now) {
+  // turned on or off (page, console or auto-off): the caught/spun/fled counts start again
+  static int8_t lastOn = -1;
+  bool on = pgpEnabled();
+  if (lastOn >= 0 && on != (bool)lastOn) pet.pgoResetCounts();
+  lastOn = on;
   PgpEvent ev;
   uint8_t shakes;
   while (pgpTake(ev, shakes)) pgoHandle(ev, shakes, now);

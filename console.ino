@@ -649,7 +649,7 @@ void consolePgo(String a) {
         break;
       }
     if (!n) Serial.println("PGO EV caught|spun|fled|bag|box|balls|hi|off [n]");
-    Serial.printf("go+: today %u caught, %u spun, %u fled, %u/%u points, %u/%u items\n", pet.pgoCatch, pet.pgoSpin,
+    Serial.printf("go+: since on %u caught, %u spun, %u fled; today %u/%u points, %u/%u items\n", pet.pgoCatch, pet.pgoSpin,
                   pet.pgoFled, pet.pgoPts, PGO_PTS_MAX, pet.pgoItems, PGO_ITEMS_MAX);
   } else if (a != "STATUS" && a.length()) {
     Serial.println("PGO ON | OFF | STATUS | DEV [n] | IDLE s | CATCH 0/1 | SPIN 0/1 | PAGE | EV caught|spun|fled|bag|box|balls|hi|off [n]");

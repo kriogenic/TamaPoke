@@ -331,7 +331,8 @@ public:
   uint16_t rewardDay = 0;                  // home reward: day
   uint8_t rewardPts = 0;                   // and the points already given that day (stays at 255)
   uint16_t pgoDay = 0;                     // Pokemon GO Plus: day
-  uint16_t pgoCatch = 0, pgoSpin = 0, pgoFled = 0;  // and today's counts
+  uint16_t pgoCatch = 0, pgoSpin = 0, pgoFled = 0;  // today's counts since it was turned on/off
+  uint16_t pgoActs = 0;                    // today's catches + spins, for the points (the toggle keeps it)
   uint8_t pgoPts = 0, pgoItems = 0;        // points and items already given today
   bool ptReport = false;                   // there's a summary of last week to show
   // for the animation: what it ate last (FOOD_*) and how many times it has played
@@ -434,6 +435,7 @@ public:
   // item the item the stop brought (0xFF = none). Anything else does nothing
   uint8_t pgoEvent(uint8_t ev, uint8_t &item);
   void pgoRollDay();                      // moves today's count to a new day if due
+  void pgoResetCounts();                  // Go Plus turned on or off: caught/spun/fled back to 0
   // chess sync: medals for the companion that was present
   void chessMedals(uint16_t wins, bool record);
   // leisure (fun.ino / fun.h)

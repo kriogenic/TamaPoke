@@ -3086,6 +3086,36 @@ TEST(points, pokemon_go_plus_un_punto_cada_5_y_tope_diario) {
   CHECK_EQ((int)b.pgoEvent(PGP_EV_CAUGHT, item), 1);  // continues from what was saved
 }
 
+// turning Go Plus on or off zeroes caught/spun/fled, but today's points and cap carry on
+TEST(points, pokemon_go_plus_toggle_resets_counts_not_the_cap) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  p.points = 0;
+  uint8_t item;
+  for (int i = 0; i < 3; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  p.pgoEvent(PGP_EV_FLED, item);
+  p.pgoResetCounts();
+  CHECK_EQ((int)p.pgoCatch, 0);
+  CHECK_EQ((int)p.pgoSpin, 0);
+  CHECK_EQ((int)p.pgoFled, 0);
+  CHECK(p.savePending());
+  p.pgoEvent(PGP_EV_SPUN, item);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);  // 3 before + 2 now: the fifth still gives the point
+  CHECK_EQ((int)p.pgoSpin, 2);
+  for (int i = 0; i < 100; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)p.points, PGO_PTS_MAX);
+  p.pgoResetCounts();  // toggling doesn't reopen today's cap
+  for (int i = 0; i < 20; i++) CHECK_EQ((int)p.pgoEvent(PGP_EV_CAUGHT, item), 0);
+  CHECK_EQ((int)p.points, PGO_PTS_MAX);
+  p.rename("X");  // saves
+  Pet b;
+  b.begin();
+  b.lastSeenEpoch = p.lastSeenEpoch;
+  CHECK_EQ((int)b.pgoCatch, 20);
+  CHECK_EQ((int)b.pgoActs, p.pgoActs);
+}
+
 TEST(points, pokemon_go_plus_alegra_y_trae_objetos_con_tope) {
   Pet p;
   makePet(p, 4);
