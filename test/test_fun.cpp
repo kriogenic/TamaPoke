@@ -1,4 +1,4 @@
-// Ocio (fun.h): que hace cada tipo, el huerto, lo que se saca y las frutas.
+// Leisure (fun.h): what each type does, the garden, what you get and the fruits.
 #include "framework.h"
 #include "../fun.h"
 
@@ -8,12 +8,12 @@ TEST(fun, cada_tipo_tiene_su_ocio) {
   CHECK_EQ((int)funOf(TY_GROUND), (int)FUN_GARDEN);
   CHECK_EQ((int)funOf(TY_WATER), (int)FUN_FISH);
   CHECK_EQ((int)funOf(TY_ICE), (int)FUN_FISH);
-  CHECK_EQ((int)funOf(TY_FIRE), (int)FUN_MINE);  // Charizard: a la mina
+  CHECK_EQ((int)funOf(TY_FIRE), (int)FUN_MINE);  // Charizard: to the mine
   CHECK_EQ((int)funOf(TY_ROCK), (int)FUN_MINE);
   CHECK_EQ((int)funOf(TY_GHOST), (int)FUN_QUEST);
   int n[FUN_COUNT] = {};
   for (int t = 0; t < TY_COUNT; t++) n[funOf(t)]++;
-  for (int f = 0; f < FUN_COUNT; f++) CHECK(n[f] >= 3);  // todos tienen varios tipos
+  for (int f = 0; f < FUN_COUNT; f++) CHECK(n[f] >= 3);  // they all have several types
 }
 
 TEST(fun, el_huerto_madura_antes_si_se_riega) {
@@ -21,7 +21,7 @@ TEST(fun, el_huerto_madura_antes_si_se_riega) {
   CHECK_EQ((int)plotState(0, false, t0), (int)PLOT_EMPTY);
   CHECK_EQ((int)plotState(t0, true, t0 + 11 * 3600), (int)PLOT_GROWING);
   CHECK_EQ((int)plotState(t0, true, t0 + 12 * 3600), (int)PLOT_RIPE);
-  CHECK_EQ((int)plotState(t0, false, t0 + 12 * 3600), (int)PLOT_GROWING);  // sin regar: 24 h
+  CHECK_EQ((int)plotState(t0, false, t0 + 12 * 3600), (int)PLOT_GROWING);  // not watered: 24 h
   CHECK_EQ((int)plotState(t0, false, t0 + 24 * 3600), (int)PLOT_RIPE);
   CHECK_EQ(plotLeft(t0, true, t0 + 3600), 11UL * 3600);
   CHECK_EQ(plotLeft(t0, true, t0 + 13 * 3600), 0UL);
@@ -30,15 +30,15 @@ TEST(fun, el_huerto_madura_antes_si_se_riega) {
 TEST(fun, el_ajedrez_da_suerte) {
   float u[5] = { 0.9f, 0.5f, 0.5f, 0.5f, 0.5f };
   CHECK_EQ(gardenLoot(u, LUCK_NONE).total(), 2);
-  CHECK_EQ(gardenLoot(u, LUCK_PLAYED).total(), 3);  // se jugo: una mas
+  CHECK_EQ(gardenLoot(u, LUCK_PLAYED).total(), 3);  // played: one more
   float v[5] = { 0.1f, 0.07f, 0.5f, 0.5f, 0.5f };
   CHECK_EQ(gardenLoot(v, LUCK_NONE).total(), 3);
   FunLoot sin = gardenLoot(v, LUCK_NONE), con = gardenLoot(v, LUCK_WON);
-  bool oroSin = false, oroCon = false;  // 0.07: dorada solo si se gano (10% en vez de 5%)
+  bool oroSin = false, oroCon = false;  // 0.07: golden only if won (10% instead of 5%)
   for (int i = 0; i < sin.n; i++) oroSin |= sin.item[i] == ITEM_FRUIT_GOLD;
   for (int i = 0; i < con.n; i++) oroCon |= con.item[i] == ITEM_FRUIT_GOLD;
   CHECK(!oroSin && oroCon);
-  // pesca: el huevo solo bien recogido, y mas facil si se gano
+  // fishing: the egg only when reeled in well, and easier if won
   CHECK_EQ((int)fishLoot(true, 0.06f, LUCK_WON).item[0], (int)ITEM_EGG_WATER);
   CHECK(fishLoot(true, 0.06f, LUCK_NONE).item[0] != ITEM_EGG_WATER);
   CHECK(fishLoot(false, 0.0f, LUCK_WON).item[0] != ITEM_EGG_WATER);
@@ -71,9 +71,9 @@ TEST(fun, frutas_suben_su_capacidad) {
   CHECK(fruitRaise(ITEM_FRUIT_STA, s, r, v));
   CHECK_EQ((int)s, 13);
   CHECK(fruitRaise(ITEM_FRUIT_VIT, s, r, v));
-  CHECK_EQ((int)v, 100);  // no pasa de 100
+  CHECK_EQ((int)v, 100);  // doesn't go past 100
   CHECK(!fruitRaise(ITEM_FRUIT_VIT, s, r, v));
-  CHECK(fruitRaise(ITEM_FRUIT_GOLD, s, r, v));  // la dorada, las tres
+  CHECK(fruitRaise(ITEM_FRUIT_GOLD, s, r, v));  // the golden one, all three
   CHECK_EQ((int)s, 16);
   CHECK_EQ((int)r, 23);
   CHECK(!fruitRaise(ITEM_FISH, s, r, v));

@@ -1,11 +1,11 @@
 #pragma once
 #include <stdint.h>
 
-// Megaevoluciones: solo las que tienen sprites PMD de SpriteCollab con Idle y Walk
-// (tracker.json, noviembre de 2026). form = subcarpeta de la especie en SpriteCollab
-// (sprite/NNNN/form); tag = lo que se añade al nombre (X / Y, o nada). El sprite va en
-// la SD como /mons/mNNN.bin (y msNNN.bin el shiny, si lo hay): tools/pack_pmd.py mega.
-// Una piedra megaevolucion lo convierte durante MEGA_SECONDS; luego vuelve a su forma.
+// Mega evolutions: only the ones with SpriteCollab PMD sprites with Idle and Walk
+// (tracker.json, November 2026). form = the species' subfolder on SpriteCollab
+// (sprite/NNNN/form); tag = what's added to the name (X / Y, or nothing). The sprite goes on
+// the SD as /mons/mNNN.bin (and msNNN.bin the shiny, if there is one): tools/pack_pmd.py mega.
+// A mega stone transforms it for MEGA_SECONDS; then it goes back to its form.
 struct MegaForm {
   int16_t dex;
   const char *form;
@@ -13,13 +13,13 @@ struct MegaForm {
 };
 
 static const MegaForm MEGA_FORMS[] = {
-  { 6, "0001", "X" },   // Charizard (la Y aun no tiene sprites)
+  { 6, "0001", "X" },   // Charizard (the Y has no sprites yet)
   { 65, "0001", "" },   // Alakazam
   { 80, "0002", "" },   // Slowbro
   { 94, "0001", "" },   // Gengar
   { 115, "0001", "" },  // Kangaskhan
   { 142, "0001", "" },  // Aerodactyl
-  { 150, "0002", "Y" }, // Mewtwo (la X aun no)
+  { 150, "0002", "Y" }, // Mewtwo (the X doesn't yet)
   { 208, "0001", "" },  // Steelix
   { 227, "0001", "" },  // Skarmory
   { 229, "0001", "" },  // Houndoom
@@ -57,7 +57,7 @@ static const MegaForm MEGA_FORMS[] = {
 };
 static const int MEGA_COUNT = sizeof(MEGA_FORMS) / sizeof(MEGA_FORMS[0]);
 
-// la megaevolucion de una especie, o nullptr si no tiene (o no hay sprites)
+// the mega evolution of a species, or nullptr if it has none (or there are no sprites)
 static inline const MegaForm *megaFor(int16_t dex) {
   for (int i = 0; i < MEGA_COUNT; i++)
     if (MEGA_FORMS[i].dex == dex) return &MEGA_FORMS[i];

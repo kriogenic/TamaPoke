@@ -1,18 +1,18 @@
-// Consola serie: provision de la SD y ordenes de depuracion (SHOT, PTS, ...).
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Serial console: SD provisioning and debug commands (SHOT, PTS, ...).
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- consola serie (provision de SD + depuracion) ----------
+// ---------- serial console (SD provisioning + debugging) ----------
 
-// acelerometro cada 20 ms: agitar el huevo cuenta como tocarlo (3 = eclosiona);
-// agitar con ganas al compañero lo marea un rato (no le baja el animo)
-// ---------- acelerometro: FIFO del QMI8658 ----------
+// accelerometer every 20 ms: shaking the egg counts as tapping it (3 = hatches);
+// shaking the companion hard makes it dizzy for a while (doesn't lower its mood)
+// ---------- accelerometer: QMI8658 FIFO ----------
 //
-// Se lee a mano y como mucho 30 bytes por transferencia I2C. SensorLib pide
-// hasta 240 de golpe, y una lectura de mas de 32 bytes (la FIFO del controlador
-// I2C) se vacia por interrupcion a mitad: si el otro nucleo escribe en la flash
-// justo entonces (el wifi al conectar), el ESP-IDF aborta (spinlock_release en
-// i2c_isr_receive_handler) y la placa se queda reiniciando. Leyendo de 6 en 6
-// bytes, como antes, eso nunca paso.
+// Read by hand, at most 30 bytes per I2C transfer. SensorLib asks for
+// up to 240 at once, and a read of more than 32 bytes (the controller's I2C
+// FIFO) is drained by interrupt halfway: if the other core writes to flash
+// right then (Wi-Fi while connecting), ESP-IDF aborts (spinlock_release in
+// i2c_isr_receive_handler) and the board keeps rebooting. Reading 6
+// bytes at a time, as before, that never happened.
 bool imuReg(uint8_t reg, uint8_t *buf, uint8_t n) {
   Wire.beginTransmission(imuAddr);
   Wire.write(reg);
@@ -27,7 +27,7 @@ static bool imuPut(uint8_t reg, uint8_t v) {
   Wire.write(v);
   return Wire.endTransmission() == 0;
 }
-// orden CTRL9 con su apreton de manos (STATUSINT.bit7 = hecho; luego ACK)
+// CTRL9 command with its handshake (STATUSINT.bit7 = done; then ACK)
 static bool imuCtrl9(uint8_t cmd) {
   if (!imuPut(0x0A, cmd)) return false;
   bool hecho = false;
@@ -44,19 +44,19 @@ static bool imuCtrl9(uint8_t cmd) {
   return hecho;
 }
 
-// Las muestras de la FIFO, cada una con su instante (la ultima es la de ahora):
-// con la pantalla apagada y en bateria el bucle solo despierta cada 200 ms, y
-// leyendo solo el dato del momento se perdian casi todos los pasos.
+// The FIFO samples, each with its instant (the last one is now):
+// with the screen off and on battery the loop only wakes every 200 ms, and
+// reading only the current value lost almost every step.
 void handleShake(uint32_t now) {
   static uint32_t last = 0, lastLog = 0, lastT = 0;
   if (!imuOk || !imuFifoOk || now - last < 50) return;
   last = now;
   uint8_t c[2];
-  if (!imuReg(0x15, c, 2)) return;  // FIFO_SMPL_CNT y FIFO_STATUS[1:0]: palabras de 2 bytes
+  if (!imuReg(0x15, c, 2)) return;  // FIFO_SMPL_CNT and FIFO_STATUS[1:0]: 2-byte words
   uint16_t n = (uint16_t)(((c[1] & 0x03) << 8) | c[0]) * 2 / 6;
   if (!n) return;
-  if (n > 128) n = 128;  // no caben mas: seria una lectura mala
-  bool leido = imuCtrl9(0x05);  // CTRL_CMD_REQ_FIFO: modo lectura (mientras, no entran muestras)
+  if (n > 128) n = 128;  // no more fit: it would be a bad read
+  bool leido = imuCtrl9(0x05);  // CTRL_CMD_REQ_FIFO: read mode (meanwhile, no samples come in)
   uint8_t ev = 0;
   float gx = 0, gy = 0, gz = 0;
   uint8_t buf[30];
@@ -69,13 +69,13 @@ void handleShake(uint32_t now) {
       gy = (int16_t)(b[2] | b[3] << 8) / IMU_LSB_PER_G;
       gz = (int16_t)(b[4] | b[5] << 8) / IMU_LSB_PER_G;
       uint32_t t = now - (uint32_t)(n - 1 - i) * IMU_SAMPLE_MS;
-      if ((int32_t)(t - lastT) <= 0) t = lastT + 1;  // sin volver atras entre tandas
+      if ((int32_t)(t - lastT) <= 0) t = lastT + 1;  // without going back between batches
       lastT = t;
       ev |= shaker.feed(gx, gy, gz, t);
       stepper.feed(sqrtf(gx * gx + gy * gy + gz * gz), t);
     }
   }
-  imuPut(0x14, imuFifoCtrl);  // fuera del modo lectura: vuelven a entrar muestras
+  imuPut(0x14, imuFifoCtrl);  // out of read mode: samples come in again
   if (!leido || (gx == 0 && gy == 0 && gz == 0)) return;
   if (gImuLog && (ev || now - lastLog >= 200)) {
     lastLog = now;
@@ -83,7 +83,7 @@ void handleShake(uint32_t now) {
   }
   orientation(gy, gz, now);
   if (!ev || screenOff || pet.awaitingStarter() || pet.ceremony) return;
-  if (galleryOpen || farmOpen || hubOpen || chOpen || gymsOpen || funOpen || linkOpen || friendsOpen || shopOpen || cardOpen || kbOpen || clockOpen || wifiPortalActive()) return;
+  if (galleryOpen || farmOpen || hubOpen || chOpen || gymsOpen || funOpen || linkOpen || friendsOpen || pgoOpen || shopOpen || cardOpen || kbOpen || clockOpen || wifiPortalActive()) return;
   wakeUI();
   if (pet.isEgg()) {
     if (!pet.vacant && (ev & SHAKE_SOFT)) {
@@ -96,13 +96,13 @@ void handleShake(uint32_t now) {
   }
 }
 
-void openClock();  // prototipo (consola CLOCK)
+void openClock();  // prototype (CLOCK console)
 
-// boca abajo 1,5 s: se apaga la pantalla y se duerme (como el boton PWR); al darle
-// la vuelta se enciende. Inclinada de lado mas de ~25 grados 0,6 s: el bicho va
-// hacia el lado de abajo, una vez (no vuelve a ir hasta que se ponga recta).
-// En esta placa el eje x va de abajo arriba de la pantalla (de pie en su soporte
-// marca x ~ 0,75) y el y de izquierda a derecha: el lado es el y.
+// face down for 1.5 s: the screen turns off and it sleeps (like the PWR button); turning it
+// over turns it on. Tilted sideways more than ~25 degrees for 0.6 s: the pet goes
+// towards the lower side, once (it doesn't go again until it's level).
+// On this board the x axis runs from the bottom to the top of the screen (standing on its stand
+// it reads x ~ 0.75) and y from left to right: the side is y.
 void orientation(float gy, float gz, uint32_t now) {
   static uint32_t downSince = 0, tiltSince = 0, tiltWalkUntil = 0;
   static bool tiltDone = false;
@@ -116,7 +116,7 @@ void orientation(float gy, float gz, uint32_t now) {
     }
   } else {
     downSince = 0;
-    if (faceDownOff && gz * faceUpSign > 0.3f) {  // otra vez de cara
+    if (faceDownOff && gz * faceUpSign > 0.3f) {  // face up again
       faceDownOff = false;
       if (screenOff) {
         screenOff = false;
@@ -126,7 +126,7 @@ void orientation(float gy, float gz, uint32_t now) {
     }
   }
   bool inclinada = fabsf(gy) > 0.42f && gz * faceUpSign > 0.2f;
-  if (tiltWalkUntil && (int32_t)(now - tiltWalkUntil) > 0) {  // acabo la carrera cuesta abajo
+  if (tiltWalkUntil && (int32_t)(now - tiltWalkUntil) > 0) {  // the downhill run is over
     tiltWalkUntil = 0;
     if (!dragOn && walkSpeed > 30.0f) walkSpeed = 30.0f;
   }
@@ -141,7 +141,7 @@ void orientation(float gy, float gz, uint32_t now) {
   tiltDone = true;
   walkSpeed = 60.0f;
   beh.mode = 1;
-  // inclinada a la derecha, lo de arriba queda hacia la izquierda: y < 0
+  // tilted to the right, the top ends up towards the left: y < 0
   beh.targetX = (gy * TILT_SIGN < 0) ? 386 : 80;
   beh.until = now + 3000;
   tiltWalkUntil = now + 3000;
@@ -162,12 +162,12 @@ void handleSerial() {
     if (n >= 1 && n <= DEX_COUNT) {
       pet.prevSpeciesId = pet.speciesId;
       pet.speciesId = n;
-      Serial.printf("especie #%d %s\n", n, DEX_TBL[n].name);
+      Serial.printf("species #%d %s\n", n, DEX_TBL[n].name);
     }
     Serial.println("DONE");
   } else if (line.startsWith("LVL ")) {
     uint32_t a = ageForLevel(pet.speciesId, pet.evoCount, (uint16_t)line.substring(4).toInt());
-    if (a != UINT32_MAX) pet.ageMinutes = a;  // la primera edad con ese nivel
+    if (a != UINT32_MAX) pet.ageMinutes = a;  // the first age with that level
     Serial.println("DONE");
   } else if (line.startsWith("TIME ")) {
     uint32_t e = (uint32_t)line.substring(5).toInt();
@@ -175,14 +175,14 @@ void handleSerial() {
     pet.setClock(e);
     Serial.printf("rtc=%u\n", rtcEpoch());
     Serial.println("DONE");
-  } else if (line.startsWith("RTCSET ")) {  // solo RTC (simular apagados en pruebas)
+  } else if (line.startsWith("RTCSET ")) {  // RTC only (simulating power-offs in tests)
     rtcSetEpoch((uint32_t)line.substring(7).toInt());
     Serial.printf("rtc=%u\n", rtcEpoch());
     Serial.println("DONE");
   } else if (line == "TIME") {
     Serial.printf("rtc=%u\n", rtcEpoch());
     Serial.println("DONE");
-  } else if (line.startsWith("LANG ")) {  // idioma n (orden de Lang) solo en RAM, para capturas
+  } else if (line.startsWith("LANG ")) {  // language n (Lang order) in RAM only, for screenshots
     int n = line.substring(5).toInt();
     if (n >= 0 && n < LANG_COUNT) {
       gLang = (Lang)n;
@@ -199,79 +199,79 @@ void handleSerial() {
     galleryDirty = true;
     if (!galleryOpen) galleryPmd.unload();
     Serial.println("DONE");
-  } else if (line == "SICK") {  // enferma / cura al actual (pruebas de la medicina)
+  } else if (line == "SICK") {  // makes the current one sick / cures it (medicine tests)
     pet.sick = !pet.sick;
     pet.sickMinutes = 0;
     Serial.printf("sick=%d\n", pet.sick);
     Serial.println("DONE");
-  } else if (line.startsWith("TAP ")) {  // un toque en x y (pruebas, como el dedo)
+  } else if (line.startsWith("TAP ")) {  // a tap at x y (tests, like a finger)
     int sp = line.indexOf(' ', 4);
     if (sp > 0) onTap(line.substring(4, sp).toInt(), line.substring(sp + 1).toInt());
     Serial.println("DONE");
-  } else if (line.startsWith("SWIPE ")) {  // deslizar: 1 derecha, -1 izquierda (pruebas)
+  } else if (line.startsWith("SWIPE ")) {  // swipe: 1 right, -1 left (tests)
     onSwipe(line.substring(6).toInt() > 0 ? 1 : -1);
     Serial.println("DONE");
-  } else if (line.startsWith("MISTAKES ")) {  // fija los descuidos (mantenimiento)
+  } else if (line.startsWith("MISTAKES ")) {  // sets the care mistakes (maintenance)
     pet.dbgSetMistakes((uint8_t)constrain(line.substring(9).toInt(), 0, 255));
-    Serial.printf("desc=%u\n", pet.careMistakes);
+    Serial.printf("mistakes=%u\n", pet.careMistakes);
     Serial.println("DONE");
-  } else if (line.startsWith("BOND ")) {  // fija el vinculo (mantenimiento)
+  } else if (line.startsWith("BOND ")) {  // sets the bond (maintenance)
     pet.dbgSetBond((uint8_t)constrain(line.substring(5).toInt(), 0, 100));
     Serial.printf("bond=%u\n", pet.bond);
     Serial.println("DONE");
-  } else if (line.startsWith("NEEDS ")) {  // NEEDS comida animo energia limpieza (pruebas)
+  } else if (line.startsWith("NEEDS ")) {  // NEEDS food mood energy cleanliness (tests)
     char *p = (char *)line.c_str() + 6;
     long v[4];
     for (int i = 0; i < 4; i++) v[i] = strtol(p, &p, 10);
     pet.dbgNeeds(v[0], v[1], v[2], v[3]);
     Serial.println("DONE");
-  } else if (line == "IDLE10") {  // como si nadie lo tocara hace 10 min (prueba del cuidarse solo)
+  } else if (line == "IDLE10") {  // as if nobody had touched it for 10 min (self-care test)
     lastInteract = lastUserAt = millis() - 10UL * 60 * 1000 - 1000;
     Serial.println("DONE");
-  } else if (line == "HEAL") {  // todo al maximo: sano, limpio, sin cacas (mantenimiento)
+  } else if (line == "HEAL") {  // everything to max: healthy, clean, no poops (maintenance)
     pet.dbgHeal();
     Serial.println("DONE");
-  } else if (line.startsWith("PTS ")) {  // suma (o resta) puntos a mano
+  } else if (line.startsWith("PTS ")) {  // adds (or subtracts) points by hand
     pet.addPoints(line.substring(4).toInt());
-    Serial.printf("puntos=%ld\n", (long)pet.points);
+    Serial.printf("points=%ld\n", (long)pet.points);
     Serial.println("DONE");
-  } else if (line == "SYNC") {  // sincroniza el ajedrez ya
+  } else if (line == "SYNC") {  // syncs chess now
     syncRequested = true;
     Serial.println("DONE");
   } else if (line == "WIFI") {
-    Serial.printf("wifi=%d sday=%u hoy=%u puntos=%ld\n", wifiHasCreds(), chessSyncDay(),
+    Serial.printf("wifi=%d sday=%u today=%u points=%ld\n", wifiHasCreds(), chessSyncDay(),
                   rtcEpoch() / 86400, (long)pet.points);
     Serial.println("DONE");
   } else if (line == "SHOP") {
     if (shopOpen) closeShop(); else openShop(0);
     Serial.println("DONE");
-  } else if (line.startsWith("SHOPPG ")) {  // tienda en la pagina n (pruebas)
+  } else if (line.startsWith("SHOPPG ")) {  // shop on page n (tests)
     openShop(line.substring(7).toInt());
     Serial.println("DONE");
-  } else if (line == "CLOCK") {  // ajustes (pruebas)
+  } else if (line == "CLOCK") {  // settings (tests)
     statsOpen = false;
     if (clockOpen) clockOpen = false; else openClock();
     Serial.println("DONE");
-  } else if (line == "STATSPG") {  // estadisticas (pruebas)
+  } else if (line == "STATSPG") {  // statistics (tests)
     openClock();
     statsOpen = true;
     Serial.println("DONE");
-  } else if (line.startsWith("ACCTEST ")) {  // ver un complemento puesto sin comprarlo (solo en RAM)
+  } else if (line.startsWith("ACCTEST ")) {  // see an accessory worn without buying it (RAM only)
     pet.accWorn = (uint8_t)line.substring(8).toInt();
     Serial.println("DONE");
-  } else if (line == "WX") {  // tiempo actual y pedir uno nuevo
+  } else if (line == "WX") {  // current weather and ask for a new one
     Weather w = weatherNow();
-    Serial.printf("wx valid=%d kind=%u %dC sol=%d-%d fase=%u mcp=%d online=%d usb=%d\n", w.valid, w.kind,
+    Serial.printf("wx valid=%d kind=%u %dC sun=%d-%d phase=%u mcp=%d online=%d usb=%d\n", w.valid, w.kind,
                   w.tempC, w.sunriseMin, w.sunsetMin, gPhase, mcpConfigured(), mcpOnline(), usbPresent());
     weatherRefresh();
     Serial.println("DONE");
-  } else if (line.startsWith("WXSET ")) {  // forzar el tiempo para verlo (-1 = el real)
+  } else if (line.startsWith("WXSET ")) {  // force the weather to see it (-1 = the real one)
     gWxForce = line.substring(6).toInt();
     Serial.println("DONE");
-  } else if (line.startsWith("PHASE ")) {  // forzar 0 dia, 1 amanecer/atardecer, 2 noche (-1 = real)
+  } else if (line.startsWith("PHASE ")) {  // force 0 day, 1 dawn/dusk, 2 night (-1 = real)
     gPhaseForce = line.substring(6).toInt();
     Serial.println("DONE");
-  } else if (line.startsWith("BDAY ")) {  // cumpleaños del dueño: BDAY mes dia (BDAY 0 0 = ninguno)
+  } else if (line.startsWith("BDAY ")) {  // the owner's birthday: BDAY month day (BDAY 0 0 = none)
     int sp = line.indexOf(' ', 5);
     int m = line.substring(5, sp).toInt(), d = sp > 0 ? line.substring(sp + 1).toInt() : 0;
     if (m < 0 || m > 12 || d < 0 || d > 31) m = d = 0;
@@ -284,22 +284,22 @@ void handleSerial() {
     f.end();
     Serial.printf("bday=%u/%u\n", gBdayM, gBdayD);
     Serial.println("DONE");
-  } else if (line.startsWith("SEASON ")) {  // ver una estacion: SEASON n (-1 = la de hoy)
+  } else if (line.startsWith("SEASON ")) {  // see a season: SEASON n (-1 = today's)
     gSeasonForce = line.substring(7).toInt();
     if (gSeasonForce > 3) gSeasonForce = -1;
     Serial.println("DONE");
-  } else if (line.startsWith("HOLI ")) {  // ver una fiesta: HOLI n (-1 = la de hoy)
+  } else if (line.startsWith("HOLI ")) {  // see a holiday: HOLI n (-1 = today's)
     gHolForce = line.substring(5).toInt();
     if (gHolForce >= HOL_COUNT) gHolForce = -1;
-    Serial.printf("fiesta=%d\n", gHolForce);
+    Serial.printf("holiday=%d\n", gHolForce);
     Serial.println("DONE");
-  } else if (line.startsWith("REGTEST ")) {  // solo el cartel de region completa (no da premio)
+  } else if (line.startsWith("REGTEST ")) {  // just the region-complete banner (no reward)
     pet.dbgRegionBanner(line.substring(8).toInt());
     Serial.println("DONE");
-  } else if (line == "SHOT") {  // captura de pantalla: "SHOT w h\n" + w*h*2 bytes RGB565 (para revisar en el PC)
-    render();  // un frame fresco en el lienzo
+  } else if (line == "SHOT") {  // screenshot: "SHOT w h\n" + w*h*2 RGB565 bytes (to review on the PC)
+    render();  // a fresh frame on the canvas
     uint16_t *fb = gfx->getFramebuffer();
-    Serial.setTxTimeoutMs(500);  // aqui si se espera al PC (si no, se pierden trozos)
+    Serial.setTxTimeoutMs(500);  // here we do wait for the PC (otherwise pieces are lost)
     Serial.printf("SHOT %d %d\n", LCD_WIDTH, LCD_HEIGHT);
     Serial.flush();
     const uint8_t *b = (const uint8_t *)fb;
@@ -308,14 +308,14 @@ void handleSerial() {
     for (size_t i = 0; i < n;) {
       size_t w = Serial.write(b + i, n - i < 512 ? n - i : 512);
       if (w) avance = millis();
-      else if (millis() - avance > 3000) break;  // el PC dejo de leer (se desconecto): no colgar el juego
-      else delay(2);  // bufer lleno: se reintenta el mismo trozo
+      else if (millis() - avance > 3000) break;  // the PC stopped reading (disconnected): don't hang the game
+      else delay(2);  // buffer full: retry the same piece
       i += w;
     }
     Serial.flush();
     Serial.setTxTimeoutMs(0);
     Serial.println("DONE");
-  } else if (line.startsWith("MCPURL ")) {  // punto MCP sin pasar por el portal (pruebas; "-" lo borra)
+  } else if (line.startsWith("MCPURL ")) {  // MCP endpoint without going through the portal (tests; "-" deletes it)
     String u = line.substring(7);
     u.trim();
     Preferences w;
@@ -324,21 +324,21 @@ void handleSerial() {
     else w.putString("mcp", u);
     w.end();
     Serial.println("DONE");
-  } else if (line == "BACKUP") {  // copia de seguridad ya
+  } else if (line == "BACKUP") {  // backup now
     pet.flushSave();
-    Serial.printf("copia %s\n", backupSave(pet.lastSeenEpoch) ? "ok" : "FALLO");
+    Serial.printf("backup %s\n", backupSave(pet.lastSeenEpoch) ? "ok" : "FAILED");
     Serial.println("DONE");
   } else if (line == "BKINFO") {
     uint32_t e = 0;
     bool hay = backupInfo(e);
-    Serial.printf("copia=%d hora=%lu\n", hay, (unsigned long)e);
+    Serial.printf("backup=%d time=%lu\n", hay, (unsigned long)e);
     Serial.println("DONE");
-  } else if (line.startsWith("SPORT ")) {  // abre la prueba n de entrenamiento: sin premio ni cansancio (pruebas)
+  } else if (line.startsWith("SPORT ")) {  // opens training event n: no reward or tiredness (tests)
     int n = line.substring(6).toInt();
     if (n >= 0 && n < EV_COUNT) sportsPractice(n);
     else if (chOpen) sportsSwipe(1);
     Serial.println("DONE");
-  } else if (line.startsWith("LUCK ")) {  // LUCK 0/1/2: hoy "sin / jugo / gano" al ajedrez; LUCK -1 deja lo de antes
+  } else if (line.startsWith("LUCK ")) {  // LUCK 0/1/2: today "none / played / won" at chess; LUCK -1 leaves what was there
     static uint16_t d0, w0;
     static bool guardado = false;
     int n = line.substring(5).toInt();
@@ -349,119 +349,121 @@ void handleSerial() {
       pet.chessDay = n >= 1 ? pet.dayNow() : 0;
       pet.chessWinDay = n >= 2 ? pet.dayNow() : 0;
     }
-    Serial.printf("suerte=%u\n", pet.chessLuck());
+    Serial.printf("luck=%u\n", pet.chessLuck());
     Serial.println("DONE");
-  } else if (line.startsWith("BKFARM")) {  // BKFARM: quien hay en la copia de la SD; BKFARM 1: a la granja
+  } else if (line.startsWith("BKFARM")) {  // BKFARM: who is in the SD backup; BKFARM 1: to the farm
     PetRec r;
     if (!backupPetRec(r, pet.lastSeenEpoch)) {
-      Serial.println("copia: no se puede leer");
+      Serial.println("backup: can't be read");
     } else {
-      Serial.printf("copia: dex=%d nv=%u edad=%lu min genes=%u/%u/%u tr=%u/%u/%u vinculo=%u medallas=0x%X shiny=%u apodo=%s\n",
+      Serial.printf("backup: dex=%d lv=%u age=%lu min genes=%u/%u/%u tr=%u/%u/%u bond=%u medals=0x%X shiny=%u nick=%s\n",
                     r.speciesId, levelOf(r.speciesId, r.ver >= 4 ? r.evoCount : 0, r.ageMinutes), (unsigned long)r.ageMinutes, r.geneAtk, r.geneDef,
                     r.geneSpe, r.trAtk, r.trDef, r.trSpe, r.bond, r.medals, r.shiny, r.nick);
       if (line.endsWith(" 1")) {
         bool ya = pet.speciesId == r.speciesId;
         for (int i = 0; i < farmCount() && !ya; i++) ya = farmAt(i).speciesId == r.speciesId;
-        if (ya) Serial.println("ya hay uno de esa especie (companero o granja): no se toca nada");
-        else Serial.printf("a la granja: %s\n", farmPut(pet, r) ? "ok" : "ERROR");
+        if (ya) Serial.println("there's already one of that species (companion or farm): nothing is touched");
+        else Serial.printf("to the farm: %s\n", farmPut(pet, r) ? "ok" : "ERROR");
       }
     }
     Serial.println("DONE");
-  } else if (line == "HKCLEAR") {  // borra los minutos de hockey de hoy (pruebas; los puntos ya dados no)
+  } else if (line == "HKCLEAR") {  // clears today's hockey minutes (tests; points already given stay)
     pet.hockeyMin = 0;
     pet.hockeyPts = 0;
     Serial.println("DONE");
-  } else if (line == "WEEKFX") {  // el cartel del resumen de la semana, otra vez (pruebas)
+  } else if (line == "WEEKFX") {  // the weekly summary banner, again (tests)
     pet.ptReport = true;
     Serial.println("DONE");
-  } else if (line == "FARMUNDO") {  // deshace la ultima fruta dada a uno de la granja (pruebas)
-    Serial.printf("granja deshecha=%d\n", farmUndoFruit());
+  } else if (line == "FARMUNDO") {  // undoes the last fruit given to one on the farm (tests)
+    Serial.printf("farm undone=%d\n", farmUndoFruit());
     Serial.println("DONE");
-  } else if (line.startsWith("FAV ")) {  // FAV n: pone o quita el corazon de la especie n (pruebas)
+  } else if (line.startsWith("FAV ")) {  // FAV n: sets or removes the heart for species n (tests)
     int n = line.substring(4).toInt();
-    bool ok = n >= 1 && n <= PET_DEX_MAX;  // antes de pasarlo a int16_t
+    bool ok = n >= 1 && n <= PET_DEX_MAX;  // before turning it into int16_t
     if (ok) pet.setFav(n, !pet.isFav(n));
-    farmDirty = true;  // la rejilla de la granja lo pinta ya
+    farmDirty = true;  // the farm grid paints it now
     Serial.printf("fav %d=%d\n", n, ok && pet.isFav(n));
     Serial.println("DONE");
-  } else if (line.startsWith("GRASSFX ")) {  // GRASSFX s: la mata de la hierba se ve s segundos (solo se ve)
+  } else if (line.startsWith("GRASSFX ")) {  // GRASSFX s: the grass tuft shows for s seconds (visual only)
     grassFxUntil = millis() + line.substring(8).toInt() * 1000UL;
     Serial.println("DONE");
-  } else if (line.startsWith("BAG ")) {  // BAG i n: deja n del objeto i en la mochila (pruebas)
+  } else if (line.startsWith("BAG ")) {  // BAG i n: leaves n of item i in the bag (tests)
     int i = line.substring(4).toInt(), sp = line.indexOf(' ', 4);
     if (sp > 0 && i >= 0 && i < ITEM_COUNT) pet.bag[i] = (uint16_t)line.substring(sp + 1).toInt();
     Serial.println("DONE");
-  } else if (line.startsWith("AWAY ")) {  // AWAY s: el compañero "de expedicion" s segundos (cartel); 0 lo quita
+  } else if (line.startsWith("AWAY ")) {  // AWAY s: the companion "on an expedition" for s seconds (banner); 0 removes it
     long s = line.substring(5).toInt();
     pet.questEnd = s > 0 ? pet.lastSeenEpoch + s : 0;
     pet.questDex = pet.speciesId;
     Serial.println("DONE");
-  } else if (line.startsWith("FUN ")) {  // FUN a: actividad a del ocio, de prueba (sin puntos ni premios, 600x); -1 sale
+  } else if (line.startsWith("FUN ")) {  // FUN a: leisure activity a, as a test (no points or rewards, 600x); -1 exits
     funPractice(line.substring(4).toInt());
     Serial.println("DONE");
-  } else if (line.startsWith("GYM ")) {  // GYM r k: ficha del gimnasio k (8 = liga) de la region r, de prueba
+  } else if (line.startsWith("GYM ")) {  // GYM r k: card of gym k (8 = league) in region r, as a test
     int r = line.substring(4).toInt(), sp = line.indexOf(' ', 4);
     if (sp > 0) gymsPractice((uint8_t)r, (uint8_t)line.substring(sp + 1).toInt());
     Serial.println("DONE");
-  } else if (line.startsWith("MEGA ")) {  // se ve megaevolucionado n segundos (0 = ya no), sin gastar piedra (pruebas)
+  } else if (line.startsWith("MEGA ")) {  // looks mega evolved for n seconds (0 = no longer), without using a stone (tests)
     long s = line.substring(5).toInt();
     pet.megaUntil = s > 0 && pet.lastSeenEpoch ? pet.lastSeenEpoch + s : 0;
-    Serial.printf("mega=%d hasta=%lu\n", pet.isMega(), (unsigned long)pet.megaUntil);
+    Serial.printf("mega=%d until=%lu\n", pet.isMega(), (unsigned long)pet.megaUntil);
     Serial.println("DONE");
-  } else if (line.startsWith("SHOTNAME")) {  // capturas: SHOTNAME Ash = ese nombre en pantalla; SHOTNAME = los de verdad
+  } else if (line.startsWith("SHOTNAME")) {  // screenshots: SHOTNAME Ash = that name on screen; SHOTNAME = the real ones
     String n = line.substring(8);
     n.trim();
     strncpy(shotName, n.c_str(), sizeof(shotName) - 1);
     shotName[sizeof(shotName) - 1] = 0;
     Serial.printf("shotname=%s\n", shotName);
     Serial.println("DONE");
-  } else if (line.startsWith("FRIENDTEST")) {  // FRIENDTEST 1/0: juegos con un amigo sin efectos (solo RAM)
+  } else if (line.startsWith("FRIENDTEST")) {  // FRIENDTEST 1/0: games with a friend without effects (RAM only)
     friendSetTest(line.substring(10).toInt() != 0);
     Serial.printf("friendtest=%d\n", friendTestMode());
     Serial.println("DONE");
-  } else if (line.startsWith("MAIL")) {  // correo con amigos lejos (mailbox.h): pruebas
+  } else if (line.startsWith("MAIL")) {  // mail with faraway friends (mailbox.h): tests
     consoleMail(line.substring(4));
-  } else if (line.startsWith("LINK")) {  // "见面" sin la pagina (pruebas con dos placas; ver link.h)
+  } else if (line.startsWith("PGO")) {  // Pokemon GO Plus (pgp.h, pgo_ui.ino)
+    consolePgo(line.substring(3));
+  } else if (line.startsWith("LINK")) {  // Meet without the page (tests with two boards; see link.h)
     consoleLink(line.substring(4));
-  } else if (line == "VISIT") {  // que venga ya alguien de la granja (pruebas)
+  } else if (line == "VISIT") {  // have someone from the farm come now (tests)
     nextVisit = millis();
     Serial.println("DONE");
-  } else if (line.startsWith("CLOCKAT ")) {  // los relojes enseñan esta hora: CLOCKAT hh mm (CLOCKAT -1 = la real)
+  } else if (line.startsWith("CLOCKAT ")) {  // the clocks show this time: CLOCKAT hh mm (CLOCKAT -1 = the real one)
     int h = line.substring(8).toInt(), sp = line.indexOf(' ', 8);
     int m = sp > 0 ? line.substring(sp + 1).toInt() : 0;
     gClockForce = (h >= 0 && h < 24 && m >= 0 && m < 60) ? (int16_t)(h * 60 + m) : -1;
     Serial.println("DONE");
-  } else if (line == "BATHFX") {  // solo la animacion del baño, sin limpiar (capturas)
+  } else if (line == "BATHFX") {  // just the bath animation, without cleaning (screenshots)
     startBath(false);
     Serial.println("DONE");
-  } else if (line == "WAKE") {  // como un toque: enciende la pantalla y quita el reloj de espera (capturas)
+  } else if (line == "WAKE") {  // like a touch: turns on the screen and removes the standby clock (screenshots)
     wakeUI();
     Serial.println("DONE");
-  } else if (line == "SAY") {  // que diga algo ya (pruebas)
+  } else if (line == "SAY") {  // have it say something now (tests)
     nextBubble = millis();
     Serial.println("DONE");
-  } else if (line == "ALBUM") {  // abre la granja en el album (pruebas)
+  } else if (line == "ALBUM") {  // opens the farm on the album (tests)
     openFarm();
     albumOpen = true;
     albumPage = 0;
     Serial.println("DONE");
-  } else if (line.startsWith("CARD ")) {  // abre la ficha en la pagina n (pruebas; -1 la cierra)
+  } else if (line.startsWith("CARD ")) {  // opens the card on page n (tests; -1 closes it)
     int n = line.substring(5).toInt();
     cardOpen = n >= 0 && n < CARD_PAGES;
     if (cardOpen) cardPage = n;
     Serial.println("DONE");
   } else if (line == "STEPS") {
-    Serial.printf("pasos hoy=%lu puntos dados=%u detectados=%lu\n", (unsigned long)pet.stepsToday, pet.stepPts,
+    Serial.printf("steps today=%lu points given=%u detected=%lu\n", (unsigned long)pet.stepsToday, pet.stepPts,
                   (unsigned long)stepper.total);
     Serial.println("DONE");
-  } else if (line.startsWith("ACT ")) {  // que haga ya una actividad propia (pruebas)
+  } else if (line.startsWith("ACT ")) {  // have it do one of its own activities now (tests)
     forceAct = line.substring(4).toInt();
     beh.until = 0;
     Serial.println("DONE");
-  } else if (line == "BATH") {  // baño (pruebas)
+  } else if (line == "BATH") {  // bath (tests)
     startBath(true);
     Serial.println("DONE");
-  } else if (line.startsWith("REACT ")) {  // ver una reaccion a un gesto sin tocar (pruebas)
+  } else if (line.startsWith("REACT ")) {  // see a reaction to a gesture without touching (tests)
     int n = line.substring(6).toInt();
     if (n == 1) react(PMD_NOD, 3000, T(S_SAY_HEAD));
     else if (n == 2) react(REACT_BOUNCE, 3000, T(S_SAY_BELLY));
@@ -469,19 +471,19 @@ void handleSerial() {
     else if (n == 4) react(PMD_HURT, 3000, T(S_SAY_ANNOYED));
     else if (n == 5) react(REACT_SPIN, 3000, T(S_SAY_SPIN));
     Serial.println("DONE");
-  } else if (line.startsWith("FXTEST ")) {  // ver una celebracion sin que pase de verdad (pruebas)
+  } else if (line.startsWith("FXTEST ")) {  // see a celebration without it really happening (tests)
     int n = line.substring(7).toInt();
-    if (n == 1) {  // subir de nivel
+    if (n == 1) {  // level up
       levelUpShow = pet.level() + 1;
       levelUpUntil = millis() + 3000;
-    } else if (n == 2) {  // cosecha
+    } else if (n == 2) {  // harvest
       char p1[16];
       snprintf(p1, sizeof(p1), T(S_HARVEST_PTS_FMT), 1);
       snprintf(harvestMsg, sizeof(harvestMsg), "%s  %s", p1, T(ITEM_NAME[ITEM_CANDY]));
       harvestUntil = millis() + 6000;
     }
     Serial.println("DONE");
-  } else if (line == "LIGHT") {  // dormir / despertar (pruebas)
+  } else if (line == "LIGHT") {  // sleep / wake (tests)
     pet.toggleLight();
     Serial.println("DONE");
   } else if (line == "IMULOG") {
@@ -492,11 +494,11 @@ void handleSerial() {
     gTouchLog = !gTouchLog;
     Serial.printf("touchlog=%d\n", gTouchLog);
     Serial.println("DONE");
-  } else if (line == "FARM") {  // abre/cierra la granja
+  } else if (line == "FARM") {  // opens/closes the farm
     if (farmOpen) closeFarm(); else openFarm();
-    Serial.printf("granja=%d\n", farmCount());
+    Serial.printf("farm=%d\n", farmCount());
     Serial.println("DONE");
-  } else if (line.startsWith("DEXSHOW ")) {  // ficha de la pokedex de una especie (pruebas; con DEXALL)
+  } else if (line.startsWith("DEXSHOW ")) {  // pokedex card of a species (tests; with DEXALL)
     int16_t d = line.substring(8).toInt();
     if (d >= 1 && d <= DEX_COUNT) {
       galleryOpen = true;
@@ -508,7 +510,7 @@ void handleSerial() {
       galleryDirty = true;
     }
     Serial.println("DONE");
-  } else if (line.startsWith("REGPAGE ")) {  // pokedex en la portada de una region (pruebas)
+  } else if (line.startsWith("REGPAGE ")) {  // pokedex on a region's cover (tests)
     int r = line.substring(8).toInt();
     if (r >= 0 && r < REGION_COUNT) {
       galleryOpen = true;
@@ -519,20 +521,20 @@ void handleSerial() {
       galleryDirty = true;
     }
     Serial.println("DONE");
-  } else if (line == "DEXALL") {  // ver toda la pokedex sin registrarla (pruebas)
+  } else if (line == "DEXALL") {  // see the whole pokedex without registering it (tests)
     galleryShowAll = !galleryShowAll;
     galleryDirty = true;
     Serial.printf("dexall=%d\n", galleryShowAll);
     Serial.println("DONE");
   } else if (line == "EGGS") {
-    // simula 20 tiradas de huevo (no cambia el estado del juego)
+    // simulates 20 egg rolls (doesn't change the game state)
     for (int i = 0; i < 20; i++) {
       int16_t d = pet.pickEggSpecies();
       Serial.printf("%d:%s(r%u) ", d, DEX_TBL[d].name, DEX_TBL[d].rarity);
     }
     Serial.println();
     Serial.println("DONE");
-  } else if (line == "SHINY") {  // alterna shiny del actual (pruebas)
+  } else if (line == "SHINY") {  // toggles shiny on the current one (tests)
     pet.shiny = !pet.shiny;
     Serial.printf("shiny=%d\n", pet.shiny);
     Serial.println("DONE");
@@ -540,7 +542,7 @@ void handleSerial() {
     pet.rename(line.substring(5).c_str());
     Serial.printf("nick=%s\n", pet.nick);
     Serial.println("DONE");
-  } else if (line == "CAREDAY") {  // simula un dia nuevo cuidado (pruebas)
+  } else if (line == "CAREDAY") {  // simulates a new day of care (tests)
     pet.setClock(pet.lastSeenEpoch + 86400);
     pet.caress();
     Serial.printf("streak=%u bond=%u medals=0x%X\n", pet.streak, pet.bond, pet.medals);
@@ -552,13 +554,13 @@ void handleSerial() {
     pet.startRunaway();
     Serial.println("DONE");
   } else if (line == "BEEP") {
-    sfxPlay(SFX_HATCH);  // prueba de audio
+    sfxPlay(SFX_HATCH);  // audio test
     Serial.println("DONE");
   } else if (line == "ABANDON") {
-    pet.dbgRunawayReady();  // fuerza el estado "lista para escaparse" (test del boton)
+    pet.dbgRunawayReady();  // forces the "ready to run away" state (button test)
     Serial.println("DONE");
   } else if (line == "WIPE") {
-    pet.factoryReset();     // borra NVS y reinicia -> partida nueva (eleccion de inicial)
+    pet.factoryReset();     // erases NVS and reboots -> new game (starter choice)
     Serial.println("DONE");
     delay(100);
     ESP.restart();
@@ -568,7 +570,7 @@ void handleSerial() {
       if (pet.isRegistered(i)) Serial.printf(" %d", i);
     Serial.println();
     Serial.println("DONE");
-  } else if (line.startsWith("VOICE ")) {  // VOICE <amigo hex> <n>: toca esa grabacion (voice.h)
+  } else if (line.startsWith("VOICE ")) {  // VOICE <friend hex> <n>: plays that recording (voice.h)
     int sp = line.indexOf(' ', 6);
     uint64_t pid = (uint64_t)strtoul(line.substring(6, sp > 0 ? sp : line.length()).c_str(), nullptr, 16) << 32;
     int clip = sp > 0 ? line.substring(sp + 1).toInt() : 0;
@@ -576,10 +578,10 @@ void handleSerial() {
     int16_t *pcm = sdLoadVoice(pid, clip, n);
     bool ok = pcm && voicePlay(pcm, n);
     if (pcm && !ok) free(pcm);
-    Serial.printf("voz: %s (%lu ms)\n", !pcm ? "no hay" : ok ? "suena" : "ahora no puede sonar",
+    Serial.printf("voice: %s (%lu ms)\n", !pcm ? "none" : ok ? "playing" : "can't play right now",
                   (unsigned long)(n / (VOICE_RATE / 1000)));
     Serial.println("DONE");
-  } else if (line == "POWER") {  // carga y ultimos arranques (por que se apago / reinicio)
+  } else if (line == "POWER") {  // charging and last boots (why it shut down / rebooted)
     powerReport();
     Serial.println("DONE");
   } else if (line == "HEALTH") {
@@ -589,11 +591,11 @@ void handleSerial() {
     printMemHealth();
     Serial.println("DONE");
   } else if (line == "STATS") {
-    Serial.printf("spec=%d nv=%u com=%u fel=%u ene=%u lim=%u desc=%u sd=%d mon=%d bat=%d usb=%d rtc=%u\n",
+    Serial.printf("spec=%d lv=%u food=%u joy=%u ene=%u hyg=%u mistakes=%u sd=%d mon=%d bat=%d usb=%d rtc=%u\n",
                   pet.speciesId, pet.level(), pet.fullness, pet.joy, pet.energy,
                   pet.hygiene, pet.careMistakes, sdReady, mon.loaded,
                   batPercent(), usbPresent(), rtcEpoch());
-    Serial.printf("peso=%u fue=%u def=%u vel=%u genes=%u/%u/%u tr=%u/%u/%u\n",
+    Serial.printf("weight=%u str=%u def=%u spd=%u genes=%u/%u/%u tr=%u/%u/%u\n",
                   pet.weight, pet.atkStat(), pet.defStat(), pet.speStat(),
                   pet.geneAtk, pet.geneDef, pet.geneSpe,
                   pet.trAtk, pet.trDef, pet.trSpe);
@@ -607,29 +609,79 @@ void handleSerial() {
   }
 }
 
+// PGO ON | OFF | STATUS | DEV n | IDLE s (0 = 5 min) | CATCH 0/1 | SPIN 0/1 | PAGE | EV caught|spun|fled|bag|box|balls|hi|off
+// EV acts as if it came from the phone: it really counts (today's points and items, with their caps)
+void consolePgo(String a) {
+  a.trim();
+  a.toUpperCase();
+  char st[160];
+  if (a == "ON" || a == "OFF") {
+    pgpSetEnabled(a == "ON");
+  } else if (a.startsWith("DEV")) {
+    int n = pgpDeviceCount();
+    for (int i = 0; i < n; i++) Serial.printf("  %d %s%s\n", i, pgpDeviceName(i), i == pgpDevice() ? " *" : "");
+    a = a.substring(3);
+    a.trim();
+    if (a.length()) pgpSetDevice(a.toInt());
+  } else if (a.startsWith("IDLE")) {
+    pgpSetIdleTimeout((uint32_t)a.substring(4).toInt() * 1000UL);
+  } else if (a.startsWith("CATCH")) {
+    pgpSetAutoCatch(a.substring(5).toInt() != 0);
+  } else if (a.startsWith("SPIN")) {
+    pgpSetAutoSpin(a.substring(4).toInt() != 0);
+  } else if (a == "PAGE") {
+    if (pgoOpen) pgoOpen = false;
+    else { hubOpen = true; openPgo(); }
+  } else if (a.startsWith("EV")) {
+    a = a.substring(2);
+    a.trim();
+    static const struct { const char *k; uint8_t ev; } EVS[] = {
+      { "CAUGHT", PGP_EV_CAUGHT }, { "SPUN", PGP_EV_SPUN }, { "FLED", PGP_EV_FLED }, { "BAG", PGP_EV_BAG_FULL },
+      { "BOX", PGP_EV_BOX_FULL }, { "BALLS", PGP_EV_BALLS_EMPTY }, { "HI", PGP_EV_CONNECTED }, { "OFF", PGP_EV_AUTO_OFF } };
+    int n = 0;
+    for (auto &e : EVS)
+      if (a.startsWith(e.k)) {
+        int sp = a.indexOf(' ');
+        n = sp > 0 ? a.substring(sp + 1).toInt() : 1;
+        if (n < 1) n = 1;
+        if (n > 200) n = 200;
+        for (int i = 0; i < n; i++) pgoInject(e.ev);
+        break;
+      }
+    if (!n) Serial.println("PGO EV caught|spun|fled|bag|box|balls|hi|off [n]");
+    Serial.printf("go+: today %u caught, %u spun, %u fled, %u/%u points, %u/%u items\n", pet.pgoCatch, pet.pgoSpin,
+                  pet.pgoFled, pet.pgoPts, PGO_PTS_MAX, pet.pgoItems, PGO_ITEMS_MAX);
+  } else if (a != "STATUS" && a.length()) {
+    Serial.println("PGO ON | OFF | STATUS | DEV [n] | IDLE s | CATCH 0/1 | SPIN 0/1 | PAGE | EV caught|spun|fled|bag|box|balls|hi|off [n]");
+  }
+  pgpStatusLine(st, sizeof(st));
+  Serial.println(st);
+  Serial.println("DONE");
+}
+
 // LINK ON [min] / OFF / INFO / PAIRTEST / PING n [bytes] / BIG n / VER [a.b] / FORGET i|ALL / PAGE
-// PAIRTEST y VER solo cambian la RAM; FORGET si borra amigos guardados (solo para limpiar)
+// PAIRTEST and VER only change RAM; FORGET really deletes saved friends (only for cleaning up)
 void consoleLink(String a) {
   a.trim();
   if (a.startsWith("ON")) {
     int min = a.substring(2).toInt();
     bool ok = linkStart((uint32_t)(min > 0 ? min : 10) * 60000UL);
-    Serial.println(ok ? "link: ON" : "link: no se pudo");
+    Serial.println(ok ? "link: ON" : "link: couldn't start");
   } else if (a == "OFF") {
     if (linkOpen) closeLink();
     else linkStop();
   } else if (a == "INFO") {
     linkInfo();
   } else if (a == "PAIRTEST") {
-    Serial.println(linkPairTest() ? "link: emparejando (solo RAM)..." : "link: no hay ninguna placa nueva cerca");
+    Serial.println(linkPairTest() ? "link: pairing (RAM only)..." : "link: no new board nearby");
   } else if (a.startsWith("PING") || a.startsWith("BIG")) {
     bool big = a.startsWith("BIG");
     a = a.substring(big ? 3 : 4);
     a.trim();
     int n = a.toInt(), sp = a.indexOf(' ');
     int len = big ? LINK_BODY_MAX : sp > 0 ? a.substring(sp + 1).toInt() : LINK_PING_MIN;
-    if (linkPingTest(n > 0 ? n : 20, len)) return;  // el resultado (y DONE) sale al acabar
-    Serial.println("link: no hay ningun amigo que conteste cerca");
+    if (linkPingTest(n > 0 ? n : 20, len)) return;  // the result (and DONE) comes out when it finishes
+    Serial.println("link: no friend answering nearby");
   } else if (a.startsWith("VER")) {
     a = a.substring(3);
     a.trim();
@@ -640,9 +692,9 @@ void consoleLink(String a) {
   } else if (a.startsWith("FORGET")) {
     a = a.substring(6);
     a.trim();
-    if (!linkActive()) Serial.println("link: primero LINK ON (los amigos se leen al abrir)");
+    if (!linkActive()) Serial.println("link: LINK ON first (friends are read on opening)");
     else if (a == "ALL") while (linkFriendCount()) linkForget(0);
-    else if (a.length()) Serial.println(linkForget(a.toInt()) ? "link: olvidado" : "link: no existe");
+    else if (a.length()) Serial.println(linkForget(a.toInt()) ? "link: forgotten" : "link: doesn't exist");
   } else if (a == "PAGE") {
     if (linkOpen) closeLink();
     else { hubOpen = true; openLink(); }
@@ -652,8 +704,8 @@ void consoleLink(String a) {
   Serial.println("DONE");
 }
 
-// MAIL INFO | SYNC | FAKE v|c|g (solo se ve: un mensajero de mentira en la principal) |
-// SEND v|c|g i [frase/objeto] (de verdad: al amigo i; con FRIENDTEST un regalo no sale de la mochila)
+// MAIL INFO | SYNC | FAKE v|c|g (visual only: a fake messenger on the main screen) |
+// SEND v|c|g i [phrase/item] (for real: to friend i; with FRIENDTEST a gift doesn't leave the bag)
 void consoleMail(String a) {
   a.trim();
   if (a == "INFO") {
@@ -661,7 +713,7 @@ void consoleMail(String a) {
     mailVisitorInfo();
   } else if (a == "SYNC") {
     mailSyncSoon();
-    Serial.println("correo: se recoge en la proxima vuelta de la red");
+    Serial.println("mail: collected on the network's next pass");
   } else if (a.startsWith("FAKE")) {
     MailMsg m;
     char k = a.length() > 5 ? a[5] : 'c';
@@ -675,8 +727,8 @@ void consoleMail(String a) {
     m.item = ITEM_CANDY;
     m.qty = 1;
     m.id = esp_random();
-    Serial.println(mailFakeArrival(m) ? "correo: mensajero de prueba en camino (solo se ve)" : "correo: lleno");
-    if (m.type == MT_GIFT && !friendTestMode()) Serial.println("correo: OJO, sin FRIENDTEST el regalo de prueba si va a la mochila");
+    Serial.println(mailFakeArrival(m) ? "mail: test messenger on its way (visual only)" : "mail: full");
+    if (m.type == MT_GIFT && !friendTestMode()) Serial.println("mail: WARNING, without FRIENDTEST the test gift does go into the bag");
   } else if (a.startsWith("SEND")) {
     a = a.substring(4);
     a.trim();
@@ -684,10 +736,10 @@ void consoleMail(String a) {
     int sp = a.indexOf(' '), sp2 = sp > 0 ? a.indexOf(' ', sp + 1) : -1;
     int fi = sp > 0 ? a.substring(sp + 1).toInt() : 0;
     int arg = sp2 > 0 ? a.substring(sp2 + 1).toInt() : 0;
-    if (arg < 0) arg = 0;  // negativo: m.item fuera de la mochila
+    if (arg < 0) arg = 0;  // negative: m.item outside the bag
     linkFriendsLoad();
     if (fi < 0 || fi >= linkFriendCount() || !mailFriendReady(linkFriendAt(fi).pid)) {
-      Serial.println("correo: ese amigo no esta o aun no se sabe su buzon");
+      Serial.println("mail: that friend isn't there or their mailbox isn't known yet");
     } else {
       MailMsg m;
       m.type = k == 'v' ? MT_VISIT : k == 'g' ? MT_GIFT : MT_CARD;
@@ -699,8 +751,8 @@ void consoleMail(String a) {
       m.item = (uint8_t)(arg < ITEM_COUNT ? arg : 0);
       m.qty = 1;
       bool deMochila = m.type == MT_GIFT && !friendTestMode();
-      if (deMochila && !pet.bag[m.item]) {  // si no, el regalo salia de la nada (y a los 14 dias volvia)
-        Serial.println("correo: ese objeto no esta en la mochila (FRIENDTEST 1 para probar sin gastarlo)");
+      if (deMochila && !pet.bag[m.item]) {  // otherwise the gift came out of nowhere (and came back after 14 days)
+        Serial.println("mail: that item isn't in the bag (FRIENDTEST 1 to test without using it)");
       } else {
         bool ok = mailSend(linkFriendAt(fi).pid, m);
         if (ok && deMochila) {
@@ -708,11 +760,11 @@ void consoleMail(String a) {
           pet.markDirty();
           pet.flushSave();
         }
-        Serial.println(ok ? "correo: a la cola (sale en la proxima vuelta de la red)" : "correo: cola llena");
+        Serial.println(ok ? "mail: queued (goes out on the network's next pass)" : "mail: queue full");
       }
     }
   } else {
-    Serial.println("MAIL INFO | SYNC | FAKE v|c|g | SEND v|c|g amigo [frase|objeto]");
+    Serial.println("MAIL INFO | SYNC | FAKE v|c|g | SEND v|c|g friend [phrase|item]");
   }
   Serial.println("DONE");
 }

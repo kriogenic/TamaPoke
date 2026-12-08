@@ -2,28 +2,28 @@
 #include <Arduino.h>
 #include "pet.h"
 
-// Granja: los compañeros guardados en la SD (alli siguen creciendo, sanos y a
-// 1/FARM_GROWTH_DIV de velocidad, sin evolucionar). Un fichero por
-// individuo, /farm/fNNNN.bin con su PetRec, nombrado por especie: como no puede
-// haber dos de la misma especie, el nombre ya garantiza que no se repiten.
-// Sin SD no hay granja (farmReady() false).
+// Farm: the companions stored on the SD card (there they keep growing, healthy and at
+// 1/FARM_GROWTH_DIV speed, without evolving). One file per
+// individual, /farm/fNNNN.bin with its PetRec, named by species: since there can't
+// be two of the same species, the name already guarantees no repeats.
+// No SD card, no farm (farmReady() false).
 
 struct FarmEntry {
   int16_t speciesId;
   bool shiny;
-  uint32_t ageMinutes, farmEpoch;  // edad al entrar y cuando entro (crece alli, ver farmAge)
+  uint32_t ageMinutes, farmEpoch;  // age on entering and when it entered (grows there, see farmAge)
   char nick[12];
-  uint8_t evoCount;  // veces que ha evolucionado (para su nivel)
+  uint8_t evoCount;  // times it has evolved (for its level)
 };
-// nivel de hoy (a la hora local `now`): en la granja tambien sube, mas despacio
+// today's level (at local time `now`): on the farm it rises too, more slowly
 static inline uint16_t farmLevel(const FarmEntry &e, uint32_t now) {
   return levelOf(e.speciesId, e.evoCount, farmAge(e.ageMinutes, e.farmEpoch, now));
 }
 
-bool farmLoad(Pet &p);                 // lee el indice de la SD y rellena p.farmReg
-bool farmReady();                      // hay SD (y por tanto granja)
+bool farmLoad(Pet &p);                 // reads the index from the SD card and fills p.farmReg
+bool farmReady();                      // there is an SD card (and so a farm)
 int farmCount();
-const FarmEntry &farmAt(int i);        // ordenada por especie
-bool farmPut(Pet &p, const PetRec &r); // guarda (o reemplaza) y lo marca en p.farmReg
-bool farmTake(Pet &p, int16_t dex, PetRec &out);  // lo lee, lo borra y lo desmarca
-bool farmPeek(int16_t dex, PetRec &out);          // solo lo lee (los gimnasios: genes y entrenamiento)
+const FarmEntry &farmAt(int i);        // sorted by species
+bool farmPut(Pet &p, const PetRec &r); // stores (or replaces) and marks it in p.farmReg
+bool farmTake(Pet &p, int16_t dex, PetRec &out);  // reads it, deletes it and unmarks it
+bool farmPeek(int16_t dex, PetRec &out);          // only reads it (gyms: genes and training)

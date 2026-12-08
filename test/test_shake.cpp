@@ -1,14 +1,14 @@
-// Deteccion de sacudidas (shake.h) con lecturas sinteticas del acelerometro.
+// Shake detection (shake.h) with synthetic accelerometer readings.
 #include "framework.h"
 #include "../shake.h"
 
-// una sacudida de amplitud amp (g de desvio) a lo largo del eje x, con picos
-// cada periodMs: entre pico y pico, reposo (1 g en z). 20 ms por lectura.
+// a shake of amplitude amp (g of deviation) along the x axis, with peaks
+// every periodMs: between peaks, rest (1 g on z). 20 ms per reading.
 static uint8_t shakeFor(ShakeDetector &d, float amp, uint32_t periodMs, int peaks, uint32_t &t) {
   uint8_t ev = 0;
   for (int p = 0; p < peaks; p++) {
     for (uint32_t k = 0; k < periodMs; k += 20, t += 20) {
-      bool pico = k < 60;  // 60 ms fuera de 1 g
+      bool pico = k < 60;  // 60 ms away from 1 g
       ev |= d.feed(pico ? amp : 0.0f, 0.0f, pico ? 1.0f + amp : 1.0f, t);
     }
   }
@@ -31,7 +31,7 @@ TEST(shake, tres_picos_en_un_segundo_es_agitar) {
 TEST(shake, picos_lentos_no_cuentan) {
   ShakeDetector d;
   uint32_t t = 0;
-  CHECK_EQ(shakeFor(d, 1.0f, 700, 6, t), (uint8_t)SHAKE_NONE);  // 3 picos ocupan 1,4 s
+  CHECK_EQ(shakeFor(d, 1.0f, 700, 6, t), (uint8_t)SHAKE_NONE);  // 3 peaks take 1.4 s
 }
 
 TEST(shake, temblor_pequeno_no_cuenta) {
@@ -45,7 +45,7 @@ TEST(shake, agitar_fuerte_marea) {
   uint32_t t = 0;
   uint8_t ev = shakeFor(d, 2.5f, 250, 4, t);
   CHECK(ev & SHAKE_HARD);
-  CHECK(ev & SHAKE_SOFT);  // tambien cuenta como agitar
+  CHECK(ev & SHAKE_SOFT);  // also counts as shaking
 }
 
 TEST(shake, agitar_suave_no_marea) {
@@ -58,6 +58,6 @@ TEST(shake, tras_avisar_vuelve_a_contar_desde_cero) {
   ShakeDetector d;
   uint32_t t = 0;
   CHECK_EQ(shakeFor(d, 1.0f, 300, 3, t), (uint8_t)SHAKE_SOFT);
-  CHECK_EQ(shakeFor(d, 1.0f, 300, 2, t), (uint8_t)SHAKE_NONE);  // 2 picos mas no bastan
+  CHECK_EQ(shakeFor(d, 1.0f, 300, 2, t), (uint8_t)SHAKE_NONE);  // 2 more peaks aren't enough
   CHECK_EQ(shakeFor(d, 1.0f, 300, 1, t), (uint8_t)SHAKE_SOFT);
 }

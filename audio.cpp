@@ -6,11 +6,11 @@
 #include <Preferences.h>
 
 // ---------------------------------------------------------------------------
-// Audio del TamaPoke: códec ES8311 (DAC -> amplificador PA -> altavoz) por I2S.
-// Init del ES8311 portado del driver oficial de Espressif (esp-bsp), fijado a
-// MCLK=4.096MHz (256*fs), 16kHz, 16-bit, esclavo I2S. Los efectos son tonos
-// cuadrados (estilo Game Boy) sintetizados en una tarea aparte para no
-// bloquear el loop de juego.
+// TamaPoke audio: ES8311 codec (DAC -> PA amplifier -> speaker) over I2S.
+// ES8311 init ported from Espressif's official driver (esp-bsp), fixed at
+// MCLK=4.096MHz (256*fs), 16kHz, 16-bit, I2S slave. Effects are square
+// tones (Game Boy style) synthesised in a separate task so they don't
+// block the game loop.
 // ---------------------------------------------------------------------------
 
 #define ES8311_ADDR 0x18
@@ -20,32 +20,32 @@ static I2SClass i2s;
 static bool gReady = false;
 static bool gOn = true;
 static bool gSleeping = false;
-static uint8_t gVol = 0;           // nivel de volumen (audio.h): 0 alto, 1 medio, 2 bajo
-static bool gIdle = false;          // sin interaccion reciente (ver power.h): el amplificador consume en reposo
-static uint32_t gAmpHoldUntil = 0;  // un efecto pedido en reposo mantiene el amplificador encendido hasta aqui
-static bool gAmpHold = false;       // (indicador aparte: asi la comparacion no falla al dar la vuelta millis())
-static uint32_t gAmpOnAt = 0;       // cuando se encendio el amplificador
-static uint32_t gVoiceUntil = 0;    // una voz de un amigo: amplificador encendido hasta aqui, aun durmiendo
+static uint8_t gVol = 0;           // volume level (audio.h): 0 high, 1 medium, 2 low
+static bool gIdle = false;          // no recent interaction (see power.h): the amplifier draws power when idle
+static uint32_t gAmpHoldUntil = 0;  // an effect requested while idle keeps the amplifier on until here
+static bool gAmpHold = false;       // (separate flag: so the comparison doesn't break when millis() wraps)
+static uint32_t gAmpOnAt = 0;       // when the amplifier was turned on
+static uint32_t gVoiceUntil = 0;    // a friend's voice: amplifier on until here, even while asleep
 static bool gVoiceHold = false;
 static QueueHandle_t gQ = nullptr;
 struct AudioReq {
-  uint8_t id;    // efecto (SFX_*)
-  int16_t *pcm;  // o una voz: muestras mono en PSRAM, que se liberan al acabar
+  uint8_t id;    // effect (SFX_*)
+  int16_t *pcm;  // or a voice: mono samples in PSRAM, freed when done
   uint32_t n;
 };
 
-// El NS4150B tarda bastante mas de 8 ms en estabilizarse tras cada apagado, asi
-// que encenderlo justo antes de cada efecto se comia los cortos: el jingle de
-// arranque (440 ms) se oia y los pitidos de 35 ms no. Se deja encendido mientras
-// haya sonido y la mascota este despierta, como en el ejemplo verificado de
-// Waveshare, y solo se apaga al dormir o al silenciar.
+// The NS4150B takes well over 8 ms to settle after each power-off, so
+// turning it on right before each effect swallowed the short ones: the boot
+// jingle (440 ms) was audible and the 35 ms beeps were not. It stays on while
+// sound is enabled and the pet is awake, as in Waveshare's verified
+// example, and only turns off when sleeping or muted.
 static void updateAmplifierPower() {
-  // gReady evita encenderlo en una placa donde el codec no arranco: ahi el
-  // amplificador solo aportaria siseo, porque no va a sonar nada.
+  // gReady avoids turning it on on a board where the codec didn't start: there the
+  // amplifier would only add hiss, because nothing is going to play.
   if (gAmpHold && (int32_t)(gAmpHoldUntil - millis()) <= 0) gAmpHold = false;
   if (gVoiceHold && (int32_t)(gVoiceUntil - millis()) <= 0) gVoiceHold = false;
   bool idleOff = gIdle && !gAmpHold;
-  static int last = -1;  // solo se escribe el pin si cambia
+  static int last = -1;  // the pin is only written when it changes
   int want = (gReady && gOn && ((!gSleeping && !idleOff) || gVoiceHold)) ? HIGH : LOW;
   if (want != last) {
     last = want;
@@ -54,7 +54,7 @@ static void updateAmplifierPower() {
   }
 }
 
-// ---- I2C del códec ----
+// ---- codec I2C ----
 static bool esW(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(ES8311_ADDR);
   Wire.write(reg);
@@ -69,24 +69,24 @@ static uint8_t esR(uint8_t reg) {
   return Wire.available() ? Wire.read() : 0;
 }
 
-// Secuencia de init VERIFICADA EN ESTA PLACA (proyecto PlaneRadar2.0, misma
-// Waveshare 1.75). Clave: reloj DERIVADO DEL BCLK (reg01=0xBF, sin MCLK externo)
-// y referencia interna que alimenta el DAC (reg44=0x58); sin esos dos el codec
-// respondia por I2C pero no salia audio. 16kHz, 16-bit, esclavo I2S.
+// Init sequence VERIFIED ON THIS BOARD (PlaneRadar2.0 project, same
+// Waveshare 1.75). Key: clock DERIVED FROM BCLK (reg01=0xBF, no external MCLK)
+// and internal reference feeding the DAC (reg44=0x58); without those two the codec
+// answered over I2C but no audio came out. 16kHz, 16-bit, I2S slave.
 static bool es8311Init() {
   Wire.beginTransmission(ES8311_ADDR);
   if (Wire.endTransmission() != 0) return false;
 
   // open()
-  esW(0x0D, 0xFA); esW(0x44, 0x08); esW(0x44, 0x08);  // power up + quirk de 1a escritura
+  esW(0x0D, 0xFA); esW(0x44, 0x08); esW(0x44, 0x08);  // power up + first-write quirk
   esW(0x01, 0x30); esW(0x02, 0x00); esW(0x03, 0x10); esW(0x16, 0x24);
   esW(0x04, 0x10); esW(0x05, 0x00); esW(0x0B, 0x00); esW(0x0C, 0x00);
   esW(0x10, 0x1F); esW(0x11, 0x7F);
-  esW(0x00, 0x80); esW(0x00, 0x80);                   // reset clock, esclavo
-  esW(0x01, 0xBF);                                    // clk src = BCLK (sin MCLK externo)
-  { uint8_t r = esR(0x06); r &= ~0x20; esW(0x06, r); }  // SCLK no invertido
+  esW(0x00, 0x80); esW(0x00, 0x80);                   // reset clock, slave
+  esW(0x01, 0xBF);                                    // clk src = BCLK (no external MCLK)
+  { uint8_t r = esR(0x06); r &= ~0x20; esW(0x06, r); }  // SCLK not inverted
   esW(0x13, 0x10); esW(0x1B, 0x0A); esW(0x1C, 0x6A);
-  esW(0x44, 0x58);                                    // referencia interna -> alimenta el DAC
+  esW(0x44, 0x58);                                    // internal reference -> feeds the DAC
 
   // config_sample(): BCLK*8 = DIG_MCLK
   esW(0x02, 0x18); esW(0x05, 0x00); esW(0x03, 0x10); esW(0x04, 0x20);
@@ -94,21 +94,21 @@ static bool es8311Init() {
   esW(0x08, 0xFF);
   { uint8_t r = esR(0x06); r &= 0xE0; r |= 0x03; esW(0x06, r); }  // bclk_div=4
 
-  // formato I2S 16-bit
+  // 16-bit I2S format
   esW(0x09, 0x0C); esW(0x0A, 0x0C);
 
-  // start() DAC esclavo
+  // start() DAC slave
   esW(0x00, 0x80); esW(0x01, 0xBF); esW(0x09, 0x0C); esW(0x0A, 0x0C);
   esW(0x17, 0xBF); esW(0x0E, 0x02); esW(0x12, 0x00); esW(0x14, 0x1A);
   esW(0x0D, 0x01); esW(0x15, 0x40); esW(0x37, 0x08); esW(0x45, 0x00);
 
-  // volumen + unmute
-  esW(0x32, 0xBF);                                    // volumen DAC ~0 dB
+  // volume + unmute
+  esW(0x32, 0xBF);                                    // DAC volume ~0 dB
   { uint8_t r = esR(0x31); r &= 0x9F; esW(0x31, r); }  // unmute
   return true;
 }
 
-// ---- sintetizador de tono cuadrado ----
+// ---- square tone synthesiser ----
 struct Note { uint16_t f, ms; };
 
 static const Note N_TAP[]    = {{880, 35}};
@@ -128,12 +128,12 @@ static const SfxDef SFX[SFX_COUNT] = {
   {N_EVOLVE, 5}, {N_MEDAL, 5}, {N_DENY, 2}, {N_BYE, 3}, {N_LEVEL, 2},
 };
 
-static int16_t buf[256 * 2];  // estéreo intercalado (L=R)
+static int16_t buf[256 * 2];  // interleaved stereo (L=R)
 
-// reproduce un tono (o silencio si f==0) con rampa de ataque/caida anti-click
+// plays a tone (or silence if f==0) with an anti-click attack/release ramp
 static void playTone(uint16_t f, uint16_t ms) {
   int total = SAMPLE_RATE * ms / 1000;
-  int half = f ? (SAMPLE_RATE / (2 * f)) : 0;  // medio periodo en muestras
+  int half = f ? (SAMPLE_RATE / (2 * f)) : 0;  // half period in samples
   const int16_t amp = sfxAmp(gVol);
   int phase = 0, done = 0;
   bool high = true;
@@ -144,8 +144,8 @@ static void playTone(uint16_t f, uint16_t ms) {
       if (f) {
         s = high ? amp : -amp;
         int idx = done + i;
-        if (idx < 64) s = (int16_t)(s * idx / 64);                 // ataque
-        else if (idx > total - 96) s = (int16_t)(s * (total - idx) / 96);  // caida
+        if (idx < 64) s = (int16_t)(s * idx / 64);                 // attack
+        else if (idx > total - 96) s = (int16_t)(s * (total - idx) / 96);  // release
         if (++phase >= half) { phase = 0; high = !high; }
       }
       buf[i * 2] = s; buf[i * 2 + 1] = s;
@@ -155,8 +155,8 @@ static void playTone(uint16_t f, uint16_t ms) {
   }
 }
 
-// una voz grabada (16 kHz mono): al volumen de ajustes (el mismo escalon que los efectos, sfxAmp
-// sobre el alto) y con rampa al principio y al final, que no chasque. Se corta si se silencia
+// a recorded voice (16 kHz mono): at the settings volume (the same step as the effects, sfxAmp
+// over high) with a ramp at the start and end so it doesn't click. Cut short if muted
 static void playPcm(const int16_t *s, uint32_t total) {
   const int32_t amp = sfxAmp(gVol);
   for (uint32_t done = 0; done < total && gOn;) {
@@ -179,32 +179,32 @@ static void audioTask(void *) {
   AudioReq r;
   for (;;) {
     if (!xQueueReceive(gQ, &r, portMAX_DELAY)) continue;
-    // los efectos callan con la mascota dormida; la voz de un amigo no: la pide quien abre su correo
+    // effects go quiet while the pet sleeps; a friend's voice doesn't: whoever opens their mail asks for it
     bool suena = gOn && gReady && (r.pcm ? true : !gSleeping && r.id < SFX_COUNT);
     if (suena) {
-      // el NS4150B tarda mas de 8 ms en estabilizarse: si se acaba de encender, el efecto espera
+      // the NS4150B takes over 8 ms to settle: if it was just turned on, the effect waits
       int32_t since = (int32_t)(millis() - gAmpOnAt);
       if (since >= 0 && since < 50) vTaskDelay(pdMS_TO_TICKS(50 - since));
       if (r.pcm) playPcm(r.pcm, r.n);
       else
         for (uint8_t i = 0; i < SFX[r.id].len; i++) playTone(SFX[r.id].n[i].f, SFX[r.id].n[i].ms);
     }
-    free(r.pcm);  // la voz se libera siempre (tambien si al final no sono)
+    free(r.pcm);  // the voice is always freed (also if it didn't play in the end)
   }
 }
 
 void audioBegin() {
-  // I2S primero: arranca el MCLK que necesita el códec para engancharse
+  // I2S first: starts the MCLK the codec needs to lock on
   pinMode(PA, OUTPUT);
-  digitalWrite(PA, LOW);   // hasta saber si el sonido esta activado
+  digitalWrite(PA, LOW);   // until we know whether sound is enabled
 
   i2s.setPins(I2S_BCK_IO, I2S_WS_IO, I2S_DO_IO, I2S_DI_IO, I2S_MCK_IO);
   if (!i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT,
                  I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH)) {
-    Serial.println("I2S begin fallo");
+    Serial.println("I2S begin failed");
     return;
   }
-  if (!es8311Init()) { Serial.println("ES8311 no responde (audio off)"); return; }
+  if (!es8311Init()) { Serial.println("ES8311 not responding (audio off)"); return; }
 
   Preferences p;
   p.begin("tamapoke", true);
@@ -216,30 +216,30 @@ void audioBegin() {
   updateAmplifierPower();
   gQ = xQueueCreate(8, sizeof(AudioReq));
   xTaskCreatePinnedToCore(audioTask, "audio", 4096, nullptr, 1, nullptr, 0);
-  sfxPlay(SFX_HATCH);  // jingle de arranque (confirma que suena)
+  sfxPlay(SFX_HATCH);  // boot jingle (confirms sound works)
 }
 
 bool audioBusy() {
   return (gAmpHold && (int32_t)(gAmpHoldUntil - millis()) > 0) ||
-         (gVoiceHold && (int32_t)(gVoiceUntil - millis()) > 0);  // una voz sonando tampoco deja dormir la CPU
+         (gVoiceHold && (int32_t)(gVoiceUntil - millis()) > 0);  // a playing voice doesn't let the CPU sleep either
 }
 
 void sfxPlay(uint8_t id) {
   if (gReady && gOn && gQ) {
-    if (gIdle) {  // un aviso en reposo (p. ej. "listo para evolucionar") tiene que oirse
+    if (gIdle) {  // an alert while idle (e.g. "ready to evolve") has to be heard
       gAmpHoldUntil = millis() + 4000;
       gAmpHold = true;
       updateAmplifierPower();
     }
     AudioReq r = { id, nullptr, 0 };
-    xQueueSend(gQ, &r, 0);  // descarta si la cola esta llena
+    xQueueSend(gQ, &r, 0);  // dropped if the queue is full
   }
 }
 
 bool voicePlay(int16_t *pcm, uint32_t n) {
   if (!pcm || !n || !gReady || !gOn || !gQ) return false;
-  // en reposo, o con la mascota dormida, el amplificador esta apagado: que se encienda lo que dura
-  // la voz, contando desde lo que ya tenga por delante (otra voz en cola: nunca se acorta)
+  // when idle, or while the pet sleeps, the amplifier is off: turn it on for as long as
+  // the voice lasts, counting from whatever is already ahead of it (another queued voice: never shortened)
   uint32_t now = millis(), antes = gVoiceUntil;
   bool habia = gVoiceHold && (int32_t)(gVoiceUntil - now) > 0;
   gVoiceUntil = (habia ? gVoiceUntil : now) + n / (SAMPLE_RATE / 1000) + 1500;
@@ -247,7 +247,7 @@ bool voicePlay(int16_t *pcm, uint32_t n) {
   updateAmplifierPower();
   AudioReq r = { 0, pcm, n };
   if (xQueueSend(gQ, &r, 0) == pdTRUE) return true;
-  gVoiceUntil = antes;  // no entro en la cola: lo de antes, como estaba
+  gVoiceUntil = antes;  // didn't get into the queue: back to how it was
   gVoiceHold = habia;
   updateAmplifierPower();
   return false;
@@ -275,10 +275,10 @@ uint8_t audioVolume() { return gVol; }
 void audioSetSleeping(bool sleeping) {
   if (gSleeping == sleeping) return;
   gSleeping = sleeping;
-  updateAmplifierPower();  // durmiendo no hay efectos: amp apagado, sin consumo
+  updateAmplifierPower();  // asleep there are no effects: amp off, no draw
 }
 
 void audioSetIdle(bool idle) {
   gIdle = idle;
-  updateAmplifierPower();  // tambien cuando vence el mantenimiento de un aviso
+  updateAmplifierPower();  // also when an alert's hold expires
 }

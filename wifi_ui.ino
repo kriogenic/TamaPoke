@@ -1,7 +1,7 @@
-// Portal Wi-Fi, sincronizacion del ajedrez y ordenes de Stack-chan.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Wi-Fi portal, chess sync and Stack-chan commands.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- wi-fi: configuracion y sincronizacion ----------
+// ---------- wi-fi: setup and sync ----------
 
 void renderWifiPortal() {
   gfx->fillScreen(RGB565_BLACK);
@@ -23,7 +23,7 @@ void renderWifiPortal() {
   gfx->flush();
 }
 
-// sincroniza con chess.com (bloquea unos segundos: aviso en pantalla mientras)
+// syncs with chess.com (blocks a few seconds: notice on screen meanwhile)
 bool runChessSync(bool manual) {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
@@ -44,12 +44,12 @@ bool runChessSync(bool manual) {
   return ok;
 }
 
-// ---------- Stack-chan (xiaozhi MCP): sus ordenes, en el bucle principal ----------
+// ---------- Stack-chan (xiaozhi MCP): its commands, in the main loop ----------
 
 void stackchanService() {
   NetCmd c;
   if (!netTakeCommand(c)) return;
-  if (c.tool != MCP_STATUS) {  // que se vea lo que hace: enciende la pantalla
+  if (c.tool != MCP_STATUS) {  // so what it does can be seen: turns on the screen
     if (screenOff) {
       screenOff = false;
       pet.screenNap(false);
@@ -61,7 +61,7 @@ void stackchanService() {
   StackchanCtx ctx;
   ctx.name = pet.isEgg() ? "" : (pet.nick[0] ? pet.nick : dexName(pet.speciesId));
   ctx.bath = startBathClean;
-  if (c.tool == MCP_FARM && farmReady()) {  // "皮卡丘 Lv.3、异色伊布 Lv.12 ..." (como mucho 25)
+  if (c.tool == MCP_FARM && farmReady()) {  // "皮卡丘 Lv.3、异色伊布 Lv.12 ..." (at most 25)
     size_t n = 0;
     granja[0] = 0;
     for (int i = 0; i < farmCount() && i < 25 && n < sizeof(granja) - 60; i++) {

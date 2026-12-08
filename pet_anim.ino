@@ -1,38 +1,38 @@
-// El bicho en pantalla: baño, sprites PMD, comportamiento autonomo,
-// emociones, barras y botones.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// The creature on screen: bath, PMD sprites, autonomous behaviour,
+// emotions, bars and buttons.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- escena de bano ----------
+// ---------- bath scene ----------
 
 #define BATH_MS 3800
 
-// baño: ducha desde arriba, espuma en la cabeza, pompas de jabon (transparentes,
-// con brillo) que suben y se mecen, un patito al lado y destellos de limpio
-void startBathClean() { startBath(true); }  // baño de verdad (Stack-chan)
+// bath: shower from above, foam on the head, soap bubbles (transparent,
+// with a shine) that rise and sway, a duckling beside it and clean sparkles
+void startBathClean() { startBath(true); }  // a real bath (Stack-chan)
 
-// limpiar = false: solo la animacion (cuando se lava el solo, ya subio la limpieza)
+// limpiar = false: only the animation (when it washes itself, cleanliness already went up)
 void startBath(bool limpiar) {
   if (pet.isEgg() || pet.sleeping || pet.ceremony || bathUntil) return;
   uint32_t now = millis();
   bathUntil = now + BATH_MS;
   bathPending = limpiar;
-  for (auto &b : bubbles) {  // posiciones relativas al bicho
+  for (auto &b : bubbles) {  // positions relative to the creature
     b.x = -80 + random(160);
     b.y = random(140);
     b.r = 5 + random(12);
     b.ph = random(64);
   }
-  react(PMD_NOD, BATH_MS - 400, nullptr);  // se deja hacer, a gusto
+  react(PMD_NOD, BATH_MS - 400, nullptr);  // it lets it happen, contentedly
 }
 
-static void drawShine(int x, int y, int r, uint16_t c) {  // destello de 4 puntas
+static void drawShine(int x, int y, int r, uint16_t c) {  // 4-point sparkle
   gfx->fillTriangle(x, y - r, x - r / 4 - 1, y, x + r / 4 + 1, y, c);
   gfx->fillTriangle(x, y + r, x - r / 4 - 1, y, x + r / 4 + 1, y, c);
   gfx->fillTriangle(x - r, y, x, y - r / 4 - 1, x, y + r / 4 + 1, c);
   gfx->fillTriangle(x + r, y, x, y - r / 4 - 1, x, y + r / 4 + 1, c);
 }
 
-static void drawDuck(int x, int y) {  // patito de goma
+static void drawDuck(int x, int y) {  // rubber duckling
   uint16_t am = C565(0xf8, 0xd0, 0x30);
   gfx->fillEllipse(x, y, 13, 8, am);
   gfx->fillCircle(x + 9, y - 9, 6, am);
@@ -48,7 +48,7 @@ void drawBath() {
     if (bathPending) {
       bathPending = false;
       pet.clean();
-      // pose de alegria al quedar limpio
+      // joy pose on being clean
       if (pmd.has(PMD_POSE)) {
         beh.mode = 2;
         beh.act = PMD_POSE;
@@ -59,18 +59,18 @@ void drawBath() {
     }
     return;
   }
-  uint32_t el = BATH_MS - timeLeft(bathUntil);  // tiempo de baño transcurrido
+  uint32_t el = BATH_MS - timeLeft(bathUntil);  // bath time elapsed
   int cx = (int)beh.x, top = gPmdTopY;
   uint16_t agua = C565(0x8c, 0xd0, 0xf8), metal = C565(0xb4, 0xc0, 0xcc);
 
-  // patito que se balancea al lado
+  // duckling rocking beside it
   drawDuck(cx - 78, PET_GROUND - 8 + (int)(3 * sinf(now / 260.0f)));
 
-  // ducha (los 2,6 primeros segundos): alcachofa arriba y chorritos inclinados
+  // shower (the first 2.6 seconds): showerhead on top and slanted jets
   if (el < 2600) {
     int hx = cx + 26, hy = top - 64;
     if (hy < 112) hy = 112;
-    gfx->fillRect(hx + 24, hy - 26, 5, 26, metal);  // tubo
+    gfx->fillRect(hx + 24, hy - 26, 5, 26, metal);  // pipe
     gfx->fillRoundRect(hx - 24, hy - 6, 50, 12, 6, metal);
     for (int i = 0; i < 8; i++) gfx->fillCircle(hx - 18 + i * 5, hy + 6, 1, C565(0x60, 0x70, 0x80));
     int largo = PET_GROUND - hy - 10;
@@ -80,13 +80,13 @@ void drawBath() {
       gfx->drawFastVLine(x, y, 7, agua);
       gfx->drawFastVLine(x + 1, y + 1, 5, UI_WHITE);
     }
-    for (int i = 0; i < 6; i++) {  // salpicaduras en el suelo
+    for (int i = 0; i < 6; i++) {  // splashes on the floor
       int k = (int)((now / 80 + i * 3) % 6);
       gfx->fillCircle(cx - 40 + i * 16, PET_GROUND - 2 - k, 2, agua);
     }
   }
 
-  // espuma sobre la cabeza (de 0,5 s a 3,2 s)
+  // foam on the head (from 0.5 s to 3.2 s)
   if (el > 500 && el < 3200) {
     static const int8_t ESPUMA[][3] = { { -20, 4, 10 }, { -8, -2, 13 }, { 6, -4, 14 }, { 19, 2, 11 },
                                         { -14, 12, 9 }, { 12, 11, 10 }, { 0, 8, 12 } };
@@ -97,7 +97,7 @@ void drawBath() {
     }
   }
 
-  // pompas de jabon: solo el contorno de color, un brillo blanco, y suben meciendose
+  // soap bubbles: only the coloured outline, a white shine, and they rise swaying
   if (el > 300 && el < 3500) {
     for (auto &b : bubbles) {
       int sube = (int)((el - 300) / 18) + b.y;
@@ -111,7 +111,7 @@ void drawBath() {
     }
   }
 
-  // limpio: destellos alrededor (el ultimo segundo)
+  // clean: sparkles around (the last second)
   if (el > 2800) {
     float f = (el - 2800) / 1000.0f;
     for (int i = 0; i < 6; i++) {
@@ -122,7 +122,7 @@ void drawBath() {
   }
 }
 
-// ---------- mascota PMD: comportamiento ----------
+// ---------- PMD pet: behaviour ----------
 
 uint32_t pmdActTotalMs(const PmdAct &a) {
   uint32_t t = 0;
@@ -135,8 +135,8 @@ uint8_t pmdFrameAt(const PmdAct &a, uint32_t t, bool loop) {
   if (!loop && t >= total) return a.frames - 1;
   t %= total;
   uint8_t i = 0;
-  // guarda: nunca mas vueltas que frames, por si un .bin corrupto trae ms[]=0
-  // pese al saneo de la carga (defensa en profundidad)
+  // guard: never more loops than frames, in case a corrupt .bin brings ms[]=0
+  // despite the load sanitising (defence in depth)
   for (uint8_t guard = 0; guard < a.frames && t >= a.ms[i]; guard++) {
     t -= a.ms[i];
     i = (i + 1) % a.frames;
@@ -144,31 +144,31 @@ uint8_t pmdFrameAt(const PmdAct &a, uint32_t t, bool loop) {
   return i;
 }
 
-#define PMD_TARGET_PX 136  // alto (px) al que se escala el bicho quieto (escala entera, de 2 a maxS)
+#define PMD_TARGET_PX 136  // height (px) the idle creature is scaled to (integer scale, from 2 to maxS)
 
-// dibuja una accion anclada por la base (centro-x, suelo) y devuelve su escala
-// dibuja una accion de un PmdMon concreto (m); drawPmdAct usa el global pmd
+// draws an action anchored at its base (centre-x, ground) and returns its scale
+// draws an action of a specific PmdMon (m); drawPmdAct uses the global pmd
 void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil, uint8_t maxS) {
   const PmdAct &a = m.acts[actId];
   if (!a.frames) return;
-  // la escala sale del alto del bicho quieto (sin el margen del lienzo): con el lienzo, los de
-  // mucho margen (Mewtwo, Snorlax, Fearow...) salian pequeños. Se busca PMD_TARGET_PX de alto
+  // the scale comes from the idle creature's height (without the canvas margin): with the canvas, the ones
+  // with a big margin (Mewtwo, Snorlax, Fearow...) came out small. It aims for PMD_TARGET_PX high
   uint8_t sBase = m.idleH ? PMD_TARGET_PX / m.idleH : (m.acts[PMD_IDLE].h ? 170 / m.acts[PMD_IDLE].h : 5);
   if (sBase < 2) sBase = 2;
   if (sBase > maxS) sBase = maxS;
   uint8_t s = sBase;
-  while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)
+  while (s > 2 && a.h * s > 250) s--;  // actions with a big frame (attack)
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
-  // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones
-  // con padding distinto (Hurt, Eat...) quedan todas a la misma altura de suelo
+  // anchor by the feet (a.base), not by the canvas height: that way the actions
+  // with different padding (Hurt, Eat...) all stay at the same ground height
   int x0 = cx - a.w * s / 2, y0 = groundY - (a.base ? a.base : a.h) * s;
   bool top = false;
   for (int r = 0; r < a.h; r++) {
     const uint8_t *row = fr + r * a.w;
     forRuns(a.w, [&](int c) { return indexedKey(row[c], sil); },
             [&](int c0, int len, int k) {
-              if (!top) {  // primera fila con pixeles: la cima
+              if (!top) {  // first row with pixels: the top
                 top = true;
                 gPmdTopY = y0 + r * s;
                 gPmdTopX = x0 + c0 * s + len * s / 2;
@@ -186,8 +186,8 @@ void showEmote(uint8_t e, uint32_t ms) {
   emoteUntil = millis() + ms;
 }
 
-// gestos de "contento" disponibles en este sprite (Hop fuera: salta demasiado
-// alto; Sit va aparte)
+// "happy" gestures available in this sprite (Hop out: it jumps too
+// high; Sit goes separately)
 static uint8_t flairPick(uint8_t *pick) {
   static const uint8_t flair[] = { PMD_POSE, PMD_NOD, PMD_BREATH };
   uint8_t n = 0;
@@ -196,7 +196,7 @@ static uint8_t flairPick(uint8_t *pick) {
   return n;
 }
 
-// lo que deja la actividad que acaba (siesta: algo de energia; jugar solo: animo)
+// what the ending activity leaves behind (nap: some energy; playing alone: mood)
 static void behEnd(uint32_t now) {
   if (beh.activity == ACT_DOZE) {
     pet.selfRest();
@@ -208,10 +208,10 @@ static void behEnd(uint32_t now) {
   ball.on = false;
 }
 
-// elige lo siguiente que hace por su cuenta. El peso de cada cosa depende de
-// como esta (energia, animo, hambre, peso), de su caracter, de la hora y del
-// tiempo de fuera: el perezoso se echa siestas, el juguetón juega a la pelota,
-// el gloton va a buscar comida, de noche se adormila, con frio se queda quieto...
+// chooses the next thing it does on its own. The weight of each thing depends on
+// how it is (energy, mood, hunger, weight), its personality, the time and the
+// weather outside: the lazy one takes naps, the playful one plays ball,
+// the glutton goes looking for food, at night it dozes, in the cold it stays still...
 void behNext() {
   uint32_t now = millis();
   behEnd(now);
@@ -243,7 +243,7 @@ void behNext() {
   if (pet.weatherFeel() > 0) w[ACT_HOP] += 8;
   if (pet.feelsCold()) { w[ACT_SIT] += 6; w[ACT_BALL] = 0; }
   if (pet.weight > 60) { w[ACT_SIT] += 6; w[ACT_BALL] /= 2; }
-  if (vis.on) w[ACT_LOOK] += 20;  // mira al que ha venido
+  if (vis.on) w[ACT_LOOK] += 20;  // it looks at the one that came
   if (!pmd.has(PMD_SLEEP)) w[ACT_DOZE] = 0;
   int total = 0;
   for (int v : w) total += v;
@@ -265,7 +265,7 @@ void behNext() {
       beh.targetX = 90 + random(287);
       beh.until = now + 15000;
       break;
-    case ACT_SEEK:  // va hacia el boton de la comida y la echa de menos
+    case ACT_SEEK:  // goes towards the food button and misses it
       beh.mode = 1;
       beh.targetX = 120 + random(30);
       beh.until = now + 15000;
@@ -297,14 +297,14 @@ void behNext() {
       if (pet.energy < 30) showEmote(EMO_SWEAT, 2000);
       else if (!random(3)) showEmote(EMO_DOTS, 2000);
       break;
-    default:  // ACT_IDLE: a veces dice como esta con una expresion
+    default:  // ACT_IDLE: sometimes it says how it is with an expression
       beh.until = now + 2000 + random(3000);
       if (!random(3)) showEmote(pet.joy > 70 ? EMO_HEART : pet.hygiene < 40 ? EMO_ANGRY : EMO_NOTE, 1600);
       break;
   }
 }
 
-// pelota: rueda, se frena, rebota en los lados; el bicho va detras y le da
+// ball: rolls, slows down, bounces off the sides; the creature goes after it and kicks it
 static uint8_t ballStep(uint32_t now) {
   float dt = (now - ball.last) / 1000.0f;
   if (dt > 0.3f) dt = 0.3f;
@@ -320,14 +320,14 @@ static uint8_t ballStep(uint32_t now) {
     beh.x += d > 0 ? step : -step;
     return d > 0 ? PMD_WALKR : PMD_WALKL;
   }
-  if (fabsf(ball.vx) < 25) {  // la tiene al lado y parada: patada
-    ball.vx = (d >= 0 ? 1 : -1) * (110 + pet.trAtk + random(80));  // con mas aguante, mas lejos
+  if (fabsf(ball.vx) < 25) {  // it's beside it and still: kick
+    ball.vx = (d >= 0 ? 1 : -1) * (110 + pet.trAtk + random(80));  // with more stamina, further
     if (!random(3)) showEmote(EMO_NOTE, 900);
   }
   return PMD_IDLE;
 }
 
-// expresion en un bocadillo redondo junto a la cabeza
+// expression in a round speech bubble next to the head
 void drawEmote(int x, int y, uint32_t now) {
   if (!emote || !timeLeft(emoteUntil)) return;
   if (y < 112) y = 112;
@@ -389,7 +389,7 @@ void drawEmote(int x, int y, uint32_t now) {
   }
 }
 
-// comida delante de la boca, a mordiscos (3 tamaños) y migas cayendo
+// food in front of the mouth, in bites (3 sizes) and crumbs falling
 static void drawFood(int cx, uint32_t now) {
   uint32_t t = now - eatStart;
   if (t >= EAT_ANIM_MS) return;
@@ -398,7 +398,7 @@ static void drawFood(int cx, uint32_t now) {
   const char *const *ic = pet.lastFood == FOOD_CANDY ? SPR_ICON_CANDY : SPR_ICON_FOOD;
   int fx = cx + 34, fy = PET_GROUND - 34;
   drawMap(ic, 16, fx - 8 * s, fy - 8 * s, s, false);
-  for (int i = 0; i < 4; i++) {  // migas
+  for (int i = 0; i < 4; i++) {  // crumbs
     int k = (int)((t / 90 + i * 5) % 12);
     gfx->fillRect(fx - 10 + i * 6, fy + k * 2, 3, 3, C565(0xc8, 0x70, 0x40));
   }
@@ -411,7 +411,7 @@ void drawPetPMD() {
     drawEvolveFX(now);
     return;
   }
-  if (evoPmd.loaded) evoPmd.unload();  // termino la evolucion: libera la forma anterior
+  if (evoPmd.loaded) evoPmd.unload();  // the evolution finished: frees the previous form
 
   PetMood m = pet.mood();
   uint8_t act;
@@ -420,7 +420,7 @@ void drawPetPMD() {
   if (dizzy) {
     act = pmd.has(PMD_HURT) ? PMD_HURT : PMD_IDLE;
     beh.mode = 0;
-  } else if (timeLeft(reactUntil) && m != MOOD_SLEEPING) {  // reacciona a un gesto
+  } else if (timeLeft(reactUntil) && m != MOOD_SLEEPING) {  // reacts to a gesture
     if (reactAct == REACT_SPIN) act = ((now / 200) & 1) ? PMD_WALKL : PMD_WALKR;
     else if (reactAct == REACT_BOUNCE) act = PMD_IDLE;
     else act = pmd.has(reactAct) ? reactAct : PMD_IDLE;
@@ -429,8 +429,8 @@ void drawPetPMD() {
     act = PMD_SLEEP;
     beh.mode = 0;
   } else if (m == MOOD_EATING) {
-    // cada comida a su manera: masticar, masticar dando saltitos, asentir
-    // ("mmm, que rico") o sentarse a comer
+    // each meal its own way: chewing, chewing while hopping, nodding
+    // ("mmm, tasty") or sitting down to eat
     beh.mode = 0;
     act = PMD_EAT;
     if (eatStyle == 2 && pmd.has(PMD_NOD)) act = PMD_NOD;
@@ -439,16 +439,16 @@ void drawPetPMD() {
     beh.t0 = eatStart;
   } else if (m == MOOD_SAD && pmd.has(PMD_HURT)) {
     act = PMD_HURT;
-    if (!timeLeft(emoteUntil) && now % 9000 < 40)  // de vez en cuando dice que no esta bien
+    if (!timeLeft(emoteUntil) && now % 9000 < 40)  // now and then it says it isn't well
       showEmote(pet.sick ? EMO_SWEAT : pet.fullness < 25 ? EMO_FOOD : EMO_DOTS, 2000);
   } else {
-    // contento: el planificador decide (idle / paseo / gesto)
+    // happy: the planner decides (idle / walk / gesture)
     if (now > beh.until) behNext();
-    if (beh.mode != 1) walkLast = 0;  // al volver a caminar no se cuenta el tiempo parado
+    if (beh.mode != 1) walkLast = 0;  // when walking again the stopped time isn't counted
     if (beh.mode == 1) {
       float d = beh.targetX - beh.x;
       if (fabsf(d) < 4) {
-        if (beh.activity == ACT_SEEK) {  // llego a la comida: la echa de menos
+        if (beh.activity == ACT_SEEK) {  // it reached the food: misses it
           beh.activity = ACT_IDLE;
           beh.mode = 0;
           beh.until = now + 2500;
@@ -458,16 +458,16 @@ void drawPetPMD() {
         }
         act = PMD_IDLE;
       } else {
-        // 30 px/s de diseno (3 px por frame a 10 fps), midiendo el tiempo real: con menos frames
-        // por segundo camina igual de rapido
+        // 30 px/s by design (3 px per frame at 10 fps), measuring real time: with fewer frames
+        // per second it walks just as fast
         uint32_t dt = walkLast ? now - walkLast : 100;
-        uint32_t cap = frameIntervalMs(powerCtx(now)) + 100;  // un hueco mayor (otra pantalla de por medio) no es un paso largo
+        uint32_t cap = frameIntervalMs(powerCtx(now)) + 100;  // a bigger gap (another screen in between) isn't a long step
         if (dt > cap) dt = cap;
         walkLast = now;
-        // a paso normal, la vitalidad lo hace un poco mas agil (hasta +50%)
+        // at normal pace, vitality makes it a bit more agile (up to +50%)
         float vel = walkSpeed == 30.0f ? 30.0f * (1.0f + pet.trSpe / 200.0f) : walkSpeed;
         float step = vel * dt / 1000.0f;
-        if (step > fabsf(d)) step = fabsf(d);  // un frame lento no sobrepasa el destino
+        if (step > fabsf(d)) step = fabsf(d);  // a slow frame doesn't overshoot the target
         beh.x += d > 0 ? step : -step;
         act = (d > 0) ? PMD_WALKR : PMD_WALKL;
       }
@@ -476,9 +476,9 @@ void drawPetPMD() {
       loop = false;
     } else {
       switch (beh.activity) {
-        case ACT_LOOK:  // mira a un lado y luego al otro (quieto)
+        case ACT_LOOK:  // looks to one side and then the other (still)
           act = timeLeft(beh.until) > 1300 ? PMD_WALKL : PMD_WALKR;
-          beh.t0 = now;  // fotograma fijo: no camina
+          beh.t0 = now;  // fixed frame: it doesn't walk
           break;
         case ACT_BALL: act = ballStep(now); break;
         case ACT_DOZE: act = PMD_SLEEP; break;
@@ -489,7 +489,7 @@ void drawPetPMD() {
     if (!pmd.has(act)) act = PMD_IDLE;
   }
 
-  // de frio tirita a ratos (1,5 s de cada 4)
+  // from the cold it shivers now and then (1.5 s out of every 4)
   int tirita = (pet.feelsCold() && !pet.sleeping && now % 4000 < 1500) ? (((now / 70) & 1) ? 2 : -2) : 0;
   bool brinca = (reactAct == REACT_BOUNCE && timeLeft(reactUntil) && m != MOOD_SLEEPING) ||
                 (m == MOOD_HAPPY && !timeLeft(reactUntil) && beh.activity == ACT_HOP && beh.mode == 0) ||
@@ -511,7 +511,7 @@ void drawPetPMD() {
   if (pet.showHeart()) drawMap(SPR_HEART, 32, (int)beh.x + 50, PET_GROUND - 190, 2, false);
 }
 
-// sprite animado desde la SD: zoom entero por pixel, frames a su ritmo
+// animated sprite from the SD: integer zoom per pixel, frames at their own pace
 void drawPetSD() {
   int s = mon.scale;
   int w = mon.w * s, h = mon.h * s;
@@ -522,7 +522,7 @@ void drawPetSD() {
   if (pet.evolving()) {
     sil = (millis() / 300) % 2;
   } else if (pet.mood() == MOOD_HAPPY && (millis() / 500) % 2) {
-    y -= 6;  // saltito
+    y -= 6;  // little hop
   }
 
   uint16_t fm = mon.frameMs ? mon.frameMs : 100;
@@ -534,18 +534,18 @@ void drawPetSD() {
             [&](int c0, int len, int k) { gfx->fillRect(x + c0 * s, y + r * s, len * s, s, sil ? INK_K : mon.pal[k]); });
   }
 
-  // emotes en vez de expresiones (los sprites importados no tienen anclas)
+  // emotes instead of expressions (imported sprites have no anchors)
   if (pet.showHeart()) drawMap(SPR_HEART, 32, x + w - 30, y - 50, 2, false);
   if (timeLeft(dizzyUntil) && !pet.sleeping) drawDizzy(CX, y, millis());
 }
 
-// ojo cerrado: borra el ojo 3x4 y dibuja el parpado
+// closed eye: erases the 3x4 eye and draws the eyelid
 void overlayEye(const Species &sp, int x, int y, int s, int col) {
   gfx->fillRect(x + col * s, y + sp.eyeRow * s, 3 * s, 4 * s, sp.bodyColor);
   gfx->fillRect(x + col * s, y + (sp.eyeRow + 2) * s, 3 * s, s, INK_K);
 }
 
-// borra la sonrisa base y pinta boca abierta (comer) o ceno (triste)
+// erases the base smile and paints an open mouth (eating) or a frown (sad)
 void overlayMouth(const Species &sp, int x, int y, int s, bool open) {
   int mc = sp.mouthCol, mr = sp.mouthRow;
   gfx->fillRect(x + (mc - 3) * s, y + mr * s, 7 * s, 2 * s, sp.bodyColor);
@@ -571,12 +571,12 @@ void drawBars() {
   drawBar(244, 346, T(S_BAR_HYG), pet.hygiene);
 }
 
-// Separacion entre la etiqueta y su barra en la fila de necesidades. Estaba fija
-// en 48 px, justo lo que ocupan 4 letras latinas a escala 2, sin margen. Las
-// etiquetas japonesas son mas anchas (ごきげん son 4 kana, ~64 px) y se metian
-// dentro de la barra. Se deriva de la etiqueta mas larga, con el 48 de suelo
-// para que en los idiomas latinos no cambie nada.
-// Requiere el tamano de texto 2 ya puesto, porque textW() lo necesita.
+// Spacing between the label and its bar in the needs row. It was fixed
+// at 48 px, exactly what 4 Latin letters take at scale 2, with no margin. The
+// Japanese labels are wider (ごきげん is 4 kana, ~64 px) and went
+// into the bar. It's derived from the longest label, with 48 as the floor
+// so nothing changes in the Latin languages.
+// Needs text size 2 already set, because textW() needs it.
 static int barLabelGap() {
   const StrId ids[] = { S_BAR_FOOD, S_BAR_JOY, S_BAR_ENE, S_BAR_HYG };
   int ancho = 0;
@@ -584,9 +584,9 @@ static int barLabelGap() {
     int w = textW(T(id), 2);
     if (w > ancho) ancho = w;
   }
-  // por debajo del umbral original se deja EXACTAMENTE 48, para no mover nada en
-  // los idiomas latinos; por encima se anade aire para que la etiqueta respire
-  return ancho + 8 < 48 ? 48 : ancho + 8;  // "FOOD" (48 px) quedaba pegada a su barra
+  // below the original threshold it stays EXACTLY 48, so nothing moves in
+  // the Latin languages; above it some air is added so the label breathes
+  return ancho + 8 < 48 ? 48 : ancho + 8;  // "FOOD" (48 px) was stuck to its bar
 }
 
 void drawBar(int x, int y, const char *label, uint8_t val) {
@@ -595,10 +595,10 @@ void drawBar(int x, int y, const char *label, uint8_t val) {
   setCur(x, y);
   printT(label);
   int gap = barLabelGap();
-  // las dos columnas empiezan en 78 y 244: la barra de la primera tiene que
-  // acabar antes de la etiqueta de la segunda, y ambas se pintan igual de anchas
+  // the two columns start at 78 and 244: the first one's bar has to
+  // end before the second one's label, and both are painted equally wide
   int bw = 232 - (78 + gap);
-  if (bw > 100) bw = 100;   // con etiquetas latinas sale 100, como estaba
+  if (bw > 100) bw = 100;   // with Latin labels it comes out 100, as it was
   int bx = x + gap, bh = 15;
   uint16_t fill = (val >= 50) ? UI_BAR_OK : (val >= 25) ? UI_BAR_WARN : UI_BAR_BAD;
   gfx->fillRoundRect(bx, y, bw, bh, 4, UI_TRACK);
@@ -608,7 +608,7 @@ void drawBar(int x, int y, const char *label, uint8_t val) {
 
 void drawButtons() {
   for (int i = 0; i < 4; i++) {
-    bool off = (pet.sleeping && i != 2) || (pet.sick && i == 1);  // durmiendo solo LUZ; enfermo no juega
+    bool off = (pet.sleeping && i != 2) || (pet.sick && i == 1);  // sleeping only LIGHT; sick doesn't play
     int bx = buttons[i].cx - BTN_HALF, by = buttons[i].cy - BTN_HALF;
     if (!pet.sleeping) gfx->fillRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, UI_WHITE);
     gfx->drawRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, inkColor());
@@ -625,9 +625,9 @@ const char *eggMsg() {
 }
 
 const char *statusMsg() {
-  if (pet.questAway()) return T(S_AWAY);  // de expedicion (fun.ino)
+  if (pet.questAway()) return T(S_AWAY);  // on an expedition (fun.ino)
   if (pet.evolving()) return T(S_EVOLVING);
-  if (bathUntil) return "Splish splash!";  // onomatopeya universal
+  if (bathUntil) return "Splish splash!";  // universal onomatopoeia
   if (pet.sleeping) return "Zzz...";
   if (pet.eating()) return T(S_EATING);
   if (pet.showHeart()) return T(S_LIKES);
@@ -639,16 +639,16 @@ const char *statusMsg() {
   if (pet.weight > 60) return T(S_CHUBBY);
   if (pet.shiny && pet.ageMinutes < 15) return T(S_IS_SHINY);
   static char visitMsg[64];
-  if (vis.on) {  // ha venido alguien de la granja
+  if (vis.on) {  // someone from the farm came
     snprintf(visitMsg, sizeof(visitMsg), T(S_VISIT_FMT), vis.name);
     return visitMsg;
   }
-  if (gHoliday == HOL_BIRTHDAY) {  // con el nombre del dueño (config.h)
+  if (gHoliday == HOL_BIRTHDAY) {  // with the owner's name (config.h)
     snprintf(visitMsg, sizeof(visitMsg), T(S_HOL_BIRTHDAY), shownName(OWNER_NAME));
     return visitMsg;
   }
-  if (gHoliday) return T((StrId)(S_HOL_NEWYEAR + gHoliday - 1));  // dia de fiesta: felicita
-  // el tiempo de fuera: frio, lluvia que no le gusta, o el tiempo que le gusta
+  if (gHoliday) return T((StrId)(S_HOL_NEWYEAR + gHoliday - 1));  // holiday: congratulates
+  // the weather outside: cold, rain it doesn't like, or the weather it likes
   if (pet.feelsCold()) return T(S_WX_COLD);
   int8_t wf = pet.weatherFeel();
   if (wf < 0) return T(S_WX_HATE_RAIN);
@@ -659,7 +659,7 @@ const char *statusMsg() {
   return T(S_HAPPY);
 }
 
-// dibuja un mapa de n x n pixeles escalado; silhouette=true lo pinta en tinta
+// draws an n x n pixel map scaled; silhouette=true paints it in ink
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette) {
   for (int r = 0; r < n; r++) {
     const char *row = map[r];

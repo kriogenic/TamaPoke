@@ -2,16 +2,16 @@
 #include <stdint.h>
 #include <string.h>
 
-// Hasta tres redes Wi-Fi guardadas (casa, colegio, el movil...). Con mas de una
-// se escanea y se prueban las que se ven, de mas a menos senal. Si no se ve
-// ninguna, se prueba una a ciegas (la ultima con la que se conecto, o la
-// primera guardada): puede ser una red oculta, que no sale en el escaneo.
-// Sin hardware, para probarlo en el PC; el escaneo y la conexion estan en
+// Up to three saved Wi-Fi networks (home, school, the phone...). With more than one
+// it scans and tries the visible ones, from strongest to weakest signal. If none
+// is visible, it tries one blind (the last one it connected to, or the
+// first saved): it may be a hidden network, which doesn't show in the scan.
+// No hardware, so it can be tested on the PC; scanning and connecting are in
 // wifisync.cpp.
 #define WIFI_SLOTS 3
 
-// saved: nombre de cada hueco ("" o nullptr = vacio); seen/rssi: lo escaneado.
-// Deja en out los huecos a probar, en orden, y devuelve cuantos son.
+// saved: name of each slot ("" or nullptr = empty); seen/rssi: what was scanned.
+// Leaves in out the slots to try, in order, and returns how many there are.
 inline uint8_t wifiOrder(const char *const saved[WIFI_SLOTS], const char *const *seen, const int16_t *rssi,
                          int nSeen, int8_t lastGood, uint8_t out[WIFI_SLOTS]) {
   int16_t best[WIFI_SLOTS];
@@ -19,14 +19,14 @@ inline uint8_t wifiOrder(const char *const saved[WIFI_SLOTS], const char *const 
   for (uint8_t i = 0; i < WIFI_SLOTS; i++) {
     best[i] = INT16_MIN;
     if (!saved[i] || !saved[i][0]) continue;
-    for (int j = 0; j < nSeen; j++) {  // un mismo nombre puede salir varias veces (varios puntos de acceso)
+    for (int j = 0; j < nSeen; j++) {  // the same name can appear several times (several access points)
       if (!seen[j] || strcmp(seen[j], saved[i]) != 0) continue;
       visible[i] = true;
       if (rssi[j] > best[i]) best[i] = rssi[j];
     }
   }
   uint8_t n = 0;
-  for (;;) {  // las que se ven, la de mas senal primero (a igualdad, el hueco mas bajo)
+  for (;;) {  // the visible ones, strongest signal first (on a tie, the lowest slot)
     int8_t m = -1;
     for (uint8_t i = 0; i < WIFI_SLOTS; i++)
       if (visible[i] && (m < 0 || best[i] > best[m])) m = (int8_t)i;
@@ -48,8 +48,8 @@ inline uint8_t wifiOrder(const char *const saved[WIFI_SLOTS], const char *const 
   return 0;
 }
 
-// lo escaneado, para la lista del portal: un indice por nombre (el de su mejor senal), sin las
-// ocultas (sin nombre), de mas a menos senal, como mucho max. Devuelve cuantos
+// what was scanned, for the portal's list: one index per name (the one with its best signal), without the
+// hidden ones (no name), from strongest to weakest signal, at most max. Returns how many
 inline uint8_t wifiNearby(const char *const *seen, const int16_t *rssi, int nSeen, uint8_t *out, uint8_t max) {
   if (nSeen > 255) nSeen = 255;
   uint8_t n = 0;

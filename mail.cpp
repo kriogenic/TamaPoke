@@ -16,7 +16,7 @@ size_t mailEncode(uint8_t *b, const MailMsg &m) {
   b[21] = m.item;
   b[22] = m.qty;
   linkPut32(b + 23, m.ackOf);
-  b[27] = 0;  // reservado
+  b[27] = 0;  // reserved
   return MAIL_MSG_LEN;
 }
 
@@ -44,7 +44,7 @@ bool mailMsgUsable(const MailMsg &m, uint16_t itemCount, int16_t dexMax) {
   return m.type == MT_VISIT;
 }
 
-// ---------- cifrado y firma ----------
+// ---------- encryption and signing ----------
 
 static void subKey(const uint8_t key[16], const char *tag, uint8_t out[32]) {
   uint8_t in[32];
@@ -59,7 +59,7 @@ void mailHmac(const uint8_t *key, size_t kn, const uint8_t *msg, size_t n, uint8
   if (kn > 64) linkSha256(key, kn, k0);
   else memcpy(k0, key, kn);
   uint8_t buf[64 + MAIL_SEALED_MAX + 32];
-  if (n > MAIL_SEALED_MAX) n = MAIL_SEALED_MAX;  // aqui solo se firman mensajes cortos
+  if (n > MAIL_SEALED_MAX) n = MAIL_SEALED_MAX;  // only short messages are signed here
   for (int i = 0; i < 64; i++) buf[i] = k0[i] ^ 0x36;
   memcpy(buf + 64, msg, n);
   uint8_t inner[32];
@@ -99,7 +99,7 @@ bool mailOpen(const uint8_t key[16], const uint8_t *in, size_t n, uint8_t *out, 
   uint8_t enc[32], mac[32], tag[32];
   subKey(key, "TPmail mac", mac);
   mailHmac(mac, 32, in, MAIL_NONCE + len, tag);
-  uint8_t diff = 0;  // sin cortar al primer byte distinto
+  uint8_t diff = 0;  // without stopping at the first differing byte
   for (int i = 0; i < MAIL_TAG; i++) diff |= tag[i] ^ in[MAIL_NONCE + len + i];
   if (diff) return false;
   subKey(key, "TPmail enc", enc);
@@ -160,7 +160,7 @@ bool mailBoxValid(const char *box) {
   return true;
 }
 
-// ---------- salida ----------
+// ---------- outgoing ----------
 
 bool mailOutDue(const MailOut &o, uint32_t now) { return o.on && (int32_t)(now - o.nextAt) >= 0; }
 
@@ -171,11 +171,11 @@ bool mailOutExpired(const MailOut &o, uint32_t now) {
 bool mailOutFixClock(MailOut &o, uint32_t now) {
   if (!o.on || !now) return false;
   bool cambio = false;
-  if (!o.firstAt || (int32_t)(o.firstAt - now) > 0) {  // sin hora, o "en el futuro"
+  if (!o.firstAt || (int32_t)(o.firstAt - now) > 0) {  // no time, or "in the future"
     o.firstAt = now;
     cambio = true;
   }
-  if ((int32_t)(o.nextAt - now) > (int32_t)MAIL_RESEND_S) {  // la proxima vez, mas lejos que un reintento
+  if ((int32_t)(o.nextAt - now) > (int32_t)MAIL_RESEND_S) {  // the next time, further away than a retry
     o.nextAt = now;
     cambio = true;
   }
@@ -184,7 +184,7 @@ bool mailOutFixClock(MailOut &o, uint32_t now) {
 
 void mailOutSent(MailOut &o, uint32_t now) {
   o.tries++;
-  if (o.msg.type == MT_VISIT || o.msg.type == MT_ACK) {  // no esperan acuse
+  if (o.msg.type == MT_VISIT || o.msg.type == MT_ACK) {  // they don't wait for an acknowledgement
     o.on = false;
     return;
   }

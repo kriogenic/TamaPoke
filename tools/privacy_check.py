@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Busca datos personales antes de publicar (y desde el hook pre-push).
+"""Looks for personal data before publishing (and from the pre-push hook).
 
-Palabras prohibidas (sin distinguir mayusculas), todas locales y fuera del repo:
-  - los valores de texto de config_private.h (nombre, usuario, coordenadas...)
-  - cada linea de .privacy_denylist (una palabra o frase por linea; # = comentario)
-  - git config user.name y user.email
+Forbidden words (case-insensitive), all local and outside the repo:
+  - the text values of config_private.h (name, user, coordinates...)
+  - each line of .privacy_denylist (one word or phrase per line; # = comment)
+  - git config user.name and user.email
 
-  python3 tools/privacy_check.py               archivos que se subirian ahora (index + nuevos)
-  python3 tools/privacy_check.py --tree REV    todos los archivos de un commit
-  python3 tools/privacy_check.py --commits REV commits de REV que ningun remoto tiene:
-                                               archivos, mensaje, autor y zona horaria (+0000)
-  python3 tools/privacy_check.py --hook        lo que llama .git/hooks/pre-push (lee stdin)
+  python3 tools/privacy_check.py               files that would be pushed now (index + new)
+  python3 tools/privacy_check.py --tree REV    all the files of a commit
+  python3 tools/privacy_check.py --commits REV commits of REV that no remote has:
+                                               files, message, author and time zone (+0000)
+  python3 tools/privacy_check.py --hook        what .git/hooks/pre-push calls (reads stdin)
 
-Sale con 1 (y dice donde) si encuentra algo. No imprime contenido de archivos.
+Exits with 1 (and says where) if it finds something. Doesn't print file contents.
 """
 import os
 import re
@@ -21,6 +21,8 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 ZERO = '0' * 40
+# /secrets.csv of the Pokemon GO Plus (pgp.cpp): the device's key and blob, never into the repository
+SECRETS_RE = re.compile(r'secrets.*\.csv$', re.I)
 
 
 def git(*args, data=None):
@@ -49,7 +51,7 @@ def terms():
         if v:
             found.add(v)
     if not found:
-        sys.exit('privacy_check: no hay palabras (falta config_private.h o .privacy_denylist)')
+        sys.exit('privacy_check: no words (config_private.h or .privacy_denylist missing)')
     return sorted({t.lower().encode('utf-8') for t in found if len(t) >= 3})
 
 
@@ -59,9 +61,12 @@ def hits_in(data, words):
 
 
 def scan_blobs(entries, words, label):
-    """entries: [(ruta, sha del blob, o None = leer el archivo del disco)]"""
+    """entries: [(path, blob sha, or None = read the file from disk)]"""
     bad = []
     for path, sha in entries:
+        if SECRETS_RE.search(os.path.basename(path)):  # Pokemon GO Plus keys: only on the SD
+            bad.append(f'{label}: {path}: Pokemon GO Plus secrets')
+            continue
         if sha:
             data = git('cat-file', 'blob', sha)
         else:
@@ -87,7 +92,7 @@ def tree_entries(rev):
 
 
 def worktree_entries():
-    """Lo que se subiria ahora: archivos seguidos + nuevos no ignorados."""
+    """What would be pushed now: tracked files + new non-ignored ones."""
     files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split(b'\0')
     entries = []
     for f in files:
@@ -106,54 +111,54 @@ def scan_commits(rev, words):
         raw = git('cat-file', 'commit', sha)
         found = hits_in(raw, words)
         if found:
-            bad.append(f'commit {sha[:9]}: mensaje/autor: {", ".join(sorted(set(found)))}')
+            bad.append(f'commit {sha[:9]}: message/author: {", ".join(sorted(set(found)))}')
         for line in raw.decode('utf-8', 'replace').splitlines():
             if not line:
                 break
             m = re.match(r'(author|committer) .* ([+-]\d{4})$', line)
             if m and m.group(2) != '+0000':
-                bad.append(f'commit {sha[:9]}: {m.group(1)} con zona horaria {m.group(2)} (debe ser +0000)')
+                bad.append(f'commit {sha[:9]}: {m.group(1)} with time zone {m.group(2)} (must be +0000)')
         bad += scan_blobs(tree_entries(sha), words, f'commit {sha[:9]}')
     return bad
 
 
 def report(bad, what):
     if bad:
-        print(f'privacy_check: BLOQUEADO ({what})', file=sys.stderr)
+        print(f'privacy_check: BLOCKED ({what})', file=sys.stderr)
         for b in bad:
             print('  ' + b, file=sys.stderr)
         return 1
-    print(f'privacy_check: limpio ({what})')
+    print(f'privacy_check: clean ({what})')
     return 0
 
 
-USO = 'uso: privacy_check.py [--tree REV | --commits REV | --hook [REMOTO URL]]'
+USO = 'usage: privacy_check.py [--tree REV | --commits REV | --hook [REMOTE URL]]'
 
 
 def main(argv):
-    # argumentos exactos: un error (p. ej. --tree sin REV) no puede acabar en un "limpio" de otra cosa
+    # exact arguments: a mistake (e.g. --tree without REV) can't end up as a "clean" for something else
     ok = (not argv or (argv[0] in ('--tree', '--commits') and len(argv) == 2)
           or (argv[0] == '--hook' and len(argv) <= 3))
     if not ok:
-        print(f'privacy_check: argumentos no validos: {" ".join(argv)}\n{USO}', file=sys.stderr)
+        print(f'privacy_check: invalid arguments: {" ".join(argv)}\n{USO}', file=sys.stderr)
         return 2
     words = terms()
     if argv and argv[0] == '--tree':
-        return report(scan_blobs(tree_entries(argv[1]), words, argv[1]), f'arbol {argv[1]}')
+        return report(scan_blobs(tree_entries(argv[1]), words, argv[1]), f'tree {argv[1]}')
     if argv and argv[0] == '--commits':
-        return report(scan_commits(argv[1], words), f'commits nuevos de {argv[1]}')
+        return report(scan_commits(argv[1], words), f'new commits of {argv[1]}')
     if argv and argv[0] == '--hook':
         remote_url = argv[2] if len(argv) > 2 else ''
         if 'socquique' in remote_url.lower():
-            print('privacy_check: no se sube al repositorio original', file=sys.stderr)
+            print('privacy_check: not pushing to the original repository', file=sys.stderr)
             return 1
         bad = []
         for line in sys.stdin.read().splitlines():
             parts = line.split()
             if len(parts) == 4 and parts[1] != ZERO:
                 bad += scan_commits(parts[1], words)
-        return report(bad, f'push a {remote_url}')
-    return report(scan_blobs(worktree_entries(), words, 'local'), 'archivos que se subirian')
+        return report(bad, f'push to {remote_url}')
+    return report(scan_blobs(worktree_entries(), words, 'local'), 'files that would be pushed')
 
 
 if __name__ == '__main__':

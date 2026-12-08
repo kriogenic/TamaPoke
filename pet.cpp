@@ -1,23 +1,24 @@
 #include "pet.h"
 #include "dex.h"
-#include "regions.h"  // rangos de cada region (los paisajes no se usan aqui: el compilador los quita)
+#include "regions.h"  // each region's ranges (the landscapes aren't used here: the compiler drops them)
 #include "audio.h"
 #include "mega.h"
 #include "fun.h"
+#include "pgp_proto.h"  // PGP_EV_*: Pokemon GO Plus
 
-// libro de puntos (abajo, con el ocio)
+// points book (below, with leisure)
 static void ptAdd(uint16_t &v, int32_t n);
 static void ptLog(Pet &p, uint8_t src, int32_t n);
 #include <string.h>
 #include <time.h>
 
-static_assert(PET_DEX_MAX == DEX_COUNT, "PET_DEX_MAX (pet.h) no coincide con DEX_COUNT (dex.h)");
-static_assert(PET_DEX_BYTES == DEX_BITMAP_BYTES, "bitmap de la pokedex desalineado");
+static_assert(PET_DEX_MAX == DEX_COUNT, "PET_DEX_MAX (pet.h) doesn't match DEX_COUNT (dex.h)");
+static_assert(PET_DEX_BYTES == DEX_BITMAP_BYTES, "pokedex bitmap misaligned");
 
-// destinos de una especie como mucho (Eevee: 8)
+// evolution targets of one species at most (Eevee: 8)
 #define MAX_EVO_TARGETS 12
 
-// destinos de evolucion de una especie: evolvesTo + sus ramas. Devuelve cuantos.
+// a species' evolution targets: evolvesTo + its branches. Returns how many.
 static int evoTargets(int16_t dex, int16_t *out, int max) {
   int n = 0;
   if (dex < 1 || dex > DEX_COUNT || DEX_TBL[dex].evolvesTo == 0) return 0;
@@ -27,7 +28,7 @@ static int evoTargets(int16_t dex, int16_t *out, int max) {
   return n;
 }
 
-// destinos que no estan ya en la granja (no puede haber dos de la misma especie)
+// targets not already on the farm (there can't be two of the same species)
 static int freeTargets(const Pet &p, int16_t dex, int16_t *out) {
   int16_t all[MAX_EVO_TARGETS];
   int nAll = evoTargets(dex, all, MAX_EVO_TARGETS), n = 0;
@@ -56,10 +57,10 @@ void Pet::newEgg(uint8_t kind) {
   weight = 0;
   speciesId = -1;
   prevSpeciesId = -1;
-  eggTarget = pickEggSpecies(kind);  // especie oculta segun rareza y pokedex
-  starterPick = (registeredCount() == 0);  // primera partida: el jugador elige inicial
-  // sorteo shiny: 1/48 base, mejor con despedida y con racha/vinculo altos;
-  // un amuleto shiny de la mochila (se gasta aqui) lo divide por 4
+  eggTarget = pickEggSpecies(kind);  // hidden species by rarity and pokedex
+  starterPick = (registeredCount() == 0);  // first game: the player chooses a starter
+  // shiny roll: 1/48 base, better with a farewell and with a high streak/bond;
+  // a shiny charm from the bag (used up here) divides it by 4
   int shinyBase = (lastEnd == CER_FAREWELL ? 24 : 48) - careBonus();
   if (shinyBase < 8) shinyBase = 8;
   if (bag[ITEM_SHINY_CHARM] > 0) {
@@ -84,7 +85,7 @@ void Pet::newEgg(uint8_t kind) {
   save();
 }
 
-// suelo: v baja d, pero nunca por debajo de fl (si ya esta por debajo, no baja)
+// floor: v drops by d, but never below fl (if it's already below, it doesn't drop)
 static uint8_t dropTo(uint8_t v, uint8_t d, uint8_t fl) {
   if (v <= fl) return v;
   return (v - fl > d) ? v - d : fl;
@@ -92,7 +93,7 @@ static uint8_t dropTo(uint8_t v, uint8_t d, uint8_t fl) {
 
 void Pet::setClock(uint32_t nowEpoch) {
   lastSeenEpoch = nowEpoch;
-  if (nowEpoch) save();  // persiste ya: un corte de luz no pierde la referencia
+  if (nowEpoch) save();  // persist now: a power cut doesn't lose the reference
 }
 
 void Pet::syncClock(uint32_t nowEpoch) {
@@ -101,20 +102,20 @@ void Pet::syncClock(uint32_t nowEpoch) {
   if (nowEpoch == 0) return;
   uint32_t mins = (seen && nowEpoch > seen) ? (nowEpoch - seen) / 60 : 0;
   if (mins < 2 || ceremony != CER_NONE || starterPick || vacant) {
-    save();  // primera vez, sin tiempo que aplicar o aun eligiendo inicial
+    save();  // first time, with no time to apply or still choosing a starter
     return;
   }
-  if (mins > 14UL * 24 * 60) mins = 14UL * 24 * 60;  // tope: 2 semanas
+  if (mins > 14UL * 24 * 60) mins = 14UL * 24 * 60;  // cap: 2 weeks
 
-  // apagado = dormido: recupera energia y las necesidades bajan lento y con
-  // suelo, como dormido en vivo (sin cacas, descuidos, enfermedad ni
-  // escapadas). Al encender sigue como estaba: si estaba despierto, ya desperto.
-  // La evolucion NO se aplica offline: queda lista y la dispara el usuario
-  // tocando al bicho cuando vuelve (para que vea la transformacion).
+  // off = asleep: recovers energy and the needs drop slowly and with a
+  // floor, like asleep live (no poops, care mistakes, sickness or
+  // running away). On power-up it carries on as it was: if it was awake, it's already awake.
+  // Evolution is NOT applied offline: it stays ready and the user triggers it
+  // by touching the pet when they come back (so they see the transformation).
   for (uint32_t i = 0; i < mins; i++) {
     ageMinutes++;
     if (isEgg()) {
-      if (ageMinutes >= 3) hatch();  // eclosiona en tu ausencia
+      if (ageMinutes >= 3) hatch();  // hatches while you're away
       continue;
     }
     energy = clamp100(energy + 6);
@@ -124,13 +125,13 @@ void Pet::syncClock(uint32_t nowEpoch) {
     }
     if (ageMinutes % 3 == 0) hygiene = dropTo(hygiene, 1, 45);
   }
-  Serial.printf("offline: %u min aplicados (nv.%u)\n", mins, level());
+  Serial.printf("offline: %u min applied (lv.%u)\n", mins, level());
   save();
 }
 
 void Pet::update(uint32_t nowMs) {
-  // fin de ceremonia: la criatura se va y NO sale huevo solo; queda el hueco
-  // hasta que se abra uno de la mochila o se saque uno de la granja
+  // end of ceremony: the creature leaves and NO egg appears by itself; the slot stays empty
+  // until one from the bag is opened or one is taken off the farm
   if (ceremony != CER_NONE && !timeLeft(ceremonyUntil)) {
     becomeVacant();
     return;
@@ -142,69 +143,69 @@ void Pet::update(uint32_t nowMs) {
 }
 
 void Pet::tick() {
-  if (megaUntil && lastSeenEpoch >= megaUntil) {  // paso el dia: vuelve a su forma
+  if (megaUntil && lastSeenEpoch >= megaUntil) {  // the day has passed: back to its form
     megaUntil = 0;
     megaEvent = 2;
     pendingSave = true;
   }
-  if (ceremony != CER_NONE) return;  // el tiempo se detiene en la despedida
-  if (vacant) return;                // sin compañero no pasa nada
-  if (starterPick) return;  // la partida no empieza hasta elegir inicial: si el
-                            // tiempo corriera aqui, el huevo eclosionaria solo a
-                            // los 3 min con la especie sorteada y se perderia la
-                            // eleccion del jugador
-  const uint16_t lvAntes = level();  // para el sonido de subir de nivel
+  if (ceremony != CER_NONE) return;  // time stops during the farewell
+  if (vacant) return;                // without a companion nothing happens
+  if (starterPick) return;  // the game doesn't start until a starter is chosen: if
+                            // time ran here, the egg would hatch by itself after
+                            // 3 min with the drawn species and the player's
+                            // choice would be lost
+  const uint16_t lvAntes = level();  // for the level-up sound
   ageMinutes++;
 
   if (isEgg()) {
-    if (ageMinutes >= 3) hatch();  // si no lo tocas, eclosiona solo a los 3 min
+    if (ageMinutes >= 3) hatch();  // if you don't touch it, it hatches by itself after 3 min
     return;
   }
-  // de expedicion (ocio): esta fuera pasandolo bien; ni bajan sus necesidades ni enferma
-  // (en la principal no se le puede atender). Crece igual.
+  // on an expedition (leisure): it's out having fun; its needs don't drop and it doesn't get sick
+  // (it can't be looked after on the main screen). It grows all the same.
   if (questAway()) return;
 
-  // el sueño es descanso: la energia se recupera y las necesidades bajan MUCHO
-  // mas lento que despierto y con suelo (amanece pidiendo algo de mimo, no a
-  // cero, sin descuidos ni escapadas). despierto: comida -2/min, hig/joy -1/min.
-  // El peso aun se quema. La racha de buen cuidado (goodTicks) queda en pausa, salvo en la
-  // siesta de pantalla apagada de dia (issue #8: con bateria la pantalla se apaga sola a los
-  // 5 min y la resistencia casi no subia); de noche o con la luz apagada es dormir de verdad.
+  // sleep is rest: energy recovers and needs drop MUCH more
+  // slowly than awake and with a floor (it wakes up wanting a bit of fuss, not at
+  // zero, with no care mistakes or running away). awake: food -2/min, hyg/joy -1/min.
+  // Weight still burns off. The good-care streak (goodTicks) is paused, except during the
+  // screen-off daytime nap (issue #8: on battery the screen turns itself off after
+  // 5 min and stamina barely rose); at night or with the light off it's real sleep.
   if (sleeping) {
-    energy = clamp100(energy + (nature == NAT_LAZY ? 8 : 6));  // al perezoso le sienta mejor
+    energy = clamp100(energy + (nature == NAT_LAZY ? 8 : 6));  // suits the lazy one better
     if (weight > 0 && ageMinutes % 3 == 0) weight--;
-    if (ageMinutes % 2 == 0) {                 // ~4x mas lento que despierto
+    if (ageMinutes % 2 == 0) {                 // ~4x slower than awake
       fullness = dropTo(fullness, 1, 30);
       joy = dropTo(joy, 1, 35);
     }
     if (ageMinutes % 3 == 0) hygiene = dropTo(hygiene, 1, 45);
     if (napping && !(lastSeenEpoch && isNightMinute((int)((lastSeenEpoch / 60) % 1440)))) forgeEndurance();
-    checkMedals();  // aun puede cruzar un nivel por edad mientras duerme
+    checkMedals();  // it can still cross a level by age while asleep
     if (++ticksSinceSave >= 5) pendingSave = true;
     return;
   }
 
-  if (level() > lvAntes) sfxPlay(SFX_LEVEL);  // subio de nivel (despierto)
+  if (level() > lvAntes) sfxPlay(SFX_LEVEL);  // levelled up (awake)
 
   fullness = clamp100(fullness - 2);
-  // aguante: algunos minutos la energia no baja (staminaPct de cada 100)
+  // stamina: some minutes energy doesn't drop (staminaPct out of 100)
   if ((int)(ageMinutes % 100) >= staminaPct()) energy = clamp100(energy - 1);
   if (fullness > 40 && poops < 3 && random(100) < 15) poops++;
 
   hygiene = clamp100(hygiene - 1 - 4 * poops);
-  // el sobrepeso da pereza: la energia cae el doble
+  // being overweight makes it lazy: energy drops twice as fast
   if (weight > 50) energy = clamp100(energy - 1);
   if (weight > 0 && ageMinutes % 3 == 0) weight--;
 
   forgeEndurance();
 
-  // enfermedad: el mal cuidado da una probabilidad por mil y por minuto de
-  // ponerse malo. Enfermo, la comida y el animo caen mas rapido y cada 2 h sin
-  // medicina cuentan como un descuido (retrasa la evolucion). Mientras se cuida
-  // solo (guardian) no enferma.
+  // sickness: poor care gives a per-mille chance per minute of
+  // falling ill. Sick, food and mood drop faster and every 2 h without
+  // medicine count as a care mistake (delays evolution). While it looks after
+  // itself (guardian) it doesn't get sick.
   if (!sick) {
     int riesgo = (poops >= 2 ? 4 : 0) + (weight > 50 ? 3 : 0) + (lowestStat() <= 20 ? 4 : 0);
-    // resistencia: menos probabilidad (en milesimas x10 para no perder la rebaja)
+    // stamina: lower chance (in thousandths x10 so the reduction isn't lost)
     if (!guardian && riesgo && (int)random(10000) < riesgo * (100 - resistPct()) / 10) {
       sick = true;
       sickMinutes = 0;
@@ -212,10 +213,10 @@ void Pet::tick() {
   } else {
     fullness = clamp100(fullness - 1);
     joy = clamp100(joy - 1);
-    // al rato se toma una medicina el solo, si hay en la mochila. Nunca gasta
-    // puntos: comprarla es cosa del jugador
+    // after a while it takes a medicine by itself, if there's one in the bag. It never spends
+    // points: buying it is the player's job
     if (sickMinutes >= SELF_MED_MIN && bag[ITEM_MEDICINE] > 0) {
-      bag[ITEM_MEDICINE]--;  // como giveMedicine, pero no cuenta como cuidado del jugador
+      bag[ITEM_MEDICINE]--;  // like giveMedicine, but it doesn't count as the player's care
       sick = false;
       sickMinutes = 0;
       joy = clamp100(joy - 5);
@@ -224,12 +225,12 @@ void Pet::tick() {
       pendingSave = true;
     }
     if (sick && ++sickMinutes % SICK_MISTAKE_MIN == 0) {
-      if (careMistakes < 255) careMistakes++;  // uint8_t: con tope, que no vuelva a 0
+      if (careMistakes < 255) careMistakes++;  // uint8_t: capped, so it doesn't wrap back to 0
       if (bond > 1) bond--;
     }
   }
 
-  // vitalidad: algunos minutos el animo no baja por si solo
+  // vitality: some minutes the mood doesn't drop by itself
   int dJoy = (int)(ageMinutes % 100) >= vitalityPct() ? -1 : 0;
   if (fullness < 30) dJoy -= 2;
   if (hygiene < 30) dJoy -= 2;
@@ -237,7 +238,7 @@ void Pet::tick() {
 
   if (guardian) autoCare();
 
-  // caracter: su necesidad baja 1 mas cada 4 min
+  // nature: its need drops 1 more every 4 min
   if (ageMinutes % 4 == 0) {
     if (nature == NAT_GLUTTON) fullness = clamp100(fullness - 1);
     else if (nature == NAT_PLAYFUL) joy = clamp100(joy - 1);
@@ -245,9 +246,9 @@ void Pet::tick() {
     else if (nature == NAT_LAZY) energy = clamp100(energy - 1);
   }
 
-  // el tiempo de fuera, un poco cada 5 min: lluvia para los de agua, nieve para
-  // los de hielo y sol para los de planta les gusta; la lluvia no a los de
-  // fuego y la nieve da frio al resto (cansa)
+  // the outside weather, a little every 5 min: water types like rain, ice types
+  // like snow and grass types like sun; fire types don't like
+  // rain and snow makes the rest cold (tires them)
   if (ageMinutes % 5 == 0) {
     int8_t f = weatherFeel();
     if (f > 0 && weather == PW_SUN) energy = clamp100(energy + 1);
@@ -256,43 +257,43 @@ void Pet::tick() {
     else if (f < 0) joy = clamp100(joy - 1);
   }
 
-  // Descuido: dejar una estadistica por los suelos cuenta como error de
-  // cuidado (con enfriamiento para no contar el mismo descuido cada minuto)
+  // Care mistake: leaving a stat at rock bottom counts as a care
+  // error (with a cooldown so the same mistake isn't counted every minute)
   if (mistakeCooldown > 0) mistakeCooldown--;
   if (lowestStat() <= 10 && mistakeCooldown == 0) {
     if (careMistakes < 255) careMistakes++;
     mistakeCooldown = 60;
-    if (bond > 1) bond--;  // el descuido enfria el vinculo, pero sin arrasarlo:
-                           // a -3 cada 30 min se perdia mucho mas de lo que se
-                           // podia ganar en todo un dia y el vinculo se atascaba
+    if (bond > 1) bond--;  // neglect cools the bond, but without wiping it out:
+                           // at -3 every 30 min far more was lost than could
+                           // be gained in a whole day and the bond got stuck
   }
 
-  checkMedals();  // la evolucion la dispara el usuario (canEvolveNow + tap), no el tick
+  checkMedals();  // evolution is triggered by the user (canEvolveNow + tap), not by the tick
 
-  // abandono total: con TODO a cero durante una hora queda lista para escaparse;
-  // NO se va sola, la dispara el usuario con el boton (final triste, lo presencia)
+  // total neglect: with EVERYTHING at zero for an hour it's ready to run away;
+  // it does NOT leave by itself, the user triggers it with the button (sad ending, they witness it)
   if (fullness == 0 && joy == 0 && energy == 0 && hygiene == 0) {
     if (neglectTicks < RUNAWAY_TICKS) neglectTicks++;
   } else {
-    neglectTicks = 0;  // un solo cuidado la salva
+    neglectTicks = 0;  // a single bit of care saves it
   }
 
-  // ciclo completo (forma final + 7 dias): la despedida NO salta sola; queda
-  // lista (canFarewellNow) y la dispara el usuario con el boton, para que la vea
+  // full cycle (final form + 7 days): the farewell does NOT trigger by itself; it stays
+  // ready (canFarewellNow) and the user triggers it with the button, so they see it
 
-  // autoguardado periodico: NO escribir a flash aqui (corre dentro del loop,
-  // mientras se anima); solo marcar y dejar que el loop lo vuelque al atenuar
+  // periodic autosave: do NOT write to flash here (runs inside the loop,
+  // while animating); just mark it and let the loop write it when dimmed
   if (++ticksSinceSave >= 5) pendingSave = true;
 }
 
-// vuelca el guardado periodico pendiente (lo llama el loop en un momento sin
-// animacion para que el paron de la escritura a flash no se vea)
+// writes the pending periodic save (the loop calls it at a moment without
+// animation so the flash-write stall isn't seen)
 void Pet::flushSave() {
   if (pendingSave) save();
 }
 
-// quedan miembros sin registrar en la linea evolutiva de esta base?
-// (recorre todas las ramas: Wurmple -> Silcoon/Cascoon -> Beautifly/Dustox)
+// are there unregistered members left in this base's evolution line?
+// (walks every branch: Wurmple -> Silcoon/Cascoon -> Beautifly/Dustox)
 static bool lineHasUnreg(const Pet &p, int16_t dex, int depth) {
   if (dex < 1 || dex > DEX_COUNT || depth > 6) return false;
   if (!p.isRegistered(dex)) return true;
@@ -311,18 +312,18 @@ uint8_t Pet::eggRarity() const {
   return (eggTarget >= 1 && eggTarget <= DEX_COUNT) ? DEX_TBL[eggTarget].rarity : R_COMUN;
 }
 
-// una base de las regiones abiertas (hasta maxDex) del tier o, si no hay, de los de debajo
-// hasta comun. Primero las de linea incompleta; si no hay, cualquiera. water: solo de agua;
-// farm: valen tambien las que ya estan en la granja. 0 = ninguna
+// a base from the open regions (up to maxDex) of the tier or, if there's none, of those below
+// down to common. First those with an incomplete line; if none, any. water: water only;
+// farm: those already on the farm count too. 0 = none
 static int16_t eggCand(const Pet &p, int tier, int16_t maxDex, bool water, bool farm) {
-  static int16_t cand[DEX_COUNT];  // static: 2 KB fuera de la pila
+  static int16_t cand[DEX_COUNT];  // static: 2 KB off the stack
   for (int pass = 0; pass < 2; pass++) {
     for (int t = tier; t >= R_COMUN; t--) {
       int n = 0;
       for (int16_t d = 1; d <= maxDex; d++) {
         if (DEX_TBL[d].rarity != t) continue;
-        if (water && typeOf(d) != TY_WATER) continue;  // el de la pesca: de agua
-        if (!farm && p.inFarm(d)) continue;  // ya hay uno en la granja (vale para el shiny)
+        if (water && typeOf(d) != TY_WATER) continue;  // the fishing one: water type
+        if (!farm && p.inFarm(d)) continue;  // there's already one on the farm (applies to the shiny too)
         if (pass == 0 && !p.lineHasUnregistered(d)) continue;
         cand[n++] = d;
       }
@@ -332,10 +333,10 @@ static int16_t eggCand(const Pet &p, int tier, int16_t maxDex, bool water, bool 
   return 0;
 }
 
-// una que no este en la granja para un huevo del tier: de agua si lo era, si no de otro tipo.
-// Si las de su rareza y las de debajo ya estan todas alli, una rara (issue #20: el huevo comun casi
-// nunca sortea rara y de comun solo quedaban repetidas, que no caben en la granja y habia que
-// soltar; las raras son las que abren la region siguiente). 0 = ninguna
+// one not on the farm for an egg of the tier: water if it was, otherwise another type.
+// If those of its rarity and below are all already there, a rare one (issue #20: the common egg almost
+// never rolls rare and only repeats were left among the common ones, which don't fit on the farm and had to be
+// released; the rare ones are what open the next region). 0 = none
 static int16_t eggNew(const Pet &p, int tier, int16_t maxDex, bool water) {
   int16_t d = 0;
   for (int t = tier; !d && t <= (tier > R_RARO ? tier : R_RARO); t++) {
@@ -345,16 +346,16 @@ static int16_t eggNew(const Pet &p, int tier, int16_t maxDex, bool water) {
   return d;
 }
 
-// elige la especie del huevo: tirada de rareza (mejorada por una despedida
-// completa, castigada por una escapada) y sesgo hacia lineas incompletas
+// picks the egg's species: rarity roll (improved by a complete
+// farewell, penalised by a run-away) and a bias towards incomplete lines
 int16_t Pet::pickEggSpecies(uint8_t kind) {
-  // primera partida: inicial clasico
+  // first game: classic starter
   if (registeredCount() == 0) {
     return CLASSIC_DEX[random(NUM_CLASSIC_DEX)];
   }
   if (kind >= EGG_KINDS) kind = EGG_COMMON;
   int16_t maxDex = REGIONS[unlockedRegions() - 1].last;
-  if (kind == EGG_FOSSIL) {  // un fosil de las regiones abiertas (mejor uno sin registrar)
+  if (kind == EGG_FOSSIL) {  // a fossil from the open regions (preferably an unregistered one)
     static const int16_t FOSIL[] = { 138, 140, 142, 345, 347, 408, 410, 564, 566, 696, 698, 880, 881, 882, 883 };
     for (int pass = 0; pass < 2; pass++) {
       int16_t cand[sizeof(FOSIL) / sizeof(FOSIL[0])];
@@ -366,10 +367,10 @@ int16_t Pet::pickEggSpecies(uint8_t kind) {
     return 138;
   }
 
-  // la base la pone el tipo de huevo; el cuidado (racha + vinculo) y una
-  // despedida la mejoran. Una escapada quita esas mejoras (antes forzaba
-  // comun, pero un huevo comprado conserva su base). En el huevo comun el
-  // legendario solo sale con 25+ registradas.
+  // the base is set by the egg type; care (streak + bond) and a
+  // farewell improve it. A run-away removes those improvements (it used to force
+  // common, but a bought egg keeps its base). In the common egg the
+  // legendary only appears with 25+ registered.
   bool blessed = (lastEnd == CER_FAREWELL);
   int bonus = (lastEnd == CER_RUNAWAY) ? 0 : careBonus();
   int rare = EGG_RARE_PCT[kind] + bonus + (blessed ? 10 : 0);
@@ -379,23 +380,23 @@ int16_t Pet::pickEggSpecies(uint8_t kind) {
   int r = random(100);
   if (r < leg) tier = R_LEGENDARIO;
   else if (r < leg + rare) tier = R_RARO;
-  // solo de las regiones abiertas (son rangos seguidos de la pokedex)
+  // only from the open regions (they're contiguous pokedex ranges)
 
-  // candidatos del tier con linea incompleta; si no hay, baja de tier; si la pokedex del tier
-  // esta completa, vale cualquiera del tier; si todas estan en la granja, sube a rara
+  // candidates of the tier with an incomplete line; if none, drop a tier; if the tier's pokedex
+  // is complete, any of the tier will do; if they're all on the farm, go up to rare
   int16_t d = eggNew(*this, tier, maxDex, kind == EGG_WATER);
-  // nada fuera de la granja (issue #20: la granja de otra partida mas avanzada). Antes salia un
-  // inicial clasico: repetido o de una region cerrada (Pichu). Una repetida, de las que completan
-  // la pokedex
+  // nothing off the farm (issue #20: the farm from another, more advanced save). It used to give a
+  // classic starter: a repeat or from a closed region (Pichu). A repeat, one of those that complete
+  // the pokedex
   if (!d) d = eggCand(*this, tier, maxDex, false, true);
-  return d ? d : 1;  // inalcanzable: Kanto siempre esta abierta y tiene comunes
+  return d ? d : 1;  // unreachable: Kanto is always open and has common ones
 }
 
-// issue #20: la granja vive en la SD y la copia no la lleva. Restaurar una copia mas vieja que la
-// granja deja una Pokedex sin lo que llego despues (las regiones no se abren y los huevos solo
-// traen repetidas) y, si era un huevo, la especie que ya tenia elegida, que pudo nacer despues e ir
-// a la granja. Una partida recien empezada (placa nueva antes de RESTORE) no se toca: con la
-// Pokedex llena, la copia diaria pisaria la unica copia buena
+// issue #20: the farm lives on the SD card and the backup doesn't carry it. Restoring a backup older than the
+// farm leaves a Pokedex without what came later (regions don't open and eggs only
+// bring repeats) and, if it was an egg, the species it had already chosen, which may have hatched later and gone
+// to the farm. A freshly started save (a new board before RESTORE) isn't touched: with the
+// Pokedex full, the daily backup would overwrite the only good backup
 void Pet::farmLoaded(const uint8_t *farmShiny) {
   if (starterPick || registeredCount() < 2) return;
   bool cambio = false;
@@ -405,7 +406,7 @@ void Pet::farmLoaded(const uint8_t *farmShiny) {
     cambio |= !isRegistered(d) || (sh && !isShinyRegistered(d));
     registerSpecies(d, sh);
   }
-  if (isEgg() && !vacant && inFarm(eggTarget)) {  // otra nueva como al poner el huevo (eggNew)
+  if (isEgg() && !vacant && inFarm(eggTarget)) {  // a new one as when the egg was laid (eggNew)
     uint8_t tier = DEX_TBL[eggTarget].rarity;
     if (tier < R_COMUN || tier > R_LEGENDARIO) tier = R_COMUN;
     int16_t maxDex = REGIONS[unlockedRegions() - 1].last;
@@ -420,7 +421,7 @@ void Pet::farmLoaded(const uint8_t *farmShiny) {
 
 bool Pet::regionHatchDone(int r) const {
   if (r < 0 || r >= REGION_COUNT) return false;
-  if (easyRegions) {  // regiones faciles: basta con unas cuantas, de cualquier rareza
+  if (easyRegions) {  // easy regions: a few are enough, of any rarity
     int n = 0;
     for (int d = REGIONS[r].first; d <= REGIONS[r].last; d++)
       if (isRegistered(d) && ++n >= EASY_REGION_REG) return true;
@@ -434,14 +435,14 @@ bool Pet::regionHatchDone(int r) const {
 }
 
 uint8_t Pet::unlockedRegions() const {
-  uint8_t n = regionsOpen;  // 1, salvo si se quitaron las regiones faciles: desde la ultima abierta
+  uint8_t n = regionsOpen;  // 1, unless easy regions were turned off: from the last one opened
   while (n < REGION_COUNT && regionHatchDone(n - 1)) n++;
   return n;
 }
 
 void Pet::setEasyRegions(bool on) {
   if (on == easyRegions) return;
-  uint8_t n = unlockedRegions();  // las abiertas hasta ahora no se cierran al quitarlas
+  uint8_t n = unlockedRegions();  // those open so far don't close when turned off
   if (n > regionsOpen) regionsOpen = n;
   easyRegions = on;
   save();
@@ -457,13 +458,13 @@ void Pet::registerSpecies(int16_t dex, bool sh) {
   if (nueva) checkRegionOf(dex);
 }
 
-// region completa (todas sus especies registradas): una sola vez por region
+// complete region (all its species registered): only once per region
 void Pet::checkRegionOf(int16_t dex) {
   for (int r = 0; r < REGION_COUNT; r++) {
     const Region &rg = REGIONS[r];
     if (dex < rg.first || dex > rg.last) continue;
     if (regionDone & (1 << r)) return;
-    for (int d = rg.first; d <= rg.last; d++)  // las que no tienen sprite (R_NONE) no se pueden conseguir
+    for (int d = rg.first; d <= rg.last; d++)  // those without a sprite (R_NONE) can't be obtained
       if (!isRegistered(d) && DEX_TBL[d].rarity != R_NONE) return;
     regionDone |= (1 << r);
     regionEggs |= (1 << r);
@@ -476,8 +477,8 @@ void Pet::checkRegionOf(int16_t dex) {
   }
 }
 
-// legendario de la region r para su huevo: uno que no este en la granja (la
-// granja manda); si no queda ninguno, cualquier legendario fuera de la granja
+// legendary of region r for its egg: one not on the farm (the
+// farm wins); if none is left, any legendary off the farm
 static int16_t regionLegend(const Pet &p, int r) {
   int16_t opts[64];
   int n = 0;
@@ -486,7 +487,7 @@ static int16_t regionLegend(const Pet &p, int r) {
     for (int d = lo; d <= hi && n < 64; d++) {
       if (p.inFarm(d)) continue;
       if (pass < 2 && DEX_TBL[d].rarity != R_LEGENDARIO) continue;
-      if (pass == 2 && (d < REGIONS[r].first || d > REGIONS[r].last)) continue;  // ultimo recurso: de la region
+      if (pass == 2 && (d < REGIONS[r].first || d > REGIONS[r].last)) continue;  // last resort: from the region
       opts[n++] = d;
     }
   }
@@ -500,30 +501,30 @@ bool Pet::hatchRegionEgg() {
   regionEggs &= ~(1 << r);
   uint16_t charm = bag[ITEM_SHINY_CHARM];
   newEgg(EGG_LEGEND);
-  bag[ITEM_SHINY_CHARM] = charm;  // ya sale shiny: el amuleto no se gasta
+  bag[ITEM_SHINY_CHARM] = charm;  // it's already shiny: the charm isn't used up
   eggTarget = regionLegend(*this, r);
   eggShiny = true;
   save();
   return true;
 }
 
-// la racha y el vinculo mejoran el sorteo del huevo (0..~14)
+// the streak and the bond improve the egg roll (0..~14)
 int Pet::careBonus() const {
   int s = streak > 30 ? 30 : streak;
   return s / 3 + bond / 25;
 }
 
-// primer cuidado del dia: avanza la racha y afianza el vinculo
+// first care of the day: moves the streak forward and strengthens the bond
 void Pet::registerCare() {
   if (isEgg() || ceremony != CER_NONE) return;
   uint32_t d = today();
-  // sin reloj, o ya conto hoy. Un dia antes tambien: la hora volvio atras (NTP corrigio un reloj que iba
-  // adelantado cerca de medianoche) y "hoy" ya se conto; sin esto la racha volvia a 1
+  // no clock, or it already counted today. One day before too: the time went back (NTP corrected a clock that was
+  // ahead near midnight) and "today" was already counted; without this the streak went back to 1
   if (d == 0 || d == lastCareDay || d + 1 == lastCareDay) return;
   if (lastCareDay == 0 || d == lastCareDay + 1) {
     streak++;
   } else {
-    streak = 1;        // hubo un hueco de dias
+    streak = 1;        // there was a gap of days
     lastMilestone = 0;
   }
   lastCareDay = d;
@@ -541,7 +542,7 @@ void Pet::registerCare() {
 }
 
 void Pet::addBond(uint8_t amt) {
-  if (bondToday >= 20) return;  // tope diario: el vinculo no se farmea
+  if (bondToday >= 20) return;  // daily cap: the bond can't be farmed
   bond = clamp100(bond + amt);
   bondToday += amt;
 }
@@ -578,8 +579,8 @@ void Pet::rename(const char *name) {
   save();
 }
 
-// ---------- nivel ----------
-// forma anterior de una especie (0 si es la primera): por evolvesTo o por una rama
+// ---------- level ----------
+// a species' previous form (0 if it's the first): through evolvesTo or a branch
 static int16_t prevForm(int16_t dex) {
   for (int16_t p = 1; p <= DEX_COUNT; p++)
     if (DEX_TBL[p].evolvesTo == dex) return p;
@@ -588,9 +589,9 @@ static int16_t prevForm(int16_t dex) {
   return 0;
 }
 
-// nivel de evolucion de la forma anterior de la ultima especie pedida (buscarla recorre la
-// pokedex). En una sola palabra (especie | nivel << 11) porque el nivel lo leen la tarea de
-// red y el loop.
+// evolution level of the previous form of the last species asked for (finding it walks the
+// pokedex). In a single word (species | level << 11) because the level is read by the network
+// task and the loop.
 static volatile uint32_t gAnterior = 0;
 
 uint16_t levelOf(int16_t dex, uint8_t evoCount, uint32_t age) {
@@ -601,25 +602,25 @@ uint16_t levelOf(int16_t dex, uint8_t evoCount, uint32_t age) {
     c = (uint32_t)dex | (uint32_t)(p ? DEX_TBL[p].evolveLevel : 0) << 11;
     gAnterior = c;
   }
-  // etapa del individuo y nivel con el que empieza: 1 si es la primera (salio asi del huevo),
-  // si no el de evolucion de la forma anterior
+  // the individual's stage and the level it starts at: 1 if it's the first (it hatched like that),
+  // otherwise the previous form's evolution level
   uint32_t etapa = evoCount > 2 ? 2 : evoCount, desde = etapa ? (c >> 11) & 0x7F : 1;
   if (desde < 1) desde = 1;
   static const uint32_t T[4] = { 0, EVO1_AGE_MIN, EVO2_AGE_MIN, EVO3_AGE_MIN };
   uint32_t t0 = T[etapa], t1 = T[etapa + 1];
-  uint32_t hasta = DEX_TBL[dex].evolvesTo ? DEX_TBL[dex].evolveLevel : 0;  // su nivel de evolucion
+  uint32_t hasta = DEX_TBL[dex].evolvesTo ? DEX_TBL[dex].evolveLevel : 0;  // its evolution level
   uint32_t lv;
-  if (age <= t0) lv = desde;  // evoluciono antes de tiempo (pocion): empieza en su nivel
+  if (age <= t0) lv = desde;  // evolved ahead of time (potion): starts at its level
   else if (hasta > desde && age < t1) lv = desde + (uint32_t)((uint64_t)(age - t0) * (hasta - desde) / (t1 - t0));
-  else if (hasta > desde) lv = hasta + (age - t1) / LEVEL_SLOW_MIN;  // ya le tocaba evolucionar
-  else lv = desde + (age - t0) / LEVEL_SLOW_MIN;                      // forma final
+  else if (hasta > desde) lv = hasta + (age - t1) / LEVEL_SLOW_MIN;  // it was already due to evolve
+  else lv = desde + (age - t0) / LEVEL_SLOW_MIN;                      // final form
   return lv > LEVEL_MAX ? LEVEL_MAX : (uint16_t)lv;
 }
 
 uint32_t ageForLevel(int16_t dex, uint8_t evoCount, uint16_t level) {
   uint32_t lo = 0, hi = 60u * 24 * 60;
   if (levelOf(dex, evoCount, hi) < level) return UINT32_MAX;
-  while (lo < hi) {  // el nivel nunca baja con la edad: busqueda binaria
+  while (lo < hi) {  // the level never drops with age: binary search
     uint32_t mid = lo + (hi - lo) / 2;
     if (levelOf(dex, evoCount, mid) >= level) hi = mid;
     else lo = mid + 1;
@@ -633,7 +634,7 @@ void Pet::levelSpan(uint32_t &into, uint32_t &span) const {
   if (isEgg() || lv >= LEVEL_MAX) return;
   uint32_t a0 = ageForLevel(speciesId, evoCount, lv), a1 = ageForLevel(speciesId, evoCount, lv + 1);
   if (a1 == UINT32_MAX || a1 <= ageMinutes) return;
-  if (a0 > ageMinutes) a0 = ageMinutes;  // sujeto por lvFloor: la barra empieza ahora
+  if (a0 > ageMinutes) a0 = ageMinutes;  // held by lvFloor: the bar starts now
   into = ageMinutes - a0;
   span = a1 - a0;
 }
@@ -659,22 +660,22 @@ uint16_t Pet::registeredCount() const {
   return n;
 }
 
-// forma final que ya cumplio su ciclo (7 dias): lista para despedirse. La
-// despedida la dispara el usuario con el boton (no salta sola, para que la vea)
+// final form that has completed its cycle (7 days): ready to say goodbye. The
+// farewell is triggered by the user with the button (it doesn't trigger by itself, so they see it)
 bool Pet::canFarewellNow() const {
   return !isEgg() && !sleeping && ceremony == CER_NONE &&
          DEX_TBL[speciesId].evolvesTo == 0 && ageMinutes >= FAREWELL_AGE_MIN;
 }
 
-// abandono total durante 1h: lista para escaparse. La dispara el usuario con el
-// boton (final triste); cuidarla un solo tick la salva (neglectTicks se resetea)
+// total neglect for 1h: ready to run away. The user triggers it with the
+// button (sad ending); caring for it for a single tick saves it (neglectTicks resets)
 bool Pet::canRunawayNow() const {
   return !isEgg() && !sleeping && ceremony == CER_NONE && neglectTicks >= RUNAWAY_TICKS;
 }
 
 int8_t Pet::weatherFeel() const {
   if (isEgg() || weather == PW_NONE) return 0;
-  uint8_t b = DEX_TBL[speciesId].biome;  // 1 playa (agua), 2 bosque, 3 volcan, 5 nieve
+  uint8_t b = DEX_TBL[speciesId].biome;  // 1 beach (water), 2 forest, 3 volcano, 5 snow
   if (weather == PW_RAIN) return b == 1 ? 1 : b == 3 ? -1 : 0;
   if (weather == PW_SNOW) return b == 5 ? 1 : -1;
   if (weather == PW_SUN) return b == 2 ? 1 : 0;
@@ -683,7 +684,7 @@ int8_t Pet::weatherFeel() const {
 
 void Pet::addSteps(uint32_t n) {
   uint32_t d = today();
-  if (d && d != stepsDay) {  // dia nuevo: se empieza de cero
+  if (d && d != stepsDay) {  // new day: starts from zero
     stepsDay = d;
     stepsToday = 0;
     stepPts = 0;
@@ -693,7 +694,7 @@ void Pet::addSteps(uint32_t n) {
   if (!n) return;
   stepsToday += n;
   stepsTotal += n;
-  // stepPts = lo dado hoy: hasta STEP_PTS_MAX por los miles y STEP_BONUS_PTS mas a los diez mil
+  // stepPts = what was given today: up to STEP_PTS_MAX for the thousands and STEP_BONUS_PTS more at ten thousand
   uint32_t ganados = stepsToday / STEP_PTS_EVERY;
   if (ganados > STEP_PTS_MAX) ganados = STEP_PTS_MAX;
   if (stepsToday >= STEP_BONUS_AT) ganados += STEP_BONUS_PTS;
@@ -703,7 +704,7 @@ void Pet::addSteps(uint32_t n) {
     stepPts = (uint8_t)ganados;
   }
   if (!stepJoy && stepsToday >= STEP_JOY_AT && !isEgg() && ceremony == CER_NONE) {
-    stepJoy = true;  // ha salido de paseo: contento
+    stepJoy = true;  // it's been out for a walk: happy
     joy = clamp100(joy + 15);
     addBond(2);
     heartUntil = millis() + HEART_MS;
@@ -712,7 +713,7 @@ void Pet::addSteps(uint32_t n) {
 }
 
 void Pet::phoneSteps(uint32_t n) {
-  addSteps(0);  // por si ha cambiado el dia
+  addSteps(0);  // in case the day has changed
   if (n > stepsToday) addSteps(n - stepsToday);
 }
 
@@ -748,7 +749,7 @@ bool Pet::grantSportsStone() {
   return true;
 }
 
-// semana (de lunes a domingo) y mes de un dia contado desde 1970 (el 1/1/1970 fue jueves)
+// week (Monday to Sunday) and month of a day counted from 1970 (1/1/1970 was a Thursday)
 static uint32_t weekOf(uint32_t day) { return (day + 3) / 7 + 1; }
 static uint32_t monthOf(uint32_t day) {
   time_t t = (time_t)day * 86400;
@@ -759,7 +760,7 @@ static uint32_t monthOf(uint32_t day) {
 
 uint8_t Pet::grassReady() const {
   uint32_t d = today();
-  if (!d) return GRASS_NONE;  // sin hora no se sabe que dia es
+  if (!d) return GRASS_NONE;  // without the time we don't know what day it is
   if (grassMonth != monthOf(d)) return GRASS_MONTH;
   if (grassWeek != weekOf(d)) return GRASS_WEEK;
   if (grassDay != d) return GRASS_DAY;
@@ -772,16 +773,16 @@ uint8_t Pet::collectGrass(GrassPrize &g) {
   uint32_t d = today();
   g.qty = 1;
   g.item2 = 0xFF;
-  if (tier == GRASS_MONTH) {  // bueno: huevo legendario, piedra megaevolucion o pocion de evolucion
+  if (tier == GRASS_MONTH) {  // good: legendary egg, mega evolution stone or evolution potion
     static const uint8_t alto[3] = { ITEM_EGG_LEGEND, ITEM_MEGA_STONE, ITEM_POTION_EVO };
     g.item = alto[random(3)];
     grassMonth = monthOf(d);
-  } else if (tier == GRASS_WEEK) {  // medio: huevo raro, amuleto shiny o dos pociones (la de
-    uint8_t r = random(3);           // resistencia, que no se vende, y una de las otras)
+  } else if (tier == GRASS_WEEK) {  // medium: rare egg, shiny charm or two potions (the
+    uint8_t r = random(3);           // stamina one, which isn't sold, and one of the others)
     g.item = r == 0 ? ITEM_EGG_RARE : r == 1 ? ITEM_SHINY_CHARM : ITEM_POTION_END;
     if (r == 2) g.item2 = random(2) ? ITEM_POTION_STR : ITEM_POTION_SPD;
     grassWeek = weekOf(d);
-  } else {  // poco: dos chuches, una medicina, una pocion o un huevo normal
+  } else {  // small: two candies, a medicine, a potion or a normal egg
     static const uint8_t bajo[6] = { ITEM_CANDY, ITEM_MEDICINE, ITEM_POTION_STR, ITEM_POTION_SPD, ITEM_POTION_END,
                                      ITEM_EGG_COMMON };
     g.item = bajo[random(6)];
@@ -823,7 +824,7 @@ bool Pet::winGym(uint8_t region, uint8_t gym, uint8_t &item) {
   item = 0xFF;
   if (region >= 9 || gym >= 8 || hasBadge(region, gym)) return false;
   badges[region] |= 1 << gym;
-  uint8_t n = badgeCount(region);  // regalos por medallas de la region: 2, 4, 6 y 8
+  uint8_t n = badgeCount(region);  // gifts for the region's badges: 2, 4, 6 and 8
   if (n == 8) item = ITEM_EGG_LEGEND;
   else if (n % 2 == 0) item = ITEM_EGG_RARE;
   if (item != 0xFF && bag[item] < 999) bag[item]++;
@@ -882,7 +883,7 @@ void Pet::startFarewell() {
   noteEnding(CER_FAREWELL);
   ceremony = CER_FAREWELL;
   ceremonyUntil = millis() + CEREMONY_MS;
-  heartUntil = ceremonyUntil;  // corazones durante toda la despedida
+  heartUntil = ceremonyUntil;  // hearts throughout the whole farewell
   sfxPlay(SFX_BYE);
   save();
 }
@@ -897,8 +898,8 @@ void Pet::startRunaway() {
   save();
 }
 
-// se va a la granja: final neutro (ni bendice ni maldice el huevo). El sketch
-// ya escribio su PetRec en la SD antes de llamar aqui.
+// goes to the farm: neutral ending (neither blesses nor curses the egg). The sketch
+// already wrote its PetRec to the SD card before calling here.
 void Pet::startCollect() {
   if (isEgg() || ceremony != CER_NONE) return;
   lastEnd = CER_COLLECT;
@@ -930,13 +931,13 @@ void Pet::exportRec(PetRec &r) const {
   strncpy(r.nick, nick, sizeof(r.nick) - 1);
   r.bornEpoch = bornEpoch;
   r.nature = nature;
-  r.farmEpoch = lastSeenEpoch;  // se exporta para guardarlo en la granja: desde ahora crece alli
+  r.farmEpoch = lastSeenEpoch;  // exported to be saved on the farm: from now on it grows there
   r.evoCount = evoCount;
   r.evoBoost = evoBoost;
   r.megaUntil = isMega() ? megaUntil : 0;
 }
 
-// vuelve como lo dejaste, pero crecido (despacio) y sano: ver farmAge
+// comes back as you left it, but grown (slowly) and healthy: see farmAge
 void Pet::importRec(const PetRec &r) {
   speciesId = r.speciesId;
   megaUntil = recIsMega(r, lastSeenEpoch) ? r.megaUntil : 0;
@@ -956,8 +957,8 @@ void Pet::importRec(const PetRec &r) {
   nature = (r.ver >= 2 && r.nature < NAT_COUNT) ? r.nature : NAT_EASY;
   evoCount = r.ver >= 4 ? r.evoCount : 0;
   evoBoost = r.ver >= 4 && r.evoBoost;
-  // lo que crecio en la granja (a 1/FARM_GROWTH_DIV) y, si estuvo al menos una
-  // hora, vuelve sano: alli le cuidan
+  // what it grew on the farm (at 1/FARM_GROWTH_DIV) and, if it was there at least one
+  // hour, it comes back healthy: they look after it there
   uint32_t desde = r.ver >= 3 ? r.farmEpoch : 0;
   ageMinutes = farmAge(r.ageMinutes, desde, lastSeenEpoch);
   if (desde && lastSeenEpoch >= desde + 3600) {
@@ -976,7 +977,7 @@ void Pet::importRec(const PetRec &r) {
   neglectTicks = 0;
   mistakeCooldown = 0;
   goodTicks = 0;
-  lvFloor = 0;  // el suelo era del compañero de antes
+  lvFloor = 0;  // the floor belonged to the previous companion
   newMedal = 0;
   eatUntil = heartUntil = evolveUntil = 0;
   lastTick = millis();
@@ -993,7 +994,7 @@ void Pet::setFav(int16_t dex, bool on) {
 
 int favFirst(const Pet &p, const int16_t *dex, int n, int *order) {
   int k = 0;
-  for (int pasada = 0; pasada < 2; pasada++)  // primero los favoritos, luego los demas
+  for (int pasada = 0; pasada < 2; pasada++)  // favourites first, then the rest
     for (int i = 0; i < n; i++)
       if (p.isFav(dex[i]) == (pasada == 0)) order[k++] = i;
   return k;
@@ -1019,36 +1020,36 @@ void Pet::hatch() {
   evoCount = 0;
   evoBoost = false;
   shiny = eggShiny;
-  // genes del individuo: 90-110% por stat (cada crianza es unica)
+  // the individual's genes: 90-110% per stat (each raising is unique)
   geneAtk = 90 + random(21);
   geneDef = 90 + random(21);
   geneSpe = 90 + random(21);
   trAtk = trDef = trSpe = 0;
-  bond = 0;          // vinculo, medallas y nombre son del individuo
+  bond = 0;          // bond, medals and name belong to the individual
   bondToday = 0;
   medals = 0;
   newMedal = 0;
   nick[0] = 0;
-  registerSpecies(speciesId);  // criado = registrado en la pokedex
-  checkMedals();     // por si nace ya en forma final (legendario)
+  registerSpecies(speciesId);  // raised = registered in the pokedex
+  checkMedals();     // in case it hatches already in final form (legendary)
   sfxPlay(SFX_HATCH);
   save();
 }
 
-// ¿se dan ya las condiciones para evolucionar? Cada descuido retrasa la
-// evolucion 1 nivel, y ademas tiene que estar bien cuidado en ese momento
-// (ninguna estadistica por debajo de 40). NO evoluciona sola: la dispara el
-// usuario tocando al bicho (evolve()), para que vea la transformacion.
+// are the conditions for evolving met yet? Each care mistake delays
+// evolution 1 level, and it also has to be well cared for at that moment
+// (no stat below 40). It does NOT evolve by itself: the user triggers it
+// by touching the pet (evolve()), so they see the transformation.
 bool Pet::canEvolveNow() const { return evoBlock() == EVO_OK; }
 
-// el mismo examen, diciendo que falta (en el orden en que se lo diria la ficha)
+// the same check, saying what's missing (in the order the card would say it)
 uint8_t Pet::evoBlock() const {
   if (isEgg() || ceremony != CER_NONE) return EVO_BUSY;
   if (DEX_TBL[speciesId].evolvesTo == 0) return EVO_FINAL;
   if (!evoBoost && ageMinutes < evoAgeNeeded()) return EVO_WAIT;
   if (lowestStat() < 40) return EVO_NEEDS;
   int16_t libres[MAX_EVO_TARGETS];
-  if (freeTargets(*this, speciesId, libres) == 0) return EVO_FARM;  // ya estan en la granja
+  if (freeTargets(*this, speciesId, libres) == 0) return EVO_FARM;  // they're already on the farm
   if (sleeping) return EVO_ASLEEP;
   return EVO_OK;
 }
@@ -1065,7 +1066,7 @@ bool Pet::useEvoPotion() {
   if (freeTargets(*this, speciesId, libres) == 0) return false;
   bag[ITEM_POTION_EVO]--;
   evoBoost = true;
-  evoDeclinedLv = 0;  // que salga el boton ya
+  evoDeclinedLv = 0;  // let the button show now
   save();
   return true;
 }
@@ -1073,17 +1074,17 @@ bool Pet::useEvoPotion() {
 void Pet::evolve() {
   if (!canEvolveNow()) return;
   prevSpeciesId = speciesId;
-  // destinos que no estan en la granja (canEvolveNow garantiza al menos uno).
-  // Con ramas (Eevee, Gloom...) prefiere la que falte en la pokedex.
+  // targets not on the farm (canEvolveNow guarantees at least one).
+  // With branches (Eevee, Gloom...) it prefers the one missing from the pokedex.
   int16_t all[MAX_EVO_TARGETS];
   int nAll = freeTargets(*this, speciesId, all);
   int16_t opts[MAX_EVO_TARGETS];
   int n = 0;
   for (int i = 0; i < nAll; i++)
     if (!isRegistered(all[i])) opts[n++] = all[i];
-  lvFloor = level();  // la forma nueva no baja de nivel (si evoluciono tarde a una etapa lenta)
+  lvFloor = level();  // the new form doesn't drop a level (if it evolved late into a slow stage)
   speciesId = n > 0 ? opts[random(n)] : all[random(nAll)];
-  megaUntil = 0;  // la nueva forma no es mega
+  megaUntil = 0;  // the new form isn't mega
   evoCount++;
   evoBoost = false;
   registerSpecies(speciesId);
@@ -1095,7 +1096,7 @@ void Pet::evolve() {
 void Pet::feed() {
   if (ceremony != CER_NONE) return;
   if (isEgg() || sleeping) return;
-  fullness = clamp100(fullness + (nature == NAT_GLUTTON ? 30 : 25));  // al gloton le llena mas
+  fullness = clamp100(fullness + (nature == NAT_GLUTTON ? 30 : 25));  // fills the glutton more
   lastFood = FOOD_BERRY;
   eatUntil = millis() + EAT_ANIM_MS;
   registerCare();
@@ -1109,13 +1110,13 @@ void Pet::feedCandy() {
   lastFood = FOOD_CANDY;
   fullness = clamp100(fullness + 10);
   joy = clamp100(joy + 12);
-  weight = clamp100(weight + 12);  // las chuches pasan factura
+  weight = clamp100(weight + 12);  // candy takes its toll
   eatUntil = millis() + EAT_ANIM_MS;
   registerCare();
   save();
 }
 
-// medicina: un trago amargo (-5 animo) y se cura. Sana no hace nada.
+// medicine: a bitter gulp (-5 mood) and it's cured. Healthy it does nothing.
 void Pet::giveMedicine() {
   if (ceremony != CER_NONE || isEgg() || sleeping || !sick || bag[ITEM_MEDICINE] == 0) return;
   bag[ITEM_MEDICINE]--;
@@ -1128,7 +1129,7 @@ void Pet::giveMedicine() {
 }
 
 void Pet::chessMedals(uint16_t wins, bool record) {
-  // suerte del ocio: se llama tras cada sincronizacion, con los puntos ya sumados
+  // leisure luck: called after each sync, with the points already added
   if (chessPtsTotal != chessSeen) {
     chessSeen = chessPtsTotal;
     chessDay = dayNow();
@@ -1141,11 +1142,11 @@ void Pet::chessMedals(uint16_t wins, bool record) {
   checkMedals((wins ? MED_CHESS : 0) | (record ? MED_RECORD : 0));
 }
 
-// ---------- ocio ----------
+// ---------- leisure ----------
 
 uint8_t Pet::chessLuck() const {
   uint16_t hoy = dayNow();
-  if (!hoy) return LUCK_NONE;  // sin reloj: 0 es tambien "nunca jugo", y salia "gano hoy"
+  if (!hoy) return LUCK_NONE;  // no clock: 0 is also "never played", and it came out as "won today"
   return chessWinDay == hoy ? LUCK_WON : chessDay == hoy ? LUCK_PLAYED : LUCK_NONE;
 }
 
@@ -1160,7 +1161,7 @@ bool Pet::spend(uint16_t pts) {
 void Pet::give(uint8_t item, uint16_t n) {
   if (item >= ITEM_COUNT) return;
   bag[item] = bag[item] + n > 999 ? 999 : bag[item] + n;
-  while (bag[ITEM_MEGA_SHARD] >= SHARDS_PER_STONE && bag[ITEM_MEGA_STONE] < 999) {  // se juntan solos
+  while (bag[ITEM_MEGA_SHARD] >= SHARDS_PER_STONE && bag[ITEM_MEGA_STONE] < 999) {  // they combine by themselves
     bag[ITEM_MEGA_SHARD] -= SHARDS_PER_STONE;
     bag[ITEM_MEGA_STONE]++;
   }
@@ -1174,7 +1175,7 @@ uint8_t Pet::eatFruit(uint8_t item) {
   uint8_t r = FRUIT_FULL;
   if (fruitCnt < FRUITS_PER_DAY) {
     uint8_t s = trAtk, d = trDef, v = trSpe;
-    if (!fruitRaise(item, s, d, v)) return FRUIT_MAXED;  // ya al maximo: no se gasta
+    if (!fruitRaise(item, s, d, v)) return FRUIT_MAXED;  // already maxed: not used up
     trAtk = s; trDef = d; trSpe = v;
     fruitCnt++;
     r = FRUIT_UP;
@@ -1233,7 +1234,7 @@ bool Pet::usePotion(uint8_t item) {
   if (item != ITEM_POTION_STR && item != ITEM_POTION_SPD && item != ITEM_POTION_END) return false;
   if (ceremony != CER_NONE || isEgg() || bag[item] == 0) return false;
   uint8_t &tr = (item == ITEM_POTION_STR) ? trAtk : (item == ITEM_POTION_SPD) ? trSpe : trDef;
-  if (tr >= 100) return false;  // ya al maximo: no se gasta
+  if (tr >= 100) return false;  // already maxed: not used up
   bag[item]--;
   tr = (tr + POTION_GAIN > 100) ? 100 : tr + POTION_GAIN;
   save();
@@ -1243,8 +1244,8 @@ bool Pet::usePotion(uint8_t item) {
 bool Pet::useMint() {
   if (bag[ITEM_MINT] == 0 || isEgg() || vacant || ceremony != CER_NONE) return false;
   bag[ITEM_MINT]--;
-  uint8_t n = (uint8_t)random(NAT_COUNT - 1);  // uno de los otros: se salta el de ahora
-  if (n >= nature) n++;  // con uno fuera de rango n se queda por debajo: tambien vale
+  uint8_t n = (uint8_t)random(NAT_COUNT - 1);  // one of the others: skips the current one
+  if (n >= nature) n++;  // with an out-of-range one n stays below: that works too
   nature = n;
   save();
   return true;
@@ -1254,7 +1255,7 @@ bool Pet::useShinyCandy() {
   if (bag[ITEM_SHINY_CANDY] == 0 || isEgg() || vacant || ceremony != CER_NONE || shiny) return false;
   bag[ITEM_SHINY_CANDY]--;
   shiny = true;
-  registerSpecies(speciesId);  // ya registrado: ahora tambien en la pokedex shiny
+  registerSpecies(speciesId);  // already registered: now also in the shiny pokedex
   save();
   return true;
 }
@@ -1266,17 +1267,17 @@ bool Pet::hatchEgg(uint8_t kind) {
   return true;
 }
 
-// ---------- libro de puntos ----------
+// ---------- points book ----------
 
 void Pet::ptRoll() {
   uint16_t w = ptWeekOf(today());
-  // la misma semana, o la anterior: la hora volvio atras un poco al cambiar de semana (NTP); sin esto
-  // se vaciaba el libro de la semana en curso. Sin reloj (w 0: arranque sin hora valida hasta el NTP),
-  // tampoco: no se sabe en que semana estamos
+  // the same week, or the previous one: the time went back a little on changing week (NTP); without this
+  // the current week's book was emptied. With no clock (w 0: boot without a valid time until NTP),
+  // neither: we don't know which week we're in
   if (w == 0 || ptNow.week == w || w + 1 == ptNow.week) return;
   bool hubo = false;
   for (int k = 0; k < PT_KINDS; k++) hubo |= ptNow.cat[k] != 0;
-  if (ptNow.week && ptNow.week + 1 == w && hubo) {  // la semana pasada: para el resumen
+  if (ptNow.week && ptNow.week + 1 == w && hubo) {  // last week: for the summary
     ptLast = ptNow;
     ptReport = true;
   } else {
@@ -1288,30 +1289,37 @@ void Pet::ptRoll() {
   pendingSave = true;
 }
 
-// el libro guardado: el de ahora o el de antes del premio de casa (6 apartados, sin PT_REWARD en
-// medio), con cada numero en su sitio. Se mira cuanto ocupa: leido tal cual, se descolocaba
+// the saved book: the current one, the one from before Pokemon GO Plus (7 entries, without PT_PGO) or the
+// one from before the home reward (6, without PT_REWARD), with each number in its place. The size is
+// checked: read as is, things got shifted
+template <int N>
+struct PtsOld { uint16_t week, dayIn[7], dayOut[7], cat[N], wins; };
+template <int N>
+static void ptFromOld(const uint8_t *raw, const uint8_t (&map)[N], PtsWeek &w) {
+  PtsOld<N> v;
+  memcpy(&v, raw, sizeof(v));
+  w = PtsWeek{};
+  w.week = v.week;
+  memcpy(w.dayIn, v.dayIn, sizeof(w.dayIn));
+  memcpy(w.dayOut, v.dayOut, sizeof(w.dayOut));
+  for (int i = 0; i < N; i++) w.cat[map[i]] = v.cat[i];
+  w.wins = v.wins;
+}
 static void ptLoad(Preferences &prefs, const char *key, PtsWeek &w) {
-  struct V1 { uint16_t week, dayIn[7], dayOut[7], cat[6], wins; };
   static const uint8_t V1_CAT[6] = { PT_CHESS, PT_STEPS, PT_HOCKEY, PT_OTHER, PT_SHOP, PT_FUN };
-  uint8_t raw[sizeof(PtsWeek) > sizeof(V1) ? sizeof(PtsWeek) : sizeof(V1)];
+  static const uint8_t V2_CAT[7] = { PT_CHESS, PT_STEPS, PT_HOCKEY, PT_REWARD, PT_OTHER, PT_SHOP, PT_FUN };
+  static_assert(sizeof(PtsWeek) > sizeof(PtsOld<7>) && sizeof(PtsOld<7>) > sizeof(PtsOld<6>),
+                "each saved book has to have a different size");
+  uint8_t raw[sizeof(PtsWeek)];
   size_t n = prefs.getBytes(key, raw, sizeof(raw));
-  if (n == sizeof(PtsWeek)) {
-    memcpy(&w, raw, sizeof(w));
-  } else if (n == sizeof(V1)) {
-    V1 v;
-    memcpy(&v, raw, sizeof(v));
-    w = PtsWeek{};
-    w.week = v.week;
-    memcpy(w.dayIn, v.dayIn, sizeof(w.dayIn));
-    memcpy(w.dayOut, v.dayOut, sizeof(w.dayOut));
-    for (int i = 0; i < 6; i++) w.cat[V1_CAT[i]] = v.cat[i];
-    w.wins = v.wins;
-  }
+  if (n == sizeof(PtsWeek)) memcpy(&w, raw, sizeof(w));
+  else if (n == sizeof(PtsOld<7>)) ptFromOld(raw, V2_CAT, w);
+  else if (n == sizeof(PtsOld<6>)) ptFromOld(raw, V1_CAT, w);
 }
 
 static void ptAdd(uint16_t &v, int32_t n) { v = v + n > 65535 ? 65535 : v + n; }
 
-// apunta n puntos de un origen (PT_CHESS..PT_OTHER) o destino (PT_SHOP, PT_FUN)
+// records n points from a source (PT_CHESS..PT_OTHER) or destination (PT_SHOP, PT_FUN)
 static void ptLog(Pet &p, uint8_t src, int32_t n) {
   if (n <= 0 || src >= PT_KINDS) return;
   p.ptRoll();
@@ -1337,7 +1345,7 @@ uint8_t Pet::hockey(uint16_t min) {
   uint8_t nuevo = total > hockeyPts ? total - hockeyPts : 0;
   hockeyPts = (uint8_t)total;
   if (nuevo) earn(nuevo, PT_HOCKEY);
-  if (!isEgg() && !vacant && ceremony == CER_NONE) joy = clamp100(joy + 5);  // le alegra que hagas deporte
+  if (!isEgg() && !vacant && ceremony == CER_NONE) joy = clamp100(joy + 5);  // it's happy you do sport
   pendingSave = true;
   return nuevo;
 }
@@ -1349,9 +1357,55 @@ uint8_t Pet::reward(uint8_t pts) {
   if (!dar) return 0;
   rewardPts = rewardPts + dar > 255 ? 255 : rewardPts + dar;
   earn(dar, PT_REWARD);
-  if (!isEgg() && !vacant && ceremony == CER_NONE) joy = clamp100(joy + 5);  // le alegra que lo feliciten
+  if (!isEgg() && !vacant && ceremony == CER_NONE) joy = clamp100(joy + 5);  // it's happy to be congratulated
   pendingSave = true;
   return dar;
+}
+
+void Pet::pgoRollDay() {
+  uint16_t hoy = dayNow();
+  if (pgoDay == hoy) return;
+  pgoDay = hoy;
+  pgoCatch = pgoSpin = pgoFled = 0;
+  pgoPts = pgoItems = 0;
+}
+
+static void satInc(uint16_t &v) {
+  if (v < 65535) v++;
+}
+
+uint8_t Pet::pgoEvent(uint8_t ev, uint8_t &item) {
+  item = 0xFF;
+  if (ev != PGP_EV_CAUGHT && ev != PGP_EV_FLED && ev != PGP_EV_SPUN) return 0;
+  pgoRollDay();
+  bool here = !isEgg() && !vacant && ceremony == CER_NONE;  // a companion that experiences it
+  pendingSave = true;
+  if (ev == PGP_EV_FLED) {
+    satInc(pgoFled);
+    if (here) joy = clamp100(joy - 1);  // a little sad, nothing more
+    return 0;
+  }
+  if (ev == PGP_EV_CAUGHT) {
+    satInc(pgoCatch);
+    if (here) {
+      joy = clamp100(joy + 2);
+      addBond(1);  // already with its daily cap
+    }
+  } else {
+    satInc(pgoSpin);
+    if (pgoItems < PGO_ITEMS_MAX && random(PGO_ITEM_ONE_IN) == 0) {
+      int r = random(100);  // candy, medicine or, sometimes, a potion
+      item = r < 50 ? ITEM_CANDY : r < 80 ? ITEM_MEDICINE : r < 90 ? ITEM_POTION_STR : ITEM_POTION_SPD;
+      give(item, 1);
+      pgoItems++;
+    }
+  }
+  uint32_t total = ((uint32_t)pgoCatch + pgoSpin) / PGO_ACT_PER_PT;
+  if (total > PGO_PTS_MAX) total = PGO_PTS_MAX;
+  uint8_t nuevo = total > pgoPts ? (uint8_t)(total - pgoPts) : 0;
+  pgoPts = (uint8_t)total;
+  if (nuevo) earn(nuevo, PT_PGO);
+  return nuevo;
 }
 
 void Pet::addPoints(int32_t n) {
@@ -1361,7 +1415,7 @@ void Pet::addPoints(int32_t n) {
   save();
 }
 
-// tras un final: sin compañero (ni bicho ni huevo) hasta abrir un huevo
+// after an ending: no companion (neither pet nor egg) until an egg is opened
 void Pet::becomeVacant() {
   ceremony = CER_NONE;
   neglectTicks = 0;
@@ -1383,7 +1437,7 @@ void Pet::addFriendDex(const uint8_t *bits, size_t n) {
   bool nuevo = false;
   for (size_t i = 0; i < n; i++) {
     uint8_t b = bits[i];
-    if (i == PET_DEX_BYTES - 1 && PET_DEX_MAX % 8) b &= (uint8_t)((1 << (PET_DEX_MAX % 8)) - 1);  // nada mas alla de la 1025
+    if (i == PET_DEX_BYTES - 1 && PET_DEX_MAX % 8) b &= (uint8_t)((1 << (PET_DEX_MAX % 8)) - 1);  // nothing beyond 1025
     if (b & ~dexFriend[i]) nuevo = true;
     dexFriend[i] |= b;
   }
@@ -1412,7 +1466,7 @@ void Pet::sportsDone(bool won) {
 void Pet::play() {
   if (ceremony != CER_NONE) return;
   if (isEgg() || sleeping) return;
-  joy = clamp100(joy + (nature == NAT_PLAYFUL ? 30 : 25));  // al juguetón le alegra mas
+  joy = clamp100(joy + (nature == NAT_PLAYFUL ? 30 : 25));  // makes the playful one happier
   playSeq++;
   energy = clamp100(energy - 10);
   fullness = clamp100(fullness - 5);
@@ -1427,20 +1481,20 @@ void Pet::screenNap(bool screenOff) {
     if (sleeping || isEgg() || ceremony != CER_NONE) return;
     sleeping = true;
     napping = true;
-    save();  // con la pantalla apagada la escritura no se nota
+    save();  // with the screen off the write isn't noticed
   } else if (napping) {
     napping = false;
     if (sleeping && lastSeenEpoch && isNightMinute((int)((lastSeenEpoch / 60) % 1440))) {
-      autoSlept = true;  // de noche no se le despierta al encender: se levanta por la mañana
+      autoSlept = true;  // at night it isn't woken on power-up: it gets up in the morning
       pendingSave = true;
     } else if (sleeping) {
       sleeping = false;
-      pendingSave = true;  // se vuelca al atenuar: guardar ya congelaria el tactil ~1 s
+      pendingSave = true;  // written when dimmed: saving now would freeze the touch for ~1 s
     }
   }
 }
 
-// la disciplina forja la resistencia: 3 h seguidas bien cuidado = +1
+// discipline forges stamina: 3 h in a row of good care = +1
 void Pet::forgeEndurance() {
   if (lowestStat() >= 40) {
     if (++goodTicks >= RES_GROW_MIN) {
@@ -1456,7 +1510,7 @@ void Pet::toggleLight() {
   if (ceremony != CER_NONE) return;
   if (isEgg()) return;
   sleeping = !sleeping;
-  autoSlept = false;  // lo decidio el jugador
+  autoSlept = false;  // the player decided it
   napping = false;
   save();
 }
@@ -1464,11 +1518,11 @@ void Pet::toggleLight() {
 void Pet::nightCheck(int m, bool idle) {
   bool noche = isNightMinute(m);
   if (noche && !sleeping && idle && !isEgg() && ceremony == CER_NONE) {
-    sleeping = true;  // nadie le apago la luz: se va a dormir solo
+    sleeping = true;  // nobody turned off its light: it goes to sleep by itself
     autoSlept = true;
     save();
   } else if (!noche && autoSlept) {
-    autoSlept = false;  // por la mañana se levanta solo
+    autoSlept = false;  // in the morning it gets up by itself
     if (sleeping) sleeping = false;
     save();
   }
@@ -1479,7 +1533,7 @@ bool Pet::buyAccessory(uint8_t a) {
   points -= ACC_PRICE[a];
   ptLog(*this, PT_SHOP, ACC_PRICE[a]);
   accOwned |= (1 << a);
-  accWorn = a + 1;  // recien comprado: puesto
+  accWorn = a + 1;  // just bought: put on
   save();
   return true;
 }
@@ -1494,7 +1548,7 @@ void Pet::clean() {
   if (ceremony != CER_NONE) return;
   poops = 0;
   hygiene = 100;
-  if (nature == NAT_TIDY && !isEgg()) joy = clamp100(joy + 8);  // al limpio le encanta el baño
+  if (nature == NAT_TIDY && !isEgg()) joy = clamp100(joy + 8);  // the tidy one loves a bath
   addBond(1);
   registerCare();
   save();
@@ -1518,10 +1572,10 @@ void Pet::stroke() {
   registerCare();
 }
 
-// cuidarse solo hasta la mitad, de una en una: primero comer, luego lavarse
-// (tambien si hay 2 cacas: es lo que pone enfermo), descansar y jugar. No cuenta
-// como cuidado del jugador (ni racha ni vinculo). En silencio: sin animacion ni
-// aviso, que encendian la pantalla (con USB esta en el reloj de espera) y el altavoz.
+// looks after itself up to half, one at a time: first eating, then washing
+// (also if there are 2 poops: that's what makes it sick), resting and playing. It doesn't count
+// as the player's care (neither streak nor bond). Silently: no animation or
+// notice, which turned on the screen (with USB it's on the standby clock) and the speaker.
 void Pet::autoCare() {
   if (ceremony != CER_NONE || isEgg() || sleeping) return;
   if (fullness < AUTO_CARE_FROM) {
@@ -1572,7 +1626,7 @@ bool Pet::farmHarvest(int farmCount, uint8_t &pts, uint8_t &item) {
     return false;
   }
   pts = (uint8_t)(farmCount / HARVEST_PER > HARVEST_MAX ? HARVEST_MAX : farmCount / HARVEST_PER);
-  if (farmCount >= 3) {  // con algo de compañia, a veces encuentran algo
+  if (farmCount >= 3) {  // with some company, they sometimes find something
     int r = random(100);
     if (r < 15) item = ITEM_CANDY;
     else if (r < 20) item = ITEM_MEDICINE;
@@ -1599,8 +1653,8 @@ PetMood Pet::mood() const {
 void Pet::save() {
   ticksSinceSave = 0;
   pendingSave = false;
-  // la partida ya existe: sin esto, una restauracion que fallo a medias (nvs_erase_all ya borro "init")
-  // y luego guardo la de la RAM dejaba la NVS sin "init", y el siguiente arranque empezaba con un huevo
+  // the save already exists: without this, a restore that failed halfway (nvs_erase_all already deleted "init")
+  // and then saved the one in RAM left NVS without "init", and the next boot started with an egg
   prefs.putBool("init", true);
   prefs.putUChar("full", fullness);
   prefs.putUChar("joy", joy);
@@ -1634,8 +1688,8 @@ void Pet::save() {
   prefs.putUChar("acco", accOwned);
   prefs.putUChar("accw", accWorn);
   prefs.putBool("asl", autoSlept);
-  prefs.putBool("nap", napping);  // si no, tras un reinicio no despertaria al encender
-  prefs.putUShort("gtk", goodTicks);  // la racha de la resistencia: un reinicio no la tira
+  prefs.putBool("nap", napping);  // otherwise after a reboot it wouldn't wake on power-up
+  prefs.putUShort("gtk", goodTicks);  // the stamina streak: a reboot doesn't throw it away
   prefs.putUShort("lvf", lvFloor);
   prefs.putUInt("hday", harvestDay);
   prefs.putUChar("evoc", evoCount);
@@ -1653,13 +1707,19 @@ void Pet::save() {
   prefs.putUShort("chwin", chessWinDay);
   prefs.putUInt("chseen", chessSeen);
   prefs.putUInt("funf", funFinds);
-  prefs.putBytes("ptwk", &ptNow, sizeof(ptNow));  // (ptnow/ptlast: el de antes, sin hockey)
+  prefs.putBytes("ptwk", &ptNow, sizeof(ptNow));  // (ptnow/ptlast: the old one, without hockey)
   prefs.putBytes("ptwl", &ptLast, sizeof(ptLast));
   prefs.putUShort("hkday", hockeyDay);
   prefs.putUShort("hkmin", hockeyMin);
   prefs.putUChar("hkpts", hockeyPts);
   prefs.putUShort("rwday", rewardDay);
   prefs.putUChar("rwpts", rewardPts);
+  prefs.putUShort("pgday", pgoDay);
+  prefs.putUShort("pgcat", pgoCatch);
+  prefs.putUShort("pgspn", pgoSpin);
+  prefs.putUShort("pgfle", pgoFled);
+  prefs.putUChar("pgpts", pgoPts);
+  prefs.putUChar("pgitm", pgoItems);
   prefs.putBool("ptrep", ptReport);
   prefs.putUShort("sickm", sickMinutes);
   prefs.putUChar("wgt", weight);
@@ -1703,7 +1763,7 @@ void Pet::load() {
   sick = prefs.getBool("sick", false);
   fromFarm = prefs.getBool("memb", false);
   vacant = prefs.getBool("vac", false);
-  points = prefs.getInt("pts", START_POINTS);  // partida anterior a la tienda: START_POINTS
+  points = prefs.getInt("pts", START_POINTS);  // save from before the shop: START_POINTS
   prefs.getBytes("bag", bag, sizeof(bag));
   regionDone = prefs.getUShort("rgdone", 0);
   easyRegions = prefs.getBool("ezreg", false);
@@ -1746,7 +1806,7 @@ void Pet::load() {
   fruitCnt = prefs.getUChar("frcnt", 0);
   chessDay = prefs.getUShort("chday", 0);
   chessWinDay = prefs.getUShort("chwin", 0);
-  chessSeen = prefs.getUInt("chseen", chessPtsTotal);  // lo de antes no cuenta como de hoy
+  chessSeen = prefs.getUInt("chseen", chessPtsTotal);  // what came before doesn't count as today's
   funFinds = prefs.getUInt("funf", 0);
   ptLoad(prefs, "ptwk", ptNow);
   ptLoad(prefs, "ptwl", ptLast);
@@ -1755,13 +1815,19 @@ void Pet::load() {
   hockeyPts = prefs.getUChar("hkpts", 0);
   rewardDay = prefs.getUShort("rwday", 0);
   rewardPts = prefs.getUChar("rwpts", 0);
+  pgoDay = prefs.getUShort("pgday", 0);
+  pgoCatch = prefs.getUShort("pgcat", 0);
+  pgoSpin = prefs.getUShort("pgspn", 0);
+  pgoFled = prefs.getUShort("pgfle", 0);
+  pgoPts = prefs.getUChar("pgpts", 0);
+  pgoItems = prefs.getUChar("pgitm", 0);
   ptReport = prefs.getBool("ptrep", false);
   sickMinutes = prefs.getUShort("sickm", 0);
   weight = prefs.getUChar("wgt", 0);
   geneAtk = prefs.getUChar("gatk", 0);
   geneDef = prefs.getUChar("gdef", 0);
   geneSpe = prefs.getUChar("gspe", 0);
-  if (geneAtk == 0) {  // mascota anterior a los genes: tirada unica ahora
+  if (geneAtk == 0) {  // pet from before genes: a one-off roll now
     geneAtk = 90 + random(21);
     geneDef = 90 + random(21);
     geneSpe = 90 + random(21);
@@ -1780,14 +1846,14 @@ void Pet::load() {
     speciesId = prefs.getShort("dexn", -1);
     eggTarget = prefs.getShort("eggT2", 4);
   } else {
-    // migracion desde la version con indices de flash (0-8)
+    // migration from the version with flash indices (0-8)
     static const uint8_t OLD2DEX[9] = { 4, 5, 6, 1, 2, 3, 7, 8, 9 };
     int8_t old = prefs.getChar("spec", -1);
     speciesId = (old >= 0 && old < 9) ? OLD2DEX[old] : -1;
     int8_t oldT = prefs.getChar("eggT", 0);
     eggTarget = (oldT >= 0 && oldT < 9) ? OLD2DEX[oldT] : 4;
   }
-  // partidas de antes de contarlo: al menos el que hay
+  // saves from before it was counted: at least the current one
   if (raisedCount == 0 && speciesId >= 1) raisedCount = 1;
   eggTaps = prefs.getUChar("crack", 0);
   careMistakes = prefs.getUChar("mist", 0);
@@ -1802,6 +1868,6 @@ void Pet::load() {
   totalMedals = prefs.getUShort("tmedal", 0);
   lastMilestone = prefs.getUShort("mstone", 0);
   prefs.getString("nick", nick, sizeof(nick));
-  // siembra: la mascota actual cuenta como criada (guardados antiguos)
+  // seeding: the current pet counts as raised (old saves)
   if (speciesId >= 1) registerSpecies(speciesId);
 }

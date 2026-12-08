@@ -1,31 +1,31 @@
-// Entrada tactil: toques, deslizamientos y gestos sobre el bicho.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Touch input: taps, swipes and gestures on the creature.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- entrada tactil ----------
+// ---------- touch input ----------
 
 bool inPetZone(int16_t x, int16_t y) {
   return x > 110 && x < 356 && y > 95 && y < 310;
 }
 
-// gesto en curso que cuenta como pulsacion larga sobre el bicho (sin mirar el
-// tiempo). NO mira swallowGesture: el toque que despierta la pantalla atenuada
-// no debe accionar botones, pero sostenerlo 3 s sobre el bicho es a proposito
-// (antes se tragaba y "la pulsacion larga no hacia nada" al volver a la placa).
+// gesture in progress that counts as a long press on the creature (without looking at
+// time). It does NOT look at swallowGesture: the tap that wakes the dimmed screen
+// must not trigger buttons, but holding it 3 s on the creature is deliberate
+// (before, it was swallowed and "the long press did nothing" when coming back to the board).
 bool holdOnPet() {
-  return !holdFired && !gestureMoved && !strokeFired && !dragFired && !galleryOpen && !farmOpen && !hubOpen && !chOpen && !gymsOpen && !funOpen && !linkOpen && !friendsOpen && !cardOpen && !pet.questAway() && !kbOpen && !clockOpen &&
+  return !holdFired && !gestureMoved && !strokeFired && !dragFired && !galleryOpen && !farmOpen && !hubOpen && !chOpen && !gymsOpen && !funOpen && !linkOpen && !friendsOpen && !pgoOpen && !cardOpen && !pet.questAway() && !kbOpen && !clockOpen &&
          abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && inPetZone(tX0, tY0) &&
          !pet.isEgg() && !confirmUntil && !actionUntil && !pet.ceremony;
 }
 
-// caricia: el dedo empezo sobre el bicho y va y viene en horizontal; cada dos
-// vueltas (cambios de sentido de mas de 15 px) es una caricia (como mucho una
-// cada 1,2 s)
+// stroke: the finger started on the creature and goes back and forth horizontally; every two
+// turns (changes of direction of more than 15 px) is a stroke (at most one
+// every 1.2 s)
 void strokeTrack(int16_t x, int16_t y) {
   if (!inPetZone(tX0, tY0) || !mainScreenFree() || pet.isEgg() || pet.sleeping || pet.ceremony || swallowGesture)
     return;
   int8_t d = x > strokeLastX ? 1 : x < strokeLastX ? -1 : 0;
   if (d && d == strokeDir && ((d > 0 && x > strokeExt) || (d < 0 && x < strokeExt))) strokeExt = x;
-  if (d && d != strokeDir && abs(x - strokeExt) > 15) {  // vuelta
+  if (d && d != strokeDir && abs(x - strokeExt) > 15) {  // turn
     if (strokeDir) strokeTurns++;
     strokeDir = d;
     strokeExt = x;
@@ -45,12 +45,12 @@ void strokeTrack(int16_t x, int16_t y) {
   }
 }
 
-// arrastrar: el dedo empezo sobre el bicho, se quedo quieto 250 ms y luego se
-// mueve en horizontal: el bicho va (rapido) hacia donde este el dedo
+// dragging: the finger started on the creature, stayed still 250 ms and then
+// moves horizontally: the creature goes (fast) towards where the finger is
 void dragTrack(int16_t x, int16_t y) {
   uint32_t dt = millis() - tStart;
   if (dt < 250) {
-    if (abs(x - tX0) > 20 || abs(y - tY0) > 20) earlyMove = true;  // eso es deslizar
+    if (abs(x - tX0) > 20 || abs(y - tY0) > 20) earlyMove = true;  // that's a swipe
     return;
   }
   if (!dragOn) {
@@ -65,7 +65,7 @@ void dragTrack(int16_t x, int16_t y) {
   beh.until = millis() + 4000;
 }
 
-// circulo alrededor del bicho (lejos de el, 60-200 px): una vuelta entera = gira
+// circle around the creature (away from it, 60-200 px): a full turn = it spins
 void circleTrack(int16_t x, int16_t y) {
   if (circFired || dragOn || swallowGesture || !mainScreenFree() || pet.isEgg() || pet.sleeping || pet.ceremony)
     return;
@@ -88,7 +88,7 @@ void circleTrack(int16_t x, int16_t y) {
   }
 }
 
-// lado de la pantalla hacia arriba: se aprende cada vez que la tocan (se toca de cara)
+// which side of the screen faces up: learnt every time it's touched (it's touched face up)
 void learnFaceUp() {
   static AccelerometerData a;
   if (imuOk && imu.readAccel(a)) {
@@ -97,16 +97,16 @@ void learnFaceUp() {
   }
 }
 
-// el toque se resuelve al LEVANTAR el dedo para distinguir tap de deslizar
+// the tap is resolved when LIFTING the finger to tell a tap from a swipe
 void handleTouch() {
   static uint32_t lastPoll = 0;
-  if (millis() - lastPoll < 20) return;  // 50 Hz le sobra a un dedo
+  if (millis() - lastPoll < 20) return;  // 50 Hz is plenty for a finger
   lastPoll = millis();
-  // solo tocamos el bus si el chip aviso por INT o si el dedo sigue abajo (hay
-  // que detectar el levantamiento). Leer el CST9217 dormido se colgaba ~1s y
-  // congelaba el loop entero; SensorLib no respeta el timeout de Wire.
-  // apagada con el boton PWR el toque no la enciende (en el bolsillo se encendia sola): ni se
-  // lee el chip; solo el boton (o darle la vuelta, si se apago boca abajo) vuelve a encenderla
+  // we only touch the bus if the chip signalled on INT or the finger is still down (the
+  // lift has to be detected). Reading the sleeping CST9217 hung for ~1s and
+  // froze the whole loop; SensorLib doesn't respect Wire's timeout.
+  // turned off with the PWR button, a touch doesn't turn it on (in a pocket it turned on by itself): the
+  // chip isn't even read; only the button (or flipping it over, if it was turned off face down) turns it back on
   if (screenOff) {
     gTouchIrq = false;
     wasPressed = false;
@@ -114,24 +114,24 @@ void handleTouch() {
   }
   if (!gTouchIrq && !wasPressed) return;
   gTouchIrq = false;
-  // Un ciclo de solo direccion antes de leer. Sin esto, getPoint() se colgaba
-  // exactamente 1000 ms (el timeout por defecto del driver I2C, que SensorLib no
-  // acota) y congelaba el loop entero: es lo que se percibia como "el minijuego
-  // se congela 2-3 segundos al tocar la bola" (issue #16), porque ahi los toques
-  // son rapidos y seguidos.
+  // An address-only cycle before reading. Without this, getPoint() hung for
+  // exactly 1000 ms (the I2C driver's default timeout, which SensorLib doesn't
+  // bound) and froze the whole loop: that's what was perceived as "the minigame
+  // freezes 2-3 seconds when tapping the ball" (issue #16), because there the taps
+  // are fast and back to back.
   //
-  // Medido en placa, jugando lo mismo (~470 lecturas, marcador ~50):
-  //   sin esta linea: 5 parones de 1000 ms en 60 s
-  //   con ella:       0
-  // El contador de rechazos salio 0 en ambos casos, asi que NO funciona
-  // saltandose lecturas cuando el chip no contesta: lo que hace es despertarlo,
-  // para que la lectura siguiente no se encuentre el CST9217 dormido.
+  // Measured on the board, playing the same (~470 reads, score ~50):
+  //   without this line: 5 stalls of 1000 ms in 60 s
+  //   with it:           0
+  // The rejection counter came out 0 in both cases, so it does NOT work
+  // by skipping reads when the chip doesn't answer: what it does is wake it,
+  // so the next read doesn't find the CST9217 asleep.
   Wire.beginTransmission(TOUCH_ADDR);
-  if (Wire.endTransmission() != 0) return;  // no responde: se reintenta en 20 ms
+  if (Wire.endTransmission() != 0) return;  // no answer: retried in 20 ms
   int16_t x, y;
   bool pressed = touch.getPoint(&x, &y, 1) > 0;
 
-  if (pressed && !wasPressed) {  // empieza el gesto
+  if (pressed && !wasPressed) {  // the gesture starts
     tX0 = tXl = x;
     tY0 = tYl = y;
     tStart = millis();
@@ -145,68 +145,68 @@ void handleTouch() {
     strokeTurns = 0;
     strokeDir = 0;
     strokeLastX = strokeExt = x;
-    swallowGesture = dimStage > 0;  // si estaba atenuada, solo despierta
+    swallowGesture = dimStage > 0;  // if it was dimmed, it only wakes
     wakeUI();
     if (gTouchLog) Serial.printf("down %d,%d swallow=%d pet=%d\n", x, y, swallowGesture, inPetZone(x, y));
-  } else if (pressed) {  // sigue apoyado
+  } else if (pressed) {  // still pressed
     tXl = x;
     tYl = y;
     if (abs(x - tX0) > 30 || abs(y - tY0) > 30) gestureMoved = true;
     if (!dragOn) strokeTrack(x, y);
     dragTrack(x, y);
     circleTrack(x, y);
-    // pulsacion larga sin moverse sobre el bicho -> dialogo de soltar
+    // long press without moving on the creature -> release dialog
     if (holdOnPet() && millis() - tStart > 3000) {
       actionUntil = millis() + 10000;
       holdFired = true;
     }
-  } else if (wasPressed) {  // levanta el dedo: resolver gesto
+  } else if (wasPressed) {  // finger lifted: resolve gesture
     wakeUI();
     int dx = tXl - tX0, dy = tYl - tY0;
     uint32_t dt = millis() - tStart;
     if (gTouchLog) Serial.printf("up dt=%lu dx=%d dy=%d hold=%d\n", (unsigned long)dt, dx, dy, holdFired);
-    if (dragOn) {  // al soltarlo vuelve a su paso normal
+    if (dragOn) {  // on letting go it returns to its normal pace
       dragOn = false;
       walkSpeed = 30.0f;
     }
     if (!holdFired && !swallowGesture && !strokeFired && !dragFired && !circFired) {
       if (abs(dx) > 80 && abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
       else if (abs(dy) > 80 && abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
-      // toque: el dedo no se movio en todo el gesto (no solo al final). Un deslizar rapido
-      // podia acabar con la ultima lectura cerca del inicio y contaba como toque donde empezo
-      // (issue #3: al pasar de pagina en la tienda se compraba lo que habia debajo)
+      // tap: the finger didn't move during the whole gesture (not just at the end). A fast swipe
+      // could end with the last read near the start and counted as a tap where it started
+      // (issue #3: when changing page in the shop it bought what was underneath)
       else if (dt < 1500 && !gestureMoved && abs(dx) < 40 && abs(dy) < 40) onTap(tX0, tY0);
     }
   }
   wasPressed = pressed;
 }
 
-// deslizar vertical: abre/cierra la ficha del bicho
-void openClock();  // prototipo
+// vertical swipe: opens/closes the creature card
+void openClock();  // prototype
 
 void onSwipeV(int dir) {
-  if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
+  if (pet.awaitingStarter()) return;  // blocked during the starter choice
   if (galleryOpen) {
     gallerySwipeV(dir);
     return;
   }
-  if (farmOpen || hubOpen || chOpen || gymsOpen || funOpen || linkOpen || friendsOpen || shopOpen || kbOpen || pet.ceremony) return;
+  if (farmOpen || hubOpen || chOpen || gymsOpen || funOpen || linkOpen || friendsOpen || pgoOpen || shopOpen || kbOpen || pet.ceremony) return;
   if (clockOpen) { clockOpen = statsOpen = false; return; }
   if (cardOpen) {
-    if (dir < 0) cardOpen = false;  // arriba cierra la ficha
+    if (dir < 0) cardOpen = false;  // up closes the card
     return;
   }
-  if (dir > 0) {                    // deslizar abajo: ajustar hora
+  if (dir > 0) {                    // swipe down: set time
     if (!confirmUntil && !actionUntil && !feedMenuUntil) openClock();
   } else if (!pet.isEgg() && !confirmUntil && !actionUntil && !feedMenuUntil) {
-    cardOpen = true;                // deslizar arriba: ficha
+    cardOpen = true;                // swipe up: card
     cardPage = 0;
   }
 }
 
-// deslizar: dir +1 = hacia la derecha
+// swipe: dir +1 = to the right
 void onSwipe(int dir) {
-  if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
+  if (pet.awaitingStarter()) return;  // blocked during the starter choice
   if (kbOpen || clockOpen) return;
   if (shopOpen) {
     shopSwipe(dir);
@@ -232,6 +232,10 @@ void onSwipe(int dir) {
     linkSwipe(dir);
     return;
   }
+  if (pgoOpen) {
+    pgoSwipe(dir);
+    return;
+  }
   if (friendsOpen) {
     friendsSwipe(dir);
     return;
@@ -240,18 +244,18 @@ void onSwipe(int dir) {
     hubSwipe(dir);
     return;
   }
-  if (cardOpen) {  // dentro de la ficha: cambiar entre las CARD_PAGES paginas
-    int p = (int)cardPage + (dir > 0 ? -1 : 1);  // izquierda avanza
+  if (cardOpen) {  // inside the card: switch between the CARD_PAGES pages
+    int p = (int)cardPage + (dir > 0 ? -1 : 1);  // left goes forward
     cardPage = p < 0 ? 0 : (p > CARD_PAGES - 1 ? CARD_PAGES - 1 : p);
     return;
   }
-  // desde la pantalla principal: derecha = pokedex, izquierda = actividades (granja y pruebas)
-  // (como tres paginas en fila: [pokedex] [principal] [actividades])
+  // from the main screen: right = pokedex, left = activities (farm and events)
+  // (like three pages in a row: [pokedex] [main] [activities])
   if (!galleryOpen) {
     if (!pet.ceremony && !confirmUntil && !actionUntil) {
       if (dir > 0) {
         galleryOpen = true;
-        galleryRegion = 0;  // la portada de Kanto, la que esta al lado de la principal
+        galleryRegion = 0;  // the Kanto cover, the one next to the main screen
         galleryGrid = false;
         galleryPage = 0;
         galleryDetail = 0;
@@ -262,19 +266,19 @@ void onSwipe(int dir) {
     }
     return;
   }
-  if (galleryDetail) {  // en detalle: volver a la rejilla
+  if (galleryDetail) {  // in detail: back to the grid
     galleryDetail = 0;
     galleryPmd.unload();
     galleryDirty = true;
     return;
   }
-  if (galleryGrid) {  // en la rejilla: volver a la portada de la region
+  if (galleryGrid) {  // in the grid: back to the region cover
     galleryGrid = false;
     galleryDirty = true;
     return;
   }
-  // las portadas estan a la izquierda de la principal, en fila: a la derecha
-  // la siguiente region, a la izquierda la anterior; de Kanto a la izquierda, a casa
+  // the covers are to the left of the main screen, in a row: to the right
+  // the next region, to the left the previous one; from Kanto to the left, home
   int nr = galleryRegion + (dir > 0 ? 1 : -1);
   if (nr < 0) {
     galleryOpen = false;
@@ -286,18 +290,18 @@ void onSwipe(int dir) {
   galleryDirty = true;
 }
 
-// dentro de una region (rejilla), arriba/abajo pasa sus paginas
+// inside a region (grid), up/down turns its pages
 void gallerySwipeV(int dir) {
   if (galleryDetail || !galleryGrid) return;
-  int np = galleryPage + (dir < 0 ? 1 : -1);  // deslizar hacia arriba = la siguiente
+  int np = galleryPage + (dir < 0 ? 1 : -1);  // swiping up = the next one
   if (np < 0 || np > regionPages(galleryRegion) - 1) return;
   galleryPage = np;
   galleryDirty = true;
 }
 
 void onTap(int16_t x, int16_t y) {
-  // Serial.printf("TOUCH %d %d\n", x, y);  // diagnostico (silenciado: satura el log)
-  if (pet.awaitingStarter()) {  // primera partida: elegir inicial
+  // Serial.printf("TOUCH %d %d\n", x, y);  // diagnostics (silenced: floods the log)
+  if (pet.awaitingStarter()) {  // first game: choose starter
     for (int i = 0; i < 3; i++) {
       int ry = STARTER_ROW_Y + i * (STARTER_ROW_H + STARTER_ROW_GAP);
       if (x >= 70 && x <= 396 && y >= ry && y <= ry + STARTER_ROW_H) {
@@ -308,7 +312,7 @@ void onTap(int16_t x, int16_t y) {
     }
     return;
   }
-  if (wifiPortalActive()) {  // tocar = cancelar la configuracion
+  if (wifiPortalActive()) {  // tap = cancel the setup
     wifiPortalStop();
     return;
   }
@@ -336,6 +340,10 @@ void onTap(int16_t x, int16_t y) {
     linkTap(x, y);
     return;
   }
+  if (pgoOpen) {
+    pgoTap(x, y);
+    return;
+  }
   if (friendsOpen) {
     friendsTap(x, y);
     return;
@@ -356,50 +364,50 @@ void onTap(int16_t x, int16_t y) {
     clockTap(x, y);
     return;
   }
-  if (pet.ceremony) return;  // durante la despedida no hay botones
+  if (pet.ceremony) return;  // during the farewell there are no buttons
   if (cardOpen) {
-    if (cardPage == 0 && y < 84) openKeyboard();  // tocar el nombre = renombrar
+    if (cardPage == 0 && y < 84) openKeyboard();  // tapping the name = rename
     else if (cardPage == CARD_PAGES - 1 && x >= CEVO_BTN_X && x <= CEVO_BTN_X + CEVO_BTN_W &&
              y >= CEVO_BTN_Y && y <= CEVO_BTN_Y + CEVO_BTN_H) {
-      // boton de evolucionar de "成长": si puede, la misma pregunta que el boton rojo de la
-      // principal (un toque para volver no evoluciona sin querer); apagado no hace nada
+      // the "成长" evolve button: if it can, the same question as the main screen's red
+      // button (a tap to go back doesn't evolve by accident); off does nothing
       if (pet.canEvolveNow()) { cardOpen = false; choiceKind = 1; choiceUntil = millis() + 12000; }
     } else cardOpen = false;
     return;
   }
-  if (choiceKind) {          // dialogo de decision: boton accion (arriba) / mantener (abajo)
-    bool b1 = (x >= 93 && x <= 373 && y >= 206 && y <= 258);  // accion
-    bool b2 = (x >= 93 && x <= 373 && y >= 268 && y <= 320);  // mantener / quedaros
-    if (choiceKind == 1) {                 // evolucion
+  if (choiceKind) {          // decision dialog: action button (top) / keep (bottom)
+    bool b1 = (x >= 93 && x <= 373 && y >= 206 && y <= 258);  // action
+    bool b2 = (x >= 93 && x <= 373 && y >= 268 && y <= 320);  // keep / stay together
+    if (choiceKind == 1) {                 // evolution
       if (b1) { int16_t old = pet.speciesId; pet.evolve(); evoPmd.load(old, pet.shiny); }
       else if (b2) pet.declineEvolve();
-    } else if (choiceKind == 2) {          // despedida
-      if (b1) farewellToFarm();  // se va a la granja (farm_ui.ino)
+    } else if (choiceKind == 2) {          // farewell
+      if (b1) farewellToFarm();  // it goes to the farm (farm_ui.ino)
       else if (b2) pet.declineFarewell();
     }
     choiceKind = 0;
     return;
   }
-  if (actionUntil) {         // dialogo de pulsacion larga: RECOGER / SOLTAR
+  if (actionUntil) {         // long-press dialog: COLLECT / RELEASE
     if (timeLeft(actionUntil) && y >= 252 && y <= 304) {
       if (x >= 118 && x <= 218) collectCurrent();
-      else if (x >= 248 && x <= 348) confirmUntil = millis() + 10000;  // soltar: confirmar
+      else if (x >= 248 && x <= 348) confirmUntil = millis() + 10000;  // release: confirm
     }
     actionUntil = 0;
     return;
   }
-  if (confirmUntil) {        // dialogo "soltar?": SI / NO
+  if (confirmUntil) {        // "release?" dialog: YES / NO
     if (timeLeft(confirmUntil) && x >= 118 && x <= 218 && y >= 252 && y <= 304) {
       pet.release();
     }
     confirmUntil = 0;
     return;
   }
-  if (feedMenuUntil) {       // selector de comida
+  if (feedMenuUntil) {       // food picker
     uint8_t ex[5];
     int ne = feedExtras(ex), ex0 = CX - ne * 33;
     if (timeLeft(feedMenuUntil) && ne && y >= FEED_Y2 && y < FEED_Y2 + FEED_H && x >= ex0 && x < ex0 + ne * 66) {
-      uint8_t it = ex[(x - ex0) / 66];  // pescado o fruta (lo del ocio)
+      uint8_t it = ex[(x - ex0) / 66];  // fish or fruit (the leisure stuff)
       if (it == ITEM_FISH) {
         if (pet.eatFish()) { sfxPlay(SFX_EAT); toast(T(S_FISH_YUM)); }
       } else {
@@ -408,7 +416,7 @@ void onTap(int16_t x, int16_t y) {
         toast(r == FRUIT_UP ? T(fruitUpMsg(it)) : r == FRUIT_FULL ? T(S_FRUIT_FULL) : T(S_MAXED));
       }
     } else if (timeLeft(feedMenuUntil) && y >= FEED_Y && y <= FEED_Y + FEED_H && x >= FEED_X && x < FEED_X + 3 * 66) {
-      int item = (x - FEED_X) / 66;  // 0 baya, 1 chuche, 2 medicina
+      int item = (x - FEED_X) / 66;  // 0 berry, 1 candy, 2 medicine
       if (item == 2 && pet.bag[ITEM_MEDICINE] == 0) toast(T(S_NONE_LEFT));
       else if (item == 2 && !pet.sick) toast(T(S_NOT_SICK));
       else if (item == 1 && pet.bag[ITEM_CANDY] == 0) toast(T(S_NONE_LEFT));
@@ -422,12 +430,12 @@ void onTap(int16_t x, int16_t y) {
     feedMenuUntil = 0;
     return;
   }
-  if (reportPending) {        // el resumen del ajedrez se cierra con un toque
+  if (reportPending) {        // the chess summary closes with a tap
     reportPending = false;
     return;
   }
-  if (mailVisitorTap(x, y)) return;  // el mensajero de un amigo lejos (mail_ui.ino)
-  if (y < 48 && x >= gPtsX0 - 12 && x <= gPtsX1 + 12) {  // contador de puntos: abre la tienda
+  if (mailVisitorTap(x, y)) return;  // a faraway friend's messenger (mail_ui.ino)
+  if (y < 48 && x >= gPtsX0 - 12 && x <= gPtsX1 + 12) {  // points counter: opens the shop
     openShop(0);
     return;
   }
@@ -440,17 +448,17 @@ void onTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     return;
   }
-  if (pet.questAway()) {  // de expedicion: no esta para botones ni mimos
+  if (pet.questAway()) {  // on an expedition: not around for buttons or cuddles
     toast(T(S_AWAY));
     return;
   }
-  // boton de evolucion: abre el dialogo evolucionar/mantener
+  // evolution button: opens the evolve/keep dialog
   if (pet.wantEvolveButton() && x >= EVO_BTN_X && x <= EVO_BTN_X + EVO_BTN_W &&
       y >= EVO_BTN_Y && y <= EVO_BTN_Y + EVO_BTN_H) {
     choiceKind = 1; choiceUntil = millis() + 12000;
     return;
   }
-  // botones de final (mismo recuadro): escapada directa; despedida abre dialogo
+  // ending buttons (same box): running away goes straight; farewell opens a dialog
   if (x >= FAR_BTN_X && x <= FAR_BTN_X + FAR_BTN_W &&
       y >= FAR_BTN_Y && y <= FAR_BTN_Y + FAR_BTN_H) {
     if (pet.canRunawayNow()) { pet.startRunaway(); return; }
@@ -464,7 +472,7 @@ void onTap(int16_t x, int16_t y) {
       if (i == 0) {
         if (!pet.sleeping) feedMenuUntil = millis() + 6000;
       } else if (i == 1) {
-        if (!pet.sick) pet.play();  // jugar al momento (sin minijuego); enfermo no juega
+        if (!pet.sick) pet.play();  // play right away (no minigame); sick doesn't play
       } else if (i == 2) {
         pet.toggleLight();
       } else {
@@ -473,15 +481,15 @@ void onTap(int16_t x, int16_t y) {
       return;
     }
   }
-  if (grassTap(x, y)) return;  // la mata con premio (scene.ino)
-  // tocar al bicho = caricia (y segun como: doble toque, cosquillas, cabeza o barriga)
+  if (grassTap(x, y)) return;  // the tuft with a prize (scene.ino)
+  // tapping the creature = stroke (and depending on how: double tap, tickles, head or belly)
   if (inPetZone(x, y)) {
     Serial.println("PET");
     petTap(x, y);
   }
 }
 
-// cuantos toques al bicho en los ultimos `ms`
+// how many taps on the creature in the last `ms`
 static int tapsWithin(uint32_t now, uint32_t ms) {
   int n = 0;
   for (int i = 0; i < tapCount; i++)
@@ -491,7 +499,7 @@ static int tapsWithin(uint32_t now, uint32_t ms) {
 
 void petTap(int16_t x, int16_t y) {
   uint32_t now = millis();
-  if (pet.sleeping) {  // dormido: una caricia y nada mas
+  if (pet.sleeping) {  // asleep: a stroke and nothing more
     pet.caress();
     return;
   }
@@ -502,7 +510,7 @@ void petTap(int16_t x, int16_t y) {
   tapTimes[tapCount++] = now;
   bool doble = lastPetTap && now - lastPetTap < 400;
   lastPetTap = doble ? 0 : now;
-  if (tapsWithin(now, 5000) >= 14 && now - lastAnnoy > 6000) {  // demasiadas: harto
+  if (tapsWithin(now, 5000) >= 14 && now - lastAnnoy > 6000) {  // too many: fed up
     lastAnnoy = now;
     pet.pester();
     react(PMD_HURT, 1400, T(S_SAY_ANNOYED));
@@ -510,19 +518,19 @@ void petTap(int16_t x, int16_t y) {
   }
   pet.caress();
   sfxPlay(SFX_HEART);
-  if (tapsWithin(now, 2000) >= 6 && now - lastTickle > 3000) {  // cosquillas
+  if (tapsWithin(now, 2000) >= 6 && now - lastTickle > 3000) {  // tickles
     lastTickle = now;
     react(REACT_BOUNCE, 2000, T(S_SAY_TICKLE));
-  } else if (doble) {  // doble toque: salta
+  } else if (doble) {  // double tap: jumps
     react(REACT_BOUNCE, 900, nullptr);
-  } else if (abs(x - (int)beh.x) < 70 && !timeLeft(reactUntil)) {  // cabeza o barriga
+  } else if (abs(x - (int)beh.x) < 70 && !timeLeft(reactUntil)) {  // head or belly
     int cabeza = gPmdTopY + (PET_GROUND - gPmdTopY) * 2 / 5;
     if (y < cabeza) react(PMD_NOD, 1200, T(S_SAY_HEAD));
     else react(REACT_BOUNCE, 1200, T(S_SAY_BELLY));
   }
 }
 
-// reaccion visible a un gesto (accion PMD y, si se da, lo que dice)
+// visible reaction to a gesture (PMD action and, if given, what it says)
 void react(uint8_t act, uint32_t ms, const char *say) {
   uint32_t now = millis();
   reactAct = act;

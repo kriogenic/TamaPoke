@@ -624,6 +624,30 @@ In the **Shortcuts** app, a new shortcut with:
 
 Same conditions as the steps: board plugged in or awake, phone on the same Wi-Fi as the board.
 
+### Pokémon GO Plus
+
+The board can act as a Pokémon GO Plus: with the Pokémon GO app connected it catches Pokémon and spins
+PokéStops on its own while you walk (a port of [pgpemu](https://github.com/spezifisch/pgpemu)). It is off
+by default. Swipe left on the main screen and tap **GO PLUS** to switch it on, choose whether it catches,
+spins or both, and see today's count.
+
+**Setup**: it needs the keys of a real Go Plus you own. Put a file called `secrets.csv` in the root of the SD
+card, one device per line as hex: `name,mac,key,blob` (6, 16 and 256 bytes), the same file pgpemu uses
+(its `secrets_to_csv.py` converts a `secrets.yaml`). With several lines, tap the device name on the page to
+switch. The keys are read from the card each time it starts and are never saved to the board or to
+`backup.bin`. Never commit `secrets.csv` (`.gitignore` and `tools/privacy_check.py` refuse it).
+
+**For the pet**: a catch makes it happier (+2 joy, +1 bond, within the daily bond cap) and a fleeing Pokémon
+makes it a little sad. Every 5 catches or spins earn 1 point, up to 6 points a day, so chess is still the main
+earner; they show as **GO+** in the points book. A spin sometimes brings an item (candy, medicine or a potion,
+at most 3 a day). With the screen off it keeps counting and tells you when you look again.
+
+**Battery**: while it is on, the board does not go into light sleep (the Bluetooth link would drop), so the
+battery lasts noticeably less. If no phone has been connected for 5 minutes it switches itself off. It also
+pauses while **MEET** is open, because the friend radio needs Wi-Fi without power saving.
+
+Serial console: `PGO STATUS`, `PGO ON|OFF`, `PGO DEV [n]`, `PGO IDLE s`, `PGO EV caught|spun|fled [n]` (counts for real).
+
 ### World and power
 
 - Weather from Open-Meteo: every hour when plugged in, every 3 hours on battery
@@ -694,6 +718,8 @@ python3 tools/test_i18n_formats.py
   Wiki, the Korean Pokémon Wiki (Fandom) and Bulbapedia.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 - Chess data from the [chess.com Published-Data API](https://www.chess.com/news/view/published-data-api).
+- Pokémon GO Plus emulation: a port of [pgpemu](https://github.com/spezifisch/pgpemu) by Yohanes
+  Nugroho and spezifisch (BSD 3-clause; notice in `CREDITS.md`).
 - Libraries: Arduino_GFX (moononournation), SensorLib and XPowersLib (Lewis
   He), U8g2 (olikraus), ArduinoJson (Benoît Blanchon), WebSockets (Markus
   Sattler).

@@ -140,7 +140,7 @@ void linkSha256(const uint8_t *d, size_t n, uint8_t out[32]) {
 
 void linkDeriveKey(uint64_t a, const uint8_t na[LINK_NONCE], uint64_t b, const uint8_t nb[LINK_NONCE],
                    uint8_t key[LINK_KEY]) {
-  if (b < a) {  // primero el numero de jugador mas bajo: los dos lo ordenan igual
+  if (b < a) {  // lowest player number first: both sort it the same way
     uint64_t t = a; a = b; b = t;
     const uint8_t *tn = na; na = nb; nb = tn;
   }
@@ -164,7 +164,7 @@ uint16_t linkPairCode(const uint8_t key[LINK_KEY]) {
   return (uint16_t)(linkGet32(h) % 10000);
 }
 
-// ---------- emparejamiento ----------
+// ---------- pairing ----------
 
 void LinkPair::reset() {
   uint64_t me = self;
@@ -175,7 +175,7 @@ void LinkPair::reset() {
 void LinkPair::makeKey() { linkDeriveKey(self, mine, peer, theirs, key); }
 
 uint8_t LinkPair::ask(uint64_t p, const uint8_t nonce[LINK_NONCE], uint32_t now) {
-  if (st == LP_PROMPT && peer == p) return accept(nonce, now) ? LPA_OK : LPA_BUSY;  // ya me lo pedia: es un si
+  if (st == LP_PROMPT && peer == p) return accept(nonce, now) ? LPA_OK : LPA_BUSY;  // they were already asking me: that's a yes
   if (busy()) return LPA_BUSY;
   reset();
   st = LP_ASKING;
@@ -187,7 +187,7 @@ uint8_t LinkPair::ask(uint64_t p, const uint8_t nonce[LINK_NONCE], uint32_t now)
 
 uint8_t LinkPair::onReq(uint64_t p, const uint8_t nonce[LINK_NONCE], uint32_t now) {
   if (busy() && peer != p) return LPQ_BUSY;
-  if (st == LP_ASKING) {  // los dos dijeron que si a la vez: su REQ es su OK
+  if (st == LP_ASKING) {  // both said yes at once: their REQ is their OK
     memcpy(theirs, nonce, LINK_NONCE);
     haveTheirs = true;
     makeKey();
@@ -195,7 +195,7 @@ uint8_t LinkPair::onReq(uint64_t p, const uint8_t nonce[LINK_NONCE], uint32_t no
     until = now + LINK_CARDS_MS;
     return LPQ_BOTH;
   }
-  if (busy()) return LPQ_AGAIN;  // repetido (ya lo tengo)
+  if (busy()) return LPQ_AGAIN;  // repeated (I already have it)
   reset();
   st = LP_PROMPT;
   peer = p;
@@ -210,7 +210,7 @@ bool LinkPair::accept(const uint8_t nonce[LINK_NONCE], uint32_t now) {
   memcpy(mine, nonce, LINK_NONCE);
   makeKey();
   st = LP_KEYING;
-  myAcked = false;  // hasta que el OK tenga ACK
+  myAcked = false;  // until the OK has an ACK
   until = now + LINK_CARDS_MS;
   return true;
 }

@@ -4,30 +4,30 @@
 #include <ArduinoJson.h>
 #include "pet.h"
 
-// Herramientas que ve Stack-chan (xiaozhi, por MCP; la conexion esta en
-// wifisync.cpp). Cada accion MCP_* hace algo sobre la mascota y devuelve una
-// frase en chino para que el asistente la cuente. Hacia fuera solo hay 4
-// herramientas (status, care, info, buy): xiaozhi corta la lista si el agente
-// tiene demasiadas y las ultimas en llegar desaparecen.
+// Tools that Stack-chan sees (xiaozhi, over MCP; the connection is in
+// wifisync.cpp). Each MCP_* action does something to the pet and returns a
+// sentence in Chinese for the assistant to relay. Only 4 tools are exposed
+// (status, care, info, buy): xiaozhi trims the list if the agent
+// has too many and the last to arrive disappear.
 enum : uint8_t {
   MCP_STATUS = 0, MCP_FEED, MCP_PLAY, MCP_BATH, MCP_PET, MCP_SLEEP, MCP_WAKE,
   MCP_CANDY, MCP_MEDICINE, MCP_CHESS, MCP_POKEDEX, MCP_BUY, MCP_FARM, MCP_TOOL_COUNT
 };
-// por voz solo se compran cosas baratas (un error del reconocimiento no cuesta mucho)
-#define MCP_BUY_MAX 5  // unidades por orden
+// by voice only cheap things are bought (a recognition mistake doesn't cost much)
+#define MCP_BUY_MAX 5  // units per order
 
-// lo que pone el sketch (lo que pet no sabe)
+// what the sketch provides (what pet doesn't know)
 struct StackchanCtx {
-  const char *name = "";          // nombre del compañero (apodo o especie; "" si no hay)
-  void (*bath)() = nullptr;       // arranca la animacion del baño
-  const char *farmList = nullptr; // MCP_FARM: la lista ya escrita; nullptr = sin SD
+  const char *name = "";          // the companion's name (nickname or species; "" if none)
+  void (*bath)() = nullptr;       // starts the bath animation
+  const char *farmList = nullptr; // MCP_FARM: the list already written; nullptr = no SD card
 };
 
-void stackchanToolList(JsonArray tools);  // para tools/list
-// nombre + argumentos de tools/call -> accion MCP_*, -1 si no existe
-// (tambien acepta los nombres de antes, una herramienta por accion)
+void stackchanToolList(JsonArray tools);  // for tools/list
+// name + tools/call arguments -> MCP_* action, -1 if it doesn't exist
+// (also accepts the old names, one tool per action)
 int stackchanFind(const char *name, JsonVariantConst args);
-// argumentos de tools/call -> a, b (MCP_BUY: objeto ITEM_* y cantidad)
+// tools/call arguments -> a, b (MCP_BUY: ITEM_* item and quantity)
 void stackchanArgs(uint8_t tool, JsonVariantConst args, uint8_t &a, uint8_t &b);
 void stackchanTool(Pet &pet, uint8_t tool, uint8_t a, uint8_t b, const StackchanCtx &ctx, char *out,
                    size_t cap);

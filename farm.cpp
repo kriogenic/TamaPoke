@@ -3,7 +3,7 @@
 #include <FS.h>
 #include <SD_MMC.h>
 
-// ~24 KB: en PSRAM (se reserva en farmLoad), la RAM interna la necesitan TLS y Wi-Fi
+// ~24 KB: in PSRAM (reserved in farmLoad), the internal RAM is needed by TLS and Wi-Fi
 static FarmEntry *entries = nullptr;
 static int count = 0;
 
@@ -17,7 +17,7 @@ static void setBit(Pet &p, int16_t dex, bool on) {
   b = on ? (b | m) : (b & ~m);
 }
 
-// De v1 a v5, el largo identifica la version. Lo que falta queda en 0.
+// From v1 to v5, the length identifies the version. Whatever is missing stays 0.
 static bool readRec(const char *path, PetRec &r) {
   File f = SD_MMC.open(path, FILE_READ);
   if (!f) return false;
@@ -30,14 +30,14 @@ static bool readRec(const char *path, PetRec &r) {
   return ok;
 }
 
-// primero a un fichero aparte (fuera de /farm: farmLoad no lo ve) y luego se cambia por el bueno: si
-// la escritura falla (tarjeta llena, un corte), el que ya habia sigue entero
+// first to a separate file (outside /farm: farmLoad doesn't see it) and then swapped for the real one: if
+// the write fails (card full, a power cut), the existing one stays whole
 #define FARM_TMP "/farm.tmp"
 
-// lo que dejo un writeRec cortado (un corte, o un rename que fallo, entre borrar la ficha y renombrar la
-// nueva). Si su especie se quedo sin fichero, la nueva, que ya estaba entera, pasa a serlo; si no,
-// sobra (la vieja sigue ahi: el cambio no llego a hacerse) y se borra, que mas tarde no reviva a un
-// pokemon que ya se saco de la granja
+// what an interrupted writeRec left (a power cut, or a failed rename, between deleting the card and renaming the
+// new one). If its species was left without a file, the new one, which was already whole, becomes it; if not,
+// it's surplus (the old one is still there: the swap never happened) and is deleted, so it can't later revive a
+// pokemon that was already taken off the farm
 static void farmRecoverTmp() {
   if (!SD_MMC.exists(FARM_TMP)) return;
   PetRec t;
@@ -45,7 +45,7 @@ static void farmRecoverTmp() {
     char path[32];
     farmPath(path, sizeof(path), t.speciesId);
     if (!SD_MMC.exists(path) && SD_MMC.rename(FARM_TMP, path)) {
-      Serial.println("granja: recuperada una ficha a medio guardar");
+      Serial.println("farm: recovered a half-saved card");
       return;
     }
   }
@@ -53,7 +53,7 @@ static void farmRecoverTmp() {
 }
 
 static bool writeRec(const char *path, const PetRec &r) {
-  farmRecoverTmp();  // antes de reutilizar /farm.tmp: podria ser la unica copia de alguien
+  farmRecoverTmp();  // before reusing /farm.tmp: it might be someone's only copy
   File f = SD_MMC.open(FARM_TMP, FILE_WRITE);
   if (!f) return false;
   bool ok = f.write((const uint8_t *)&r, sizeof(r)) == sizeof(r);
@@ -62,7 +62,7 @@ static bool writeRec(const char *path, const PetRec &r) {
     SD_MMC.remove(FARM_TMP);
     return false;
   }
-  SD_MMC.remove(path);  // FAT no renombra encima de otro fichero
+  SD_MMC.remove(path);  // FAT doesn't rename over another file
   return SD_MMC.rename(FARM_TMP, path);
 }
 
@@ -72,13 +72,13 @@ static FarmEntry entryOf(const PetRec &r) {
   e.shiny = r.shiny;
   e.ageMinutes = r.ageMinutes;
   e.farmEpoch = r.farmEpoch;
-  e.evoCount = r.ver >= 4 ? r.evoCount : 0;  // como importRec
+  e.evoCount = r.ver >= 4 ? r.evoCount : 0;  // like importRec
   memcpy(e.nick, r.nick, sizeof(e.nick));
   e.nick[sizeof(e.nick) - 1] = 0;
   return e;
 }
 
-// inserta manteniendo el orden por especie (reemplaza si ya estaba)
+// inserts keeping the species order (replaces it if it was already there)
 static void indexPut(const FarmEntry &e) {
   if (!entries) return;
   int i = 0;
@@ -111,10 +111,10 @@ bool farmLoad(Pet &p) {
   if (!entries) entries = (FarmEntry *)ps_malloc(PET_DEX_MAX * sizeof(FarmEntry));
   if (!entries) return false;
   SD_MMC.mkdir("/farm");
-  farmRecoverTmp();  // antes de leer /farm: una ficha que se quedo a medio cambiar
+  farmRecoverTmp();  // before reading /farm: a card left half-swapped
   File dir = SD_MMC.open("/farm");
   if (!dir) return false;
-  static uint8_t shiny[PET_DEX_BYTES];  // las shiny de la granja, para la Pokedex (farmLoaded)
+  static uint8_t shiny[PET_DEX_BYTES];  // the farm's shinies, for the Pokedex (farmLoaded)
   memset(shiny, 0, sizeof(shiny));
   for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
     char path[32];
@@ -122,8 +122,8 @@ bool farmLoad(Pet &p) {
     f.close();
     PetRec r;
     if (!readRec(path, r)) continue;
-    if (r.ver < PET_REC_VER) {  // ficha vieja: se pasa a la version actual
-      if (r.ver < 3) r.farmEpoch = p.savedEpoch();  // de antes de crecer en la granja: crece desde ahora
+    if (r.ver < PET_REC_VER) {  // old card: upgraded to the current version
+      if (r.ver < 3) r.farmEpoch = p.savedEpoch();  // from before growing on the farm: grows from now on
       r.ver = PET_REC_VER;
       writeRec(path, r);
     }
@@ -132,8 +132,8 @@ bool farmLoad(Pet &p) {
     if (r.shiny) shiny[(r.speciesId - 1) >> 3] |= (uint8_t)(1 << ((r.speciesId - 1) & 7));
   }
   dir.close();
-  Serial.printf("granja: %d\n", count);
-  p.farmLoaded(shiny);  // una copia restaurada mas vieja que la granja (issue #20)
+  Serial.printf("farm: %d\n", count);
+  p.farmLoaded(shiny);  // a restored backup older than the farm (issue #20)
   return true;
 }
 
@@ -145,7 +145,7 @@ bool farmPut(Pet &p, const PetRec &r) {
   if (!sdReady || r.speciesId < 1 || r.speciesId > PET_DEX_MAX) return false;
   char path[32];
   farmPath(path, sizeof(path), r.speciesId);
-  if (!writeRec(path, r)) return false;  // el que hubiera de esta especie sigue como estaba
+  if (!writeRec(path, r)) return false;  // whatever this species had stays as it was
   indexPut(entryOf(r));
   setBit(p, r.speciesId, true);
   return true;

@@ -17,7 +17,7 @@ bool PmdMon::load(uint16_t dexNum, bool shiny, bool mega) {
   const char *pre = mega ? "m" : "p";
   snprintf(path, sizeof(path), "/mons/%s%s%03u.bin", pre, shiny ? "s" : "", dexNum);
   File f = SD_MMC.open(path, FILE_READ);
-  if (!f && shiny) {  // sin shiny PMD: usa el normal
+  if (!f && shiny) {  // no shiny PMD: use the normal one
     snprintf(path, sizeof(path), "/mons/%s%03u.bin", pre, dexNum);
     f = SD_MMC.open(path, FILE_READ);
   }
@@ -44,7 +44,7 @@ bool PmdMon::load(uint16_t dexNum, bool shiny, bool mega) {
     uint8_t id = p[0], w = p[1], h = p[2], nf = p[3];
     p += 4;
     if (id >= PMD_NACTS || nf > 24) { unload(); return false; }
-    // valida que ms[] y los datos del frame caben en el blob (archivo truncado)
+    // checks that ms[] and the frame data fit in the blob (truncated file)
     uint32_t bytes = (uint32_t)nf * 2 + (uint32_t)w * h * nf;
     if (w == 0 || h == 0 || nf == 0 || p + bytes > end) { unload(); return false; }
     PmdAct &a = acts[id];
@@ -53,12 +53,12 @@ bool PmdMon::load(uint16_t dexNum, bool shiny, bool mega) {
     a.frames = nf;
     for (uint8_t k = 0; k < nf; k++) {
       a.ms[k] = p[0] | (p[1] << 8);
-      if (a.ms[k] == 0) a.ms[k] = 100;  // nunca 0: pmdFrameAt() giraria sin avanzar
+      if (a.ms[k] == 0) a.ms[k] = 100;  // never 0: pmdFrameAt() would spin without advancing
       p += 2;
     }
     a.data = p;
     p += (uint32_t)w * h * nf;
-    // fila mas baja con contenido en cualquier frame: anclar por los pies
+    // lowest row with content in any frame: anchor by the feet
     uint8_t base = 1;
     for (uint8_t f = 0; f < nf; f++) {
       const uint8_t *fr = a.data + (uint32_t)f * w * h;
@@ -71,7 +71,7 @@ bool PmdMon::load(uint16_t dexNum, bool shiny, bool mega) {
     }
     a.base = base;
   }
-  // alto real del bicho quieto (primer frame de Idle), sin el margen del lienzo
+  // real height of the pet standing still (first Idle frame), without the canvas margin
   idleH = 0;
   const PmdAct &q = acts[PMD_IDLE];
   int r0 = -1, r1 = -1;
@@ -80,7 +80,7 @@ bool PmdMon::load(uint16_t dexNum, bool shiny, bool mega) {
       if (q.data[r * q.w + c] != 0xFF) { if (r0 < 0) r0 = r; r1 = r; break; }
   if (r0 >= 0) idleH = r1 - r0 + 1;
   loaded = true;
-  Serial.printf("cargado %s (%u KB)\n", path, size / 1024);
+  Serial.printf("loaded %s (%u KB)\n", path, size / 1024);
   return true;
 }
 
@@ -104,38 +104,38 @@ void SdThumbs::unload() {
 }
 
 bool SdThumbs::load() {
-  unload();  // recargar sin fugar el blob anterior
+  unload();  // reload without leaking the previous blob
   if (!sdReady) return false;
   File f = SD_MMC.open("/mons/thumbs.bin", FILE_READ);
   if (!f) {
-    Serial.println("sin thumbs.bin (galeria sin miniaturas)");
+    Serial.println("no thumbs.bin (gallery without thumbnails)");
     return false;
   }
   uint32_t sz = f.size();
-  // acota el tamano: evita un ps_malloc absurdo con un archivo corrupto
+  // bounds the size: avoids an absurd ps_malloc with a corrupted file
   if (sz < 10 || sz > 2UL * 1024 * 1024) {
-    Serial.println("thumbs.bin invalido (tamano)");
+    Serial.println("thumbs.bin invalid (size)");
     f.close();
     return false;
   }
   data = (uint8_t *)ps_malloc(sz);
   if (!data || f.read(data, sz) != sz || memcmp(data, "TPTH", 4) != 0) {
-    Serial.println("thumbs.bin invalido");
+    Serial.println("thumbs.bin invalid");
     if (data) { free(data); data = nullptr; }
     f.close();
     return false;
   }
   f.close();
   memcpy(&count, data + 4, 2);
-  // la tabla de offsets (uno por especie) debe caber entera en lo leido
+  // the offset table (one per species) must fit entirely in what was read
   if ((uint32_t)6 + 4UL * count > sz) {
-    Serial.println("thumbs.bin invalido (tabla de offsets)");
+    Serial.println("thumbs.bin invalid (offset table)");
     unload();
     return false;
   }
   size = sz;
   loaded = true;
-  Serial.printf("miniaturas cargadas: %u (%u KB)\n", count, sz / 1024);
+  Serial.printf("thumbnails loaded: %u (%u KB)\n", count, sz / 1024);
   return true;
 }
 
@@ -143,26 +143,26 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
   if (!loaded || dex < 1 || dex > count) return nullptr;
   uint32_t off;
   memcpy(&off, data + 6 + 4 * (dex - 1), 4);
-  // 0 (o cualquier offset dentro de la cabecera) = especie sin miniatura
+  // 0 (or any offset inside the header) = species without a thumbnail
   if (off < 6 + 4UL * count) return nullptr;
-  // el offset viene del fichero sin comprobar: sin esto, un thumbs.bin truncado
-  // o corrupto hacia leer fuera de la reserva de PSRAM
-  if (off > size - 3) return nullptr;  // la cabecera w,h,palCount debe caber (size >= 10 siempre)
+  // the offset comes from the file unchecked: without this, a truncated or corrupted
+  // thumbs.bin made it read outside the PSRAM allocation
+  if (off > size - 3) return nullptr;  // the w,h,palCount header must fit (size >= 10 always)
   uint32_t need = 3 + (uint32_t)data[off + 2] * 2 + (uint32_t)data[off] * data[off + 1];
-  if (need > size || off > size - need) return nullptr;  // y el blob entero tambien
+  if (need > size || off > size - need) return nullptr;  // and the whole blob too
   return data + off;
 }
 
 bool sdBegin() {
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
-  // nunca se formatea: un fallo pasajero al montar (un contacto) borraba la copia, la granja y el album.
-  // Si no monta, se sigue sin tarjeta y se formatea a FAT32 en el ordenador
-  sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, false /* no formatea si no monta */);
+  // never formatted: a passing failure while mounting (a bad contact) wiped the backup, the farm and the album.
+  // If it doesn't mount, carry on without a card and format it to FAT32 on the computer
+  sdReady = SD_MMC.begin("/sdcard", true /* 1-bit mode */, false /* don't format if it doesn't mount */);
   if (sdReady) {
-    Serial.printf("SD montada: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
+    Serial.printf("SD mounted: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     SD_MMC.mkdir("/mons");
   } else {
-    Serial.println("SD no detectada (el juego usa los sprites de flash)");
+    Serial.println("SD not detected (the game uses the flash sprites)");
   }
   return sdReady;
 }
@@ -174,12 +174,12 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   char path[24];
   snprintf(path, sizeof(path), "/mons/%s%03u.bin", shiny ? "s" : "", dexNum);
   File f = SD_MMC.open(path, FILE_READ);
-  if (!f && shiny) {  // sin variante shiny: usa la normal
+  if (!f && shiny) {  // no shiny variant: use the normal one
     snprintf(path, sizeof(path), "/mons/%03u.bin", dexNum);
     f = SD_MMC.open(path, FILE_READ);
   }
   if (!f) {
-    Serial.printf("no existe %s\n", path);
+    Serial.printf("%s does not exist\n", path);
     return false;
   }
 
@@ -194,7 +194,7 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   h = header[1];
   frames = header[2];
   frameMs = header[3];
-  // acota dimensiones: evita size desbordado o absurdo con archivo corrupto
+  // bounds the dimensions: avoids an overflowing or absurd size with a corrupted file
   if (f.read((uint8_t *)&palCount, 2) != 2 || palCount > 256 ||
       w == 0 || w > 256 || h == 0 || h > 256 || frames == 0 || frames > 64) {
     f.close();
@@ -208,24 +208,24 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   uint32_t size = (uint32_t)w * h * frames;
   data = (uint8_t *)ps_malloc(size);
   if (!data) {
-    Serial.println("sin PSRAM para el sprite");
+    Serial.println("no PSRAM for the sprite");
     f.close();
     return false;
   }
   uint32_t got = f.read(data, size);
   f.close();
   if (got != size) {
-    Serial.printf("%s truncado (%u de %u)\n", path, got, size);
+    Serial.printf("%s truncated (%u of %u)\n", path, got, size);
     unload();
     return false;
   }
 
-  // zoom entero para que el bicho mida ~200 px de alto en pantalla
+  // integer zoom so the pet is ~200 px tall on screen
   scale = 200 / h;
   if (scale < 2) scale = 2;
   if (scale > 5) scale = 5;
 
-  Serial.printf("cargado %s: %ux%u x%u frames @%ums, escala %u\n",
+  Serial.printf("loaded %s: %ux%u x%u frames @%ums, scale %u\n",
                 path, w, h, frames, frameMs, scale);
   loaded = true;
   return true;
@@ -240,10 +240,10 @@ void SdMon::unload() {
 }
 
 // ---------------------------------------------------------------------------
-// Protocolo de carga por USB (para llenar la SD sin sacarla de la placa):
-//   PUT <ruta> <bytes>\n  + datos crudos   -> "OK" ... "DONE"   (en /mons/ o /voice/)
-//   LS\n                                   -> listado de /mons   (LS /voice/<amigo>: sus grabaciones)
-// Usar con tools/send_sd.py
+// USB upload protocol (to fill the SD card without taking it out of the board):
+//   PUT <path> <bytes>\n  + raw data   -> "OK" ... "DONE"   (into /mons/ or /voice/)
+//   LS\n                                   -> listing of /mons   (LS /voice/<friend>: their recordings)
+// Use with tools/send_sd.py
 // ---------------------------------------------------------------------------
 
 bool sdSerialCommand(const String &line) {
@@ -256,21 +256,21 @@ bool sdSerialCommand(const String &line) {
       return true;
     }
     if (!path.startsWith("/")) path = "/" + path;
-    // acota la escritura a /mons/: la ruta llega tal cual de la linea serie, sin
-    // sanear, asi que un PUT manipulado podria escribir en cualquier sitio de la
-    // tarjeta. Los dos clientes reales (tools/send_sd.py y web/index.html) ya
-    // mandan nombres con el prefijo mons/.
-    // y a /voice/ (las grabaciones de los amigos, voice.h), cuyas carpetas se crean al subir la primera
+    // restricts the write to /mons/: the path arrives as is from the serial line, without
+    // sanitising, so a crafted PUT could write anywhere on the
+    // card. The two real clients (tools/send_sd.py and web/index.html) already
+    // send names with the mons/ prefix.
+    // and to /voice/ (friends' recordings, voice.h), whose folders are created when the first one is uploaded
     bool voz = path.startsWith("/voice/");
     if (!(path.startsWith("/mons/") || voz) || path.indexOf("..") >= 0) {
       Serial.println("ERR");
       return true;
     }
     for (int i = path.indexOf('/', 1); voz && i > 0; i = path.indexOf('/', i + 1)) SD_MMC.mkdir(path.substring(0, i));
-    // FILE_WRITE ANADE al final si el fichero ya existe, asi que reintentar uno
-    // que quedo a medias lo alargaba en vez de reemplazarlo: quedaba un sprite
-    // corrupto y mas grande que el original. Importa mas desde que el instalador
-    // reanuda transferencias cortadas, porque reintenta justo los que fallaron.
+    // FILE_WRITE APPENDS at the end if the file already exists, so retrying one
+    // left half-written grew it instead of replacing it: it left a corrupted
+    // sprite bigger than the original. It matters more since the installer
+    // resumes interrupted transfers, because it retries exactly the ones that failed.
     if (SD_MMC.exists(path)) SD_MMC.remove(path);
     File f = SD_MMC.open(path, FILE_WRITE);
     if (!f) {
@@ -285,21 +285,21 @@ bool sdSerialCommand(const String &line) {
       size_t want = remaining > sizeof(buf) ? sizeof(buf) : remaining;
       size_t n = Serial.readBytes(buf, want);
       if (n == 0) break;  // timeout
-      // sin mirar el retorno, una tarjeta llena o con fallo de escritura daba
-      // DONE igualmente y dejaba el fichero truncado en la SD: justo la entrada
-      // corrupta contra la que hay que protegerse luego al cargar el sprite
+      // without checking the return value, a full card or a write failure still gave
+      // DONE and left the file truncated on the SD card: exactly the corrupted
+      // entry we then have to guard against when loading the sprite
       if (f.write(buf, n) != n) break;
       remaining -= n;
-      Serial.println("#");  // ack: listo para el siguiente bloque
+      Serial.println("#");  // ack: ready for the next block
     }
     f.close();
     Serial.setTimeout(1000);
-    // a medias no sirve: un sprite o una voz cortados se cargarian igual (una voz sonaria a trozos)
+    // half-done is no good: a cut sprite or voice would still load (a voice would play in pieces)
     if (remaining != 0) SD_MMC.remove(path);
     sdDirty = (remaining == 0);
     Serial.println(remaining == 0 ? "DONE" : "ERR");
     return true;
-  } else if (line == "SDINFO") {  // diagnostico remoto de "no me reconoce la SD"
+  } else if (line == "SDINFO") {  // remote diagnosis of "my SD card isn't recognised"
     Serial.printf("total=%llu used=%llu\n", SD_MMC.totalBytes(), SD_MMC.usedBytes());
     Serial.println("DONE");
     return true;
@@ -325,7 +325,7 @@ int16_t *sdLoadVoice(uint64_t friendPid, int clip, uint32_t &samples) {
   if (!sdReady || clip < 0) return nullptr;
   char path[32];
   voicePath(path, sizeof(path), friendPid, clip);
-  if (!SD_MMC.exists(path)) return nullptr;  // lo normal: ese amigo no grabo nada para esto
+  if (!SD_MMC.exists(path)) return nullptr;  // the normal case: that friend didn't record anything for this
   File f = SD_MMC.open(path, FILE_READ);
   if (!f) return nullptr;
   uint8_t h[256];
@@ -339,7 +339,7 @@ int16_t *sdLoadVoice(uint64_t friendPid, int clip, uint32_t &samples) {
       pcm = nullptr;
     }
   } else {
-    Serial.printf("voz: %s no es WAV PCM 16 kHz mono 16 bits\n", path);
+    Serial.printf("voice: %s is not a 16 kHz mono 16-bit PCM WAV\n", path);
   }
   f.close();
   if (pcm) samples = len / 2;
@@ -361,33 +361,33 @@ bool SdBg::load(int r, uint8_t luz) {
     memcpy(&fh, head + 6, 2);
   }
   uint32_t n = (uint32_t)fw * fh;
-  // la medida tiene que ser la del fichero y caber en la escena (466 de ancho)
+  // the size has to be the file's and fit in the scene (466 wide)
   if (fw == 0 || fh == 0 || fw > 466 || fh > 466 || f.size() != 8 + n * 2) {
     f.close();
     return false;
   }
-  // la reserva se compara con lo que cabe, no con w*h: si una lectura fallaba, w y h se quedaban
-  // con la medida de antes y la reserva ya era la nueva, y el siguiente fondo de esa medida vieja
-  // se leia en un bufer mas pequeño (fuera de la reserva)
+  // the allocation is compared with what fits, not with w*h: if a read failed, w and h kept
+  // the old size while the allocation was already the new one, and the next background of that old size
+  // was read into a smaller buffer (outside the allocation)
   if (!px || cap != n) {
     if (px) free(px);
     px = (uint16_t *)ps_malloc(n * 2);
     cap = px ? n : 0;
     if (!px) { f.close(); w = h = 0; return false; }
   }
-  w = h = 0;  // a medio leer no vale (bgIsSky mira w y h)
+  w = h = 0;  // half-read is no good (bgIsSky looks at w and h)
   bool ok = f.read((uint8_t *)px, n * 2) == n * 2;
   f.close();
   if (!ok) return false;
   w = fw;
   h = fh;
-  if (luz == BG_NIGHT) {  // de noche: a ~40-60 % y con un toque azul
+  if (luz == BG_NIGHT) {  // at night: at ~40-60 % and with a blue tint
     for (uint32_t i = 0; i < n; i++) {
       uint16_t v = px[i];
       uint16_t rr = ((v >> 11) & 31) * 2 / 5, gg = ((v >> 5) & 63) * 9 / 20, bb = (v & 31) * 3 / 5;
       px[i] = (rr << 11) | (gg << 5) | bb;
     }
-  } else if (luz == BG_TWILIGHT) {  // amanecer/atardecer: calido, un poco mas oscuro
+  } else if (luz == BG_TWILIGHT) {  // dawn/dusk: warm, a little darker
     for (uint32_t i = 0; i < n; i++) {
       uint16_t v = px[i];
       uint16_t rr = ((v >> 11) & 31) * 19 / 20, gg = ((v >> 5) & 63) * 7 / 10, bb = (v & 31) * 1 / 2;

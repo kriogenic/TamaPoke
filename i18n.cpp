@@ -4,8 +4,8 @@
 
 Lang gLang = LANG_DEFAULT;
 
-// Tabla de cadenas [idioma][id], en el orden de Lang. Los acentos latinos van
-// en octal CP437, un byte cada uno (ver i18n.h). nullptr = sale el ingles.
+// String table [language][id], in Lang order. Latin accents go
+// in CP437 octal, one byte each (see i18n.h). nullptr = English is used.
 static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
   // ---------------- EN ----------------
   {
@@ -177,11 +177,38 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "SHINY CANDY",
     "%s is shiny now!",
     "No shiny colours for it",
+    "GO PLUS",  // S_HUB_PGO
+    "Auto catch and spin",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "Switched off",  // S_PGO_ST_OFF
+    "No SD card",  // S_PGO_ST_NO_SD
+    "No secrets.csv on SD",  // S_PGO_ST_NO_SECRETS
+    "Bluetooth failed",  // S_PGO_ST_FAILED
+    "Paused for friends",  // S_PGO_ST_PAUSED
+    "Waiting for phone",  // S_PGO_ST_WAITING
+    "Pairing...",  // S_PGO_ST_HANDSHAKE
+    "Connected",  // S_PGO_ST_CONNECTED
+    "Catch",  // S_PGO_CATCH
+    "Spin",  // S_PGO_SPIN
+    "Device: %s",  // S_PGO_DEVICE_FMT
+    "Caught %u Spun %u Fled %u",  // S_PGO_TODAY_FMT
+    "Points %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
+    "Off in %u:%02u with no phone",  // S_PGO_IDLE_FMT
+    "Uses more battery",  // S_PGO_BATTERY
+    "GO Plus off: no phone",  // S_PGO_AUTO_OFF
+    "GO Plus found %s!",  // S_PGO_ITEM_FMT
+    "Let's go catch some!",  // S_SAY_PGO_HI
+    "The bag is full!",  // S_SAY_PGO_BAG
+    "No room for more!",  // S_SAY_PGO_BOX
+    "Out of balls!",  // S_SAY_PGO_BALLS
+    "Caught %u, spun %u!",  // S_SAY_PGO_AWAY_FMT
+    "Steps +%u GO+ +%u Other +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- ZH ----------------
-  // Chino simplificado. Los especificadores van en el orden de la fila
-  // inglesa: T(id) se rellena con varargs en un orden fijo en cada llamada. Todo debe estar en GB2312, que es lo que
-  // trae la fuente (lo comprueba test/test_tools.py).
+  // Simplified Chinese. The specifiers go in the order of the English
+  // row: T(id) is filled with varargs in a fixed order in each call. Everything must be in GB2312, which is what
+  // the font carries (test/test_tools.py checks it).
   {
     "正在进化！", "好吃！", "它很喜欢！", "肚子饿了！", "该洗澡了！",
     "累坏了...", "好难过...", "有点胖了...", "是异色！！", "心情很好",
@@ -390,10 +417,37 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "闪光糖",
     "%s 变成异色了！",
     "它没有异色的样子",
+    "GO PLUS",  // S_HUB_PGO
+    nullptr,  // S_HUB_PGO_HINT (no glyphs in zhfont.h)
+    "开",  // S_PGO_ON
+    "关",  // S_PGO_OFF
+    nullptr,  // S_PGO_ST_OFF (no glyphs in zhfont.h)
+    "没有SD卡",  // S_PGO_ST_NO_SD
+    "SD卡里没有secrets.csv",  // S_PGO_ST_NO_SECRETS
+    nullptr,  // S_PGO_ST_FAILED (no glyphs in zhfont.h)
+    nullptr,  // S_PGO_ST_PAUSED (no glyphs in zhfont.h)
+    nullptr,  // S_PGO_ST_WAITING (no glyphs in zhfont.h)
+    "正在配对…",  // S_PGO_ST_HANDSHAKE
+    nullptr,  // S_PGO_ST_CONNECTED (no glyphs in zhfont.h)
+    nullptr,  // S_PGO_CATCH (no glyphs in zhfont.h)
+    nullptr,  // S_PGO_SPIN (no glyphs in zhfont.h)
+    "设备：%s",  // S_PGO_DEVICE_FMT
+    nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
+    "积分%u/%u 道具%u/%u",  // S_PGO_PTS_FMT
+    nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)
+    "更耗电",  // S_PGO_BATTERY
+    nullptr,  // S_PGO_AUTO_OFF (no glyphs in zhfont.h)
+    nullptr,  // S_PGO_ITEM_FMT (no glyphs in zhfont.h)
+    nullptr,  // S_SAY_PGO_HI (no glyphs in zhfont.h)
+    "背包满了！",  // S_SAY_PGO_BAG
+    "放不下了！",  // S_SAY_PGO_BOX
+    "没有球了！",  // S_SAY_PGO_BALLS
+    nullptr,  // S_SAY_PGO_AWAY_FMT (no glyphs in zhfont.h)
+    "步数+%u GO+ +%u 其他+%u",  // S_BOOK_IN_PGO_FMT
   },
-  // Los demas idiomas: nullptr = sin traducir todavia, T() da el ingles.
-  // Lo traducido viene de la version de 9 idiomas (antes de 0dce856) donde
-  // el ingles no ha cambiado. Latin en CP437 (octal), JA y KO en UTF-8.
+  // The other languages: nullptr = not translated yet, T() gives the English.
+  // The translations come from the 9-language version (before 0dce856) where
+  // the English hasn't changed. Latin in CP437 (octal), JA and KO in UTF-8.
   // ---------------- ES ----------------
   {
     "Est\240 evolucionando!",  // S_EVOLVING
@@ -946,6 +1000,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "CARAMELO SHINY",  // S_ITEM_SHINY_CANDY
     "%s ya es shiny!",  // S_SHINY_NOW_FMT
     "No tiene colores shiny",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "Captura y gira solo",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "Apagado",  // S_PGO_ST_OFF
+    "Sin tarjeta SD",  // S_PGO_ST_NO_SD
+    "Falta secrets.csv",  // S_PGO_ST_NO_SECRETS
+    "Fall\242 el Bluetooth",  // S_PGO_ST_FAILED
+    "En pausa (amigos)",  // S_PGO_ST_PAUSED
+    "Esperando al m\242vil",  // S_PGO_ST_WAITING
+    "Emparejando...",  // S_PGO_ST_HANDSHAKE
+    "Conectado",  // S_PGO_ST_CONNECTED
+    "Capturar",  // S_PGO_CATCH
+    "Girar",  // S_PGO_SPIN
+    "Equipo: %s",  // S_PGO_DEVICE_FMT
+    "Capt %u Giros %u Huyen %u",  // S_PGO_TODAY_FMT
+    "Puntos %u/%u  Objetos %u/%u",  // S_PGO_PTS_FMT
+    "Se apaga en %u:%02u",  // S_PGO_IDLE_FMT
+    "Gasta m\240s bater\241a",  // S_PGO_BATTERY
+    "GO Plus apagado: sin m\242vil",  // S_PGO_AUTO_OFF
+    "GO Plus trajo %s!",  // S_PGO_ITEM_FMT
+    "Vamos a cazar!",  // S_SAY_PGO_HI
+    "La mochila est\240 llena!",  // S_SAY_PGO_BAG
+    "No caben m\240s!",  // S_SAY_PGO_BOX
+    "No quedan bolas!",  // S_SAY_PGO_BALLS
+    "Atrap\242 %u, gir\242 %u!",  // S_SAY_PGO_AWAY_FMT
+    "Pasos +%u GO+ +%u Otros +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- FR ----------------
   {
@@ -1499,6 +1580,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "BONBON CHROMA",  // S_ITEM_SHINY_CANDY
     "%s est chromatique!",  // S_SHINY_NOW_FMT
     "Pas de couleurs chroma",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "Capture et tourne seul",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "\220teint",  // S_PGO_ST_OFF
+    "Pas de carte SD",  // S_PGO_ST_NO_SD
+    "secrets.csv manque",  // S_PGO_ST_NO_SECRETS
+    "Bluetooth en panne",  // S_PGO_ST_FAILED
+    "En pause (amis)",  // S_PGO_ST_PAUSED
+    "J'attends le t\202l\202phone",  // S_PGO_ST_WAITING
+    "Appairage...",  // S_PGO_ST_HANDSHAKE
+    "Connect\202",  // S_PGO_ST_CONNECTED
+    "Capturer",  // S_PGO_CATCH
+    "Tourner",  // S_PGO_SPIN
+    "Appareil: %s",  // S_PGO_DEVICE_FMT
+    "Pris %u Tourn\202 %u Fuis %u",  // S_PGO_TODAY_FMT
+    "Points %u/%u  Objets %u/%u",  // S_PGO_PTS_FMT
+    "Arr\210t dans %u:%02u",  // S_PGO_IDLE_FMT
+    "Use plus la batterie",  // S_PGO_BATTERY
+    "GO Plus \202teint: pas de t\202l",  // S_PGO_AUTO_OFF
+    "GO Plus a trouv\202 %s!",  // S_PGO_ITEM_FMT
+    "On part chasser!",  // S_SAY_PGO_HI
+    "Le sac est plein!",  // S_SAY_PGO_BAG
+    "Plus de place!",  // S_SAY_PGO_BOX
+    "Plus de balls!",  // S_SAY_PGO_BALLS
+    "Pris %u, tourn\202 %u!",  // S_SAY_PGO_AWAY_FMT
+    "Pas +%u GO+ +%u Autre +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- DE ----------------
   {
@@ -2052,6 +2160,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "SCHILLER-BONBON",  // S_ITEM_SHINY_CANDY
     "%s schillert jetzt!",  // S_SHINY_NOW_FMT
     "Keine Schillerfarben",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "Fangen und drehen",  // S_HUB_PGO_HINT
+    "AN",  // S_PGO_ON
+    "AUS",  // S_PGO_OFF
+    "Aus",  // S_PGO_ST_OFF
+    "Keine SD-Karte",  // S_PGO_ST_NO_SD
+    "secrets.csv fehlt",  // S_PGO_ST_NO_SECRETS
+    "Bluetooth-Fehler",  // S_PGO_ST_FAILED
+    "Pause (Freunde)",  // S_PGO_ST_PAUSED
+    "Warte aufs Handy",  // S_PGO_ST_WAITING
+    "Koppeln...",  // S_PGO_ST_HANDSHAKE
+    "Verbunden",  // S_PGO_ST_CONNECTED
+    "Fangen",  // S_PGO_CATCH
+    "Drehen",  // S_PGO_SPIN
+    "Ger\204t: %s",  // S_PGO_DEVICE_FMT
+    "Gef. %u Gedr. %u Weg %u",  // S_PGO_TODAY_FMT
+    "Punkte %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
+    "Aus in %u:%02u ohne Handy",  // S_PGO_IDLE_FMT
+    "Braucht mehr Akku",  // S_PGO_BATTERY
+    "GO Plus aus: kein Handy",  // S_PGO_AUTO_OFF
+    "GO Plus fand %s!",  // S_PGO_ITEM_FMT
+    "Auf zum Fangen!",  // S_SAY_PGO_HI
+    "Die Tasche ist voll!",  // S_SAY_PGO_BAG
+    "Kein Platz mehr!",  // S_SAY_PGO_BOX
+    "Keine B\204lle mehr!",  // S_SAY_PGO_BALLS
+    "%u gefangen, %u gedreht!",  // S_SAY_PGO_AWAY_FMT
+    "Schritte +%u GO+ +%u Sonst +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- IT ----------------
   {
@@ -2605,6 +2740,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "CARAMELLA SHINY",  // S_ITEM_SHINY_CANDY
     "%s ora \212 cromatico!",  // S_SHINY_NOW_FMT
     "Niente colori cromatici",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "Cattura e gira da solo",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "Spento",  // S_PGO_ST_OFF
+    "Niente scheda SD",  // S_PGO_ST_NO_SD
+    "Manca secrets.csv",  // S_PGO_ST_NO_SECRETS
+    "Errore Bluetooth",  // S_PGO_ST_FAILED
+    "In pausa (amici)",  // S_PGO_ST_PAUSED
+    "Aspetto il telefono",  // S_PGO_ST_WAITING
+    "Abbinamento...",  // S_PGO_ST_HANDSHAKE
+    "Connesso",  // S_PGO_ST_CONNECTED
+    "Cattura",  // S_PGO_CATCH
+    "Gira",  // S_PGO_SPIN
+    "Dispositivo: %s",  // S_PGO_DEVICE_FMT
+    "Presi %u Girati %u Fuggiti %u",  // S_PGO_TODAY_FMT
+    "Punti %u/%u  Oggetti %u/%u",  // S_PGO_PTS_FMT
+    "Si spegne tra %u:%02u",  // S_PGO_IDLE_FMT
+    "Consuma pi\227 batteria",  // S_PGO_BATTERY
+    "GO Plus spento: niente telefono",  // S_PGO_AUTO_OFF
+    "GO Plus ha trovato %s!",  // S_PGO_ITEM_FMT
+    "Andiamo a catturare!",  // S_SAY_PGO_HI
+    "La borsa \212 piena!",  // S_SAY_PGO_BAG
+    "Non c'\212 pi\227 posto!",  // S_SAY_PGO_BOX
+    "Niente pi\227 ball!",  // S_SAY_PGO_BALLS
+    "Presi %u, girati %u!",  // S_SAY_PGO_AWAY_FMT
+    "Passi +%u GO+ +%u Altro +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- PT ----------------
   {
@@ -3158,6 +3320,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "DOCE BRILHANTE",  // S_ITEM_SHINY_CANDY
     "%s agora \202 brilhante!",  // S_SHINY_NOW_FMT
     "Sem cores brilhantes",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "Captura e gira sozinho",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "Desligado",  // S_PGO_ST_OFF
+    "Sem SD",  // S_PGO_ST_NO_SD
+    "Falta secrets.csv",  // S_PGO_ST_NO_SECRETS
+    "Falha no Bluetooth",  // S_PGO_ST_FAILED
+    "Pausa (amigos)",  // S_PGO_ST_PAUSED
+    "Esperando o celular",  // S_PGO_ST_WAITING
+    "Pareando...",  // S_PGO_ST_HANDSHAKE
+    "Conectado",  // S_PGO_ST_CONNECTED
+    "Capturar",  // S_PGO_CATCH
+    "Girar",  // S_PGO_SPIN
+    "Aparelho: %s",  // S_PGO_DEVICE_FMT
+    "Pegos %u Girados %u Fugas %u",  // S_PGO_TODAY_FMT
+    "Pontos %u/%u  Itens %u/%u",  // S_PGO_PTS_FMT
+    "Desliga em %u:%02u",  // S_PGO_IDLE_FMT
+    "Gasta mais bateria",  // S_PGO_BATTERY
+    "GO Plus desligado: sem celular",  // S_PGO_AUTO_OFF
+    "GO Plus achou %s!",  // S_PGO_ITEM_FMT
+    "Vamos capturar!",  // S_SAY_PGO_HI
+    "A bolsa est\240 cheia!",  // S_SAY_PGO_BAG
+    "Sem espa\207o!",  // S_SAY_PGO_BOX
+    "Sem bolas!",  // S_SAY_PGO_BALLS
+    "Pegou %u, girou %u!",  // S_SAY_PGO_AWAY_FMT
+    "Passos +%u GO+ +%u Outros +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- JA ----------------
   {
@@ -3711,6 +3900,33 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "いろちがいアメ",  // S_ITEM_SHINY_CANDY
     "%sが いろちがいに なった！",  // S_SHINY_NOW_FMT
     "いろちがいの すがたが ない",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    "じどうでつかまえる",  // S_HUB_PGO_HINT
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    "オフ",  // S_PGO_ST_OFF
+    "SDカードがない",  // S_PGO_ST_NO_SD
+    "secrets.csvがない",  // S_PGO_ST_NO_SECRETS
+    "Bluetoothエラー",  // S_PGO_ST_FAILED
+    "おやすみ中（ともだち）",  // S_PGO_ST_PAUSED
+    "スマホをまってる",  // S_PGO_ST_WAITING
+    "せつぞく中…",  // S_PGO_ST_HANDSHAKE
+    "つながった",  // S_PGO_ST_CONNECTED
+    "つかまえる",  // S_PGO_CATCH
+    "まわす",  // S_PGO_SPIN
+    "きき：%s",  // S_PGO_DEVICE_FMT
+    "ゲット%u まわす%u にげた%u",  // S_PGO_TODAY_FMT
+    "ポイント%u/%u どうぐ%u/%u",  // S_PGO_PTS_FMT
+    "%u:%02uでオフ",  // S_PGO_IDLE_FMT
+    "でんちをつかう",  // S_PGO_BATTERY
+    "スマホがないのでオフ",  // S_PGO_AUTO_OFF
+    "GO Plusが%sをみつけた！",  // S_PGO_ITEM_FMT
+    "つかまえにいこう！",  // S_SAY_PGO_HI
+    "バッグがいっぱい！",  // S_SAY_PGO_BAG
+    "もうはいらない！",  // S_SAY_PGO_BOX
+    "ボールがない！",  // S_SAY_PGO_BALLS
+    "%uひきゲット、%uかいまわした！",  // S_SAY_PGO_AWAY_FMT
+    "さんぽ +%u GO+ +%u そのた +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- KO ----------------
   {
@@ -4264,11 +4480,38 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "이로치 사탕",  // S_ITEM_SHINY_CANDY
     "%s 이로치가 됐어요!",  // S_SHINY_NOW_FMT
     "이로치 모습이 없어요",  // S_NO_SHINY_ART
+    "GO PLUS",  // S_HUB_PGO
+    nullptr,  // S_HUB_PGO_HINT (no glyphs in zhfont.h)
+    "ON",  // S_PGO_ON
+    "OFF",  // S_PGO_OFF
+    nullptr,  // S_PGO_ST_OFF (no glyphs in zhfont.h)
+    "SD 카드 없음",  // S_PGO_ST_NO_SD
+    "secrets.csv 없음",  // S_PGO_ST_NO_SECRETS
+    "블루투스 오류",  // S_PGO_ST_FAILED
+    "일시정지 (친구)",  // S_PGO_ST_PAUSED
+    "폰을 기다리는 중",  // S_PGO_ST_WAITING
+    "연결 중...",  // S_PGO_ST_HANDSHAKE
+    "연결됨",  // S_PGO_ST_CONNECTED
+    nullptr,  // S_PGO_CATCH (no glyphs in zhfont.h)
+    "돌리기",  // S_PGO_SPIN
+    "기기: %s",  // S_PGO_DEVICE_FMT
+    nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
+    "포인트%u/%u 도구%u/%u",  // S_PGO_PTS_FMT
+    nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)
+    "배터리를 더 써요",  // S_PGO_BATTERY
+    nullptr,  // S_PGO_AUTO_OFF (no glyphs in zhfont.h)
+    "GO Plus가 %s 찾았어요!",  // S_PGO_ITEM_FMT
+    nullptr,  // S_SAY_PGO_HI (no glyphs in zhfont.h)
+    "가방이 꽉 찼어요!",  // S_SAY_PGO_BAG
+    "더 넣을 수 없어요!",  // S_SAY_PGO_BOX
+    "볼이 없어요!",  // S_SAY_PGO_BALLS
+    nullptr,  // S_SAY_PGO_AWAY_FMT (no glyphs in zhfont.h)
+    "걸음 +%u GO+ +%u 기타 +%u",  // S_BOOK_IN_PGO_FMT
   },
 };
 
-// Nombres de medalla en sus tres longitudes [idioma][medalla]. nullptr = ingles.
-// Fuera de CJK, solo ASCII (lo comprueba test_i18n.cpp).
+// Medal names in their three lengths [language][medal]. nullptr = English.
+// Outside CJK, ASCII only (test_i18n.cpp checks it).
 static const char *const MED_NAME[LANG_COUNT][MED_COUNT] = {
   { "Lv.10", "Lv.20", "Lv.30", "7 STREAK", "BOND", "TOP FORM", "IN SHAPE",
     "CURED", "SHINY", "LEGEND", "STRONG", "SPEEDY", "30 STREAK", "CHESS WIN", "CHESS RECORD" },
@@ -4311,7 +4554,7 @@ static const char *const MED_DSC[LANG_COUNT][MED_COUNT] = {
   { "레벨 10", "레벨 20", "레벨 30", "연속 7일", "유대감 최대", "최종 진화", "건강함", "약으로 완치", "이로치 포켓몬", "전설 포켓몬", "힘 50", "속도 50", "연속 30일", "체스 승리", "체스 신기록" },
 };
 
-// nullptr = sin traducir: sale el ingles
+// nullptr = not translated: English is used
 static inline const char *oIngles(const char *s, const char *en) { return s ? s : en; }
 
 const char *T(StrId id) { return oIngles(STRINGS[gLang][id], STRINGS[LANG_EN][id]); }
@@ -4319,11 +4562,11 @@ const char *medalName(int i)  { return oIngles(MED_NAME[gLang][i], MED_NAME[LANG
 const char *medalLabel(int i) { return oIngles(MED_LBL[gLang][i], MED_LBL[LANG_EN][i]); }
 const char *medalDesc(int i)  { return oIngles(MED_DSC[gLang][i], MED_DSC[LANG_EN][i]); }
 
-// La clave es "lang2" y no "lang": con 9 idiomas el ingles era el 1 y el chino
-// el 8. Releer esos numeros con la tabla nueva cambiaria el idioma de golpe.
+// The key is "lang2" and not "lang": with 9 languages English was 1 and Chinese
+// 8. Rereading those numbers with the new table would switch the language at once.
 void loadLang() {
   Preferences p;
-  p.begin("tamapoke", true);  // solo lectura
+  p.begin("tamapoke", true);  // read only
   uint8_t v = p.getUChar("lang2", LANG_DEFAULT);
   p.end();
   gLang = (v < LANG_COUNT) ? (Lang)v : LANG_DEFAULT;

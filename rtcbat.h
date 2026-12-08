@@ -1,28 +1,28 @@
 #pragma once
 #include <Arduino.h>
 
-// RTC PCF85063: hora persistente mientras la placa tenga alimentacion
+// PCF85063 RTC: persistent time while the board has power
 bool rtcBegin();
-uint32_t rtcEpoch();             // segundos unix; 0 si el RTC no es valido
+uint32_t rtcEpoch();             // unix seconds; 0 if the RTC isn't valid
 void rtcSetEpoch(uint32_t e);
 
-// PMU AXP2101: estado de la bateria
+// AXP2101 PMU: battery state
 bool batBegin();
-void pmuEnablePanel();           // enciende BLDO1 (OLED VDD 3.3V); llamar antes de gfx->begin()
-void batSetPollMs(uint32_t ms);   // cada cuanto se lee el PMU por I2C (se alarga con la pantalla apagada)
-int batPercent();                // 0-100, -1 si no hay bateria conectada
+void pmuEnablePanel();           // turns on BLDO1 (OLED VDD 3.3V); call before gfx->begin()
+void batSetPollMs(uint32_t ms);   // how often the PMU is read over I2C (longer with the screen off)
+int batPercent();                // 0-100, -1 if no battery is connected
 bool batCharging();
-int batMillivolts();               // tension de la bateria en mV, 0 si no hay lectura
-bool batShouldShutdown();          // descargada hasta el limite seguro (batcurve.h): guardar y apagar
-void batPowerOff();                // apagado fisico del PMU
+int batMillivolts();               // battery voltage in mV, 0 if there's no reading
+bool batShouldShutdown();          // discharged to the safe limit (batcurve.h): save and power off
+void batPowerOff();                // physical power-off by the PMU
 bool usbPresent();
-bool usbPresentNow();             // sin cache (una lectura I2C): para decidir si se puede dormir
+bool usbPresentNow();             // uncached (one I2C read): to decide whether it can sleep
 
-// boton PWR del AXP2101: pulsacion larga 4s = apagado fisico (RTC sigue vivo);
-// la pulsacion corta la captura el firmware (pantalla on/off)
+// AXP2101 PWR button: long press 4s = physical power-off (RTC stays alive);
+// the short press is handled by the firmware (screen on/off)
 void pwrSetup();
-bool pwrShortPressed();  // sondear en el loop
+bool pwrShortPressed();  // poll in the loop
 
-// diagnostico (consola POWER): por que arranco y se apago la placa, y como va la carga
-void powerBootLog(uint32_t epoch);  // al arrancar: apunta este arranque (los ultimos 8, en la NVS)
-void powerReport();                 // estado de la carga ahora y los ultimos arranques
+// diagnostics (POWER console): why the board booted and shut down, and how charging is going
+void powerBootLog(uint32_t epoch);  // at boot: records this boot (the last 8, in NVS)
+void powerReport();                 // charging state now and the last boots

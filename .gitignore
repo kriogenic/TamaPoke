@@ -22,3 +22,8 @@ case/
 # datos personales: nunca se suben (ver config.h y tools/privacy_check.py)
 config_private.h
 .privacy_denylist
+
+# Pokemon GO Plus secrets (never commit)
+secrets.csv
+*secrets*.csv
+

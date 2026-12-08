@@ -1,22 +1,22 @@
-// Amigos lejos (mailbox.h): la pagina "好友" (ver "见面" y escribir a un amigo) y el mensajero
-// que llega a la pantalla principal. Postales y regalos los lleva un pokemon que elige quien manda
-// (el compañero o uno de la granja: solo se ve, no se va de su granja); se queda esperando hasta que
-// lo tocan, enseña lo que trae, se queda unos minutos y se va. Una visita es el compañero del amigo
-// que viene a saludar. Nada da puntos.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Faraway friends (mailbox.h): the "好友" page (see "见面" and write to a friend) and the messenger
+// that arrives on the main screen. Postcards and gifts are carried by a pokemon chosen by the sender
+// (the companion or one from the farm: only shown, it doesn't leave its farm); it waits until
+// it's tapped, shows what it brings, stays a few minutes and leaves. A visit is the friend's companion
+// coming to say hello. Nothing gives points.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 enum : uint8_t { MU_LIST = 0, MU_FRIEND, MU_MESSENGER, MU_PHRASE, MU_STICKER, MU_ITEM };
 enum : uint8_t { MUR_VISIT = 0, MUR_CARD, MUR_GIFT, MUR_ROWS };
 static uint8_t muStage = MU_LIST, muFi = 0, muKind = MT_CARD, muPage = 0;
-static int16_t muDex = 0;        // el mensajero elegido
+static int16_t muDex = 0;        // the chosen messenger
 static uint8_t muShiny = 0;
 static uint16_t muLevel = 1;
 static uint8_t muPhrase = 0, muSticker = 0, muItem = 0;
-static bool muAsk = false;       // pregunta "¿lo mando?"
-static uint16_t muVisitDay = 0;  // visitas de hoy a cada amigo (como mucho MAIL_VISITS_DAY)
+static bool muAsk = false;       // "send it?" question
+static uint16_t muVisitDay = 0;  // today's visits to each friend (at most MAIL_VISITS_DAY)
 static uint8_t muVisits[LINK_FRIENDS];
 #define MAIL_VISITS_DAY 3
-#define MU_STAY_MS (3UL * 60 * 1000)  // lo que se queda el mensajero despues de abrirlo
+#define MU_STAY_MS (3UL * 60 * 1000)  // how long the messenger stays after opening it
 
 static const StrId PHRASE[MAIL_PHRASES] = { S_PH_HELLO, S_PH_MISS, S_PH_PLAY, S_PH_TOMORROW, S_PH_MORNING, S_PH_DREAMS,
                                             S_PH_THANKS, S_PH_CHEER, S_PH_BIRTHDAY, S_PH_HAPPY, S_PH_CHESS, S_PH_EVOLVED };
@@ -25,7 +25,7 @@ static const char *const *const STICKER[MAIL_STICKERS] = { SPR_ICON_LINK, SPR_IC
 
 static uint64_t muPid() { return muFi < linkFriendCount() ? linkFriendAt(muFi).pid : 0; }
 
-// nombre del amigo que manda algo (por su numero de jugador)
+// name of the friend sending something (by their player number)
 static const char *mailFromName(uint64_t pid) {
   for (uint8_t i = 0; i < linkFriendCount(); i++)
     if (linkFriendAt(i).pid == pid) return shownName(linkFriendAt(i).name);
@@ -42,7 +42,7 @@ void openFriends() {
 
 static void closeFriends() { friendsOpen = false; }
 
-// los que pueden llevar algo: el compañero (si hay) y los de la granja
+// the ones that can carry something: the companion (if any) and the farm ones
 static int muCandidates() { return (pet.isEgg() ? 0 : 1) + (farmReady() ? farmCount() : 0); }
 static void muCandidate(int i, int16_t &dex, uint8_t &shiny, uint16_t &lv) {
   if (!pet.isEgg()) {
@@ -67,13 +67,13 @@ static int muItems(uint8_t out[ITEM_COUNT]) {
   return n;
 }
 
-// ---------- dibujar la pagina ----------
+// ---------- drawing the page ----------
 
 static void muTitle(const char *t) {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   gfx->setTextColor(UI_INK);
-  uint8_t ts = textW(t, 3) <= 260 ? 3 : 2;  // arriba el circulo es estrecho: si no cabe, mas pequeño
+  uint8_t ts = textW(t, 3) <= 260 ? 3 : 2;  // at the top the circle is narrow: if it doesn't fit, smaller
   setSize(ts);
   setCur(centerX(t, ts), ts == 3 ? 44 : 50);
   printT(t);
@@ -223,7 +223,7 @@ void renderFriends() {
     case MU_ITEM: renderMailItems(); break;
     default: renderFriendsList();
   }
-  if (muAsk) {  // ¿lo mando?
+  if (muAsk) {  // send it?
     char l1[64], nb[24];
     if (muKind == MT_VISIT) {
       snprintf(l1, sizeof(l1), T(S_ML_VISIT_Q_FMT), shownName(linkFriendAt(muFi).name));
@@ -237,7 +237,7 @@ void renderFriends() {
   gfx->flush();
 }
 
-// ---------- tocar ----------
+// ---------- touching ----------
 
 static void muSend() {
   MailMsg m;
@@ -253,13 +253,13 @@ static void muSend() {
     m.item = muItem;
     m.qty = 1;
   }
-  if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // sin Wi-Fi no saldria nunca (y el regalo, 14 dias fuera)
+  if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // without Wi-Fi it would never go out (and the gift, 14 days away)
   if (!mailSend(muPid(), m)) { toast(T(S_ML_FULL)); return; }
-  if (muKind == MT_GIFT && !friendTestMode()) {  // sale de la mochila ya (si no llega en 14 dias, vuelve)
+  if (muKind == MT_GIFT && !friendTestMode()) {  // it leaves the bag now (if it doesn't arrive in 14 days, it comes back)
     pet.bag[muItem]--;
     pet.markDirty();
-    // guardado ya, no al atenuar: la cola de salida ya esta en la NVS, y un reinicio antes de guardar
-    // la mochila dejaba el objeto en las dos (regalo repetido)
+    // saved now, not on dimming: the outgoing queue is already in NVS, and a reboot before saving
+    // the bag left the item in both (repeated gift)
     pet.flushSave();
   }
   if (muKind == MT_VISIT) muVisits[muFi]++;
@@ -277,7 +277,7 @@ void friendsTap(int16_t x, int16_t y) {
   bool footer = y >= 384 && abs(x - CX) < 110;
   if ((muStage == MU_LIST || muStage == MU_FRIEND) && footer) {  // "立即收发"
     sfxPlay(SFX_TAP);
-    if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // la tarea de red no hace nada sin Wi-Fi
+    if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // the network task does nothing without Wi-Fi
     mailSyncSoon();
     toast(T(S_ML_SYNCING));
     return;
@@ -287,7 +287,7 @@ void friendsTap(int16_t x, int16_t y) {
     int row = (y - HUB_ROW_Y0) / HUB_ROW_STEP;
     if (row >= HUB_ROWS || y - HUB_ROW_Y0 - row * HUB_ROW_STEP > HUB_ROW_H) return;
     sfxPlay(SFX_TAP);
-    if (row == 0) { openLink(); return; }  // "见面": las placas de al lado
+    if (row == 0) { openLink(); return; }  // "见面": the boards nearby
     if (row - 1 >= linkFriendCount()) return;
     if (!mailFriendReady(linkFriendAt(row - 1).pid)) { toast(T(S_ML_NEED_MEET)); return; }
     muFi = (uint8_t)(row - 1);
@@ -300,7 +300,7 @@ void friendsTap(int16_t x, int16_t y) {
     if (row >= MUR_ROWS || y - HUB_ROW_Y0 - row * HUB_ROW_STEP > HUB_ROW_H) return;
     sfxPlay(SFX_TAP);
     muPage = 0;
-    if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // antes de elegir nada: sin Wi-Fi no saldria
+    if (!wifiHasCreds()) { toast(T(S_ML_NO_WIFI)); return; }  // before choosing anything: without Wi-Fi it wouldn't go out
     if (row == MUR_VISIT) {
       if (pet.isEgg()) { toast(T(S_NO_PARTNER)); return; }
       if (muVisitDay != pet.dayNow()) {
@@ -365,7 +365,7 @@ void friendsTap(int16_t x, int16_t y) {
 
 void friendsSwipe(int dir) {
   if (muAsk) { muAsk = false; return; }
-  if (dir < 0) {  // izquierda: mas
+  if (dir < 0) {  // left: more
     if (muStage == MU_MESSENGER) muPage = (uint8_t)((muPage + 1) * 9 < muCandidates() ? muPage + 1 : 0);
     else if (muStage == MU_PHRASE) muPage = (uint8_t)((muPage + 1) * 6 < MAIL_PHRASES ? muPage + 1 : 0);
     else if (muStage == MU_ITEM) {
@@ -374,7 +374,7 @@ void friendsSwipe(int dir) {
     }
     return;
   }
-  muPage = 0;  // derecha: atras
+  muPage = 0;  // right: back
   switch (muStage) {
     case MU_FRIEND: muStage = MU_LIST; break;
     case MU_MESSENGER: muStage = MU_FRIEND; break;
@@ -384,7 +384,7 @@ void friendsSwipe(int dir) {
   }
 }
 
-// ---------- el mensajero en la pantalla principal ----------
+// ---------- the messenger on the main screen ----------
 
 enum : uint8_t { MV_IN = 0, MV_WAIT, MV_OPEN, MV_STAY, MV_OUT };
 static struct {
@@ -393,15 +393,15 @@ static struct {
   int8_t dir = 1;
   float x = 0, goal = 0;
   uint32_t t0 = 0, until = 0, last = 0, wanderAt = 0;
-  bool voiced = false;  // una visita: su grabacion ya sono (al primer toque)
+  bool voiced = false;  // a visit: its recording already played (on the first tap)
   MailMsg m;
 } mv;
 static uint32_t mvNextTry = 0;
 
 bool mailVisitorOn() { return mv.on; }
 
-void mailVisitorInfo() {  // consola MAIL INFO
-  if (mv.on) Serial.printf("correo: mensajero #%d tipo %u fase %u x=%d meta=%d (companero x=%d)\n", mv.m.species, mv.m.type,
+void mailVisitorInfo() {  // MAIL INFO console
+  if (mv.on) Serial.printf("mail: messenger #%d type %u phase %u x=%d target=%d (companion x=%d)\n", mv.m.species, mv.m.type,
                            mv.phase, (int)mv.x, (int)mv.goal, (int)beh.x);
 }
 
@@ -410,9 +410,9 @@ static void mvLeave() {
   mailPmd.unload();
 }
 
-// que no se quede detras del compañero: el que espera puede estar horas y el bicho va y viene.
-// Si estan pegados (y no va ya hacia otro sitio), se aparta por su lado (sin cruzar por delante);
-// si por ese lado no cabe, por el otro
+// don't let it stay behind the companion: the waiting one can be there for hours and the creature comes and goes.
+// If they're stuck together (and it isn't already heading elsewhere), it moves aside on its side (without crossing in front);
+// if there's no room on that side, on the other
 static void mvKeepClear() {
   if (fabsf(mv.x - beh.x) >= 90 || fabsf(mv.goal - beh.x) >= 90) return;
   bool dcha = mv.x >= beh.x;
@@ -431,7 +431,7 @@ void mailVisitTick(uint32_t now) {
     MailMsg m;
     if (!mailPeekArrival(m)) return;
     linkFriendsLoad();
-    if (m.species < 1 || m.species > PET_DEX_MAX) {  // estropeado: fuera
+    if (m.species < 1 || m.species > PET_DEX_MAX) {  // corrupted: out
       mailPopArrival();
       return;
     }
@@ -446,11 +446,11 @@ void mailVisitTick(uint32_t now) {
     if (mv.goal < 80) mv.goal = 80;
     if (mv.goal > 386) mv.goal = 386;
     mv.t0 = mv.last = now;
-    Serial.printf("correo: llega el mensajero #%d (tipo %u)\n", m.species, m.type);
+    Serial.printf("mail: messenger #%d arrives (type %u)\n", m.species, m.type);
     return;
   }
-  if (!mainScreenFree() || pet.ceremony) {  // otra pantalla: se va; si no se abrio, volvera
-    Serial.println("correo: el mensajero se va (otra pantalla)");
+  if (!mainScreenFree() || pet.ceremony) {  // another screen: it leaves; if it wasn't opened, it'll come back
+    Serial.println("mail: the messenger leaves (other screen)");
     mvLeave();
     return;
   }
@@ -463,15 +463,15 @@ void mailVisitTick(uint32_t now) {
     if (fabsf(d) <= step) {
       mv.x = mv.goal;
       mv.t0 = now;
-      Serial.printf("correo: el mensajero ya esta (x=%d)\n", (int)mv.x);
-      if (mv.m.type == MT_VISIT) {  // una visita: ya ha llegado (no hay nada que abrir)
+      Serial.printf("mail: the messenger is already here (x=%d)\n", (int)mv.x);
+      if (mv.m.type == MT_VISIT) {  // a visit: it has already arrived (there's nothing to open)
         mailPopArrival();
         mv.phase = MV_STAY;
         mv.until = now + MU_STAY_MS;
         mv.wanderAt = now + 6000;
         sfxPlay(SFX_TAP);
       } else {
-        mv.phase = MV_WAIT;  // espera a que le toquen
+        mv.phase = MV_WAIT;  // waits to be tapped
       }
     } else {
       mv.x += d > 0 ? step : -step;
@@ -487,7 +487,7 @@ void mailVisitTick(uint32_t now) {
       mv.wanderAt = now;
     }
   } else if (mv.phase == MV_STAY) {
-    if ((int32_t)(now - mv.wanderAt) >= 0) {  // da un paseito (no a pararse pegado al compañero)
+    if ((int32_t)(now - mv.wanderAt) >= 0) {  // takes a little stroll (not to stop stuck to the companion)
       float g = 80 + random(306);
       if (fabsf(g - beh.x) >= 100) mv.goal = g;
       mv.wanderAt = now + 5000 + random(6000);
@@ -498,7 +498,7 @@ void mailVisitTick(uint32_t now) {
     if ((int32_t)(now - mv.until) >= 0) {
       mv.phase = MV_OUT;
       mv.dir = mv.x < CX ? -1 : 1;
-      Serial.println("correo: el mensajero se despide");
+      Serial.println("mail: the messenger says goodbye");
     }
   } else if (mv.phase == MV_OUT) {
     mv.x += mv.dir * step;
@@ -506,7 +506,7 @@ void mailVisitTick(uint32_t now) {
   }
 }
 
-// sobre el mensajero: un sobre o un paquete que se mueve un poco (esperando que lo abran)
+// over the messenger: an envelope or a parcel that moves a bit (waiting to be opened)
 static void mvBadge(int x, int y, uint8_t type) {
   if (type == MT_CARD) {
     gfx->fillRect(x - 16, y - 11, 32, 22, UI_WHITE);
@@ -546,7 +546,7 @@ void drawMailVisitor(uint32_t now) {
     setCur(x + 10, top - 70);
     printT(t);
   } else if (mv.phase == MV_STAY && mv.m.type == MT_VISIT && now - mv.t0 < 8000) {
-    char t[64], nb[24];  // "Ash的妙蛙种子来看你了！"; si no cabe, en dos lineas (por el espacio mas centrado)
+    char t[64], nb[24];  // "Ash的妙蛙种子来看你了！"; if it doesn't fit, on two lines (at the most centred space)
     snprintf(nb, sizeof(nb), "%s", dexName(mv.m.species));
     snprintf(t, sizeof(t), T(S_ML_VISITED_FMT), mailFromName(mv.m.from), nb);
     setSize(2);
@@ -579,7 +579,7 @@ void drawMailVisitor(uint32_t now) {
   }
 }
 
-// lo que trae, en un panel encima de todo (MV_OPEN)
+// what it brings, in a panel on top of everything (MV_OPEN)
 void drawMailPanel() {
   if (!mv.on || mv.phase != MV_OPEN) return;
   char l1[48];
@@ -608,7 +608,7 @@ void drawMailPanel() {
   }
 }
 
-// la grabacion del amigo para este mensaje, si la hay en la SD (voice.h)
+// the friend's recording for this message, if it's on the SD (voice.h)
 static void mailVoice(const MailMsg &m) {
   if (!audioEnabled()) return;
   uint32_t n;
@@ -616,34 +616,34 @@ static void mailVoice(const MailMsg &m) {
   if (pcm && !voicePlay(pcm, n)) free(pcm);
 }
 
-// un toque en la principal: si es para el mensajero, true
+// a tap on the main screen: if it's for the messenger, true
 bool mailVisitorTap(int16_t x, int16_t y) {
   if (!mv.on) return false;
   uint32_t now = millis();
-  if (mv.phase == MV_OPEN) {  // cerrar el panel: se queda un rato
+  if (mv.phase == MV_OPEN) {  // closing the panel: it stays a while
     mv.until = now;
     return true;
   }
   bool cerca = abs(x - (int)mv.x) < 70 && y > 120 && y < PET_GROUND + 10;
   if (!cerca) return false;
-  if (mv.phase == MV_WAIT) {  // abrirlo: lo que trae, ahora (un regalo, a la mochila)
+  if (mv.phase == MV_WAIT) {  // opening it: what it brings, now (a gift, to the bag)
     bool regalo = mv.m.type == MT_GIFT && mv.m.item < ITEM_COUNT && !friendTestMode();
     if (regalo) pet.give(mv.m.item, mv.m.qty ? (mv.m.qty > 5 ? 5 : mv.m.qty) : 1);
-    // la mochila a la NVS antes de borrar la llegada: un corte entre las dos escrituras repite el
-    // regalo (vuelve a llegar), al reves se perdia
+    // the bag to NVS before deleting the arrival: a cut between the two writes repeats the
+    // gift (it arrives again), the other way round it was lost
     if (regalo) pet.flushSave();
     mailPopArrival();
     mv.phase = MV_OPEN;
     mv.until = now + 8000;
     sfxPlay(SFX_MEDAL);
-    mailVoice(mv.m);  // y, si grabo una para esto, la voz del amigo (voice.h)
+    mailVoice(mv.m);  // and, if they recorded one for this, the friend's voice (voice.h)
     wakeScreen(now);
-    Serial.printf("correo: abierto (tipo %u, objeto %u)%s\n", mv.m.type, mv.m.item, friendTestMode() ? " (prueba)" : "");
+    Serial.printf("mail: opened (type %u, item %u)%s\n", mv.m.type, mv.m.item, friendTestMode() ? " (test)" : "");
     return true;
   }
-  sfxPlay(SFX_TAP);  // de visita o despues: un corazon
+  sfxPlay(SFX_TAP);  // visiting or afterwards: a heart
   showEmote(EMO_HEART, 1200);
-  // una visita no se "abre" (llega y se queda): su grabacion suena al primer toque del que la mira
+  // a visit isn't "opened" (it arrives and stays): its recording plays on the first tap of whoever looks
   if (mv.phase == MV_STAY && mv.m.type == MT_VISIT && !mv.voiced) {
     mv.voiced = true;
     mailVoice(mv.m);

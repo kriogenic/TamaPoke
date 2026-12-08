@@ -1,39 +1,39 @@
-// Juegos con un amigo ("见面"): la pagina del amigo (jugar juntos y chocar los cinco, regalos,
-// intercambiar uno de la granja, fotos) y las invitaciones a una carrera (sports.ino) o a un gimnasio (gyms.ino). Los mensajes
-// estan en friendmsg.h y van por el enlace (link.h), cifrados y solo entre amigos. Quien invita
-// decide (sortea y calcula) y el otro enseña lo que le llega. Nada de esto da puntos.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Games with a friend ("见面"): the friend page (play together and high five, gifts,
+// trade one from the farm, photos) and invitations to a race (sports.ino) or a gym (gyms.ino). The messages
+// are in friendmsg.h and go over the link (link.h), encrypted and only between friends. Whoever invites
+// decides (draws and computes) and the other shows what arrives. None of this gives points.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 enum : uint8_t { FP_MENU = 0, FP_PLAY, FP_GIFT, FP_PHOTOS, FP_TRADE_PICK, FP_TRADE };
-enum : uint8_t { FPI_NONE = 0, FPI_GIFT, FPI_RACE, FPI_GYM, FPI_TRADE };  // pregunta que llego de la otra placa
+enum : uint8_t { FPI_NONE = 0, FPI_GIFT, FPI_RACE, FPI_GYM, FPI_TRADE };  // question that came from the other board
 enum : uint8_t { FPM_PLAY = 0, FPM_GIFT, FPM_TRADE, FPM_RACE, FPM_GYM, FPM_PHOTO, FPM_ROWS };
 
-static int8_t fpFi = -1;                // el amigo cuya pagina esta abierta (-1 = ninguna)
+static int8_t fpFi = -1;                // the friend whose page is open (-1 = none)
 static uint8_t fpStage = FP_MENU;
 static uint32_t fpPlayT0 = 0, fpPlayUntil = 0, fpFiveAt = 0;
 static HiFive fpFive;
-static GiftOut fpGift;                  // mi regalo, esperando a que lo cojan
-static GiftSeen fpGiftSeen;             // regalos ya cogidos (por si repiten: mi respuesta se perdio)
-static int8_t fpGiftAsk = -1;           // objeto elegido para regalar, falta confirmar
+static GiftOut fpGift;                  // my gift, waiting to be taken
+static GiftSeen fpGiftSeen;             // gifts already taken (in case they repeat: my answer got lost)
+static int8_t fpGiftAsk = -1;           // item chosen to give, still to confirm
 static uint8_t fpGiftPage = 0, fpPhotoPage = 0;
 static uint8_t fpIn = FPI_NONE, fpInFi = 0, fpInItem = 0;
 static uint32_t fpInTx = 0, fpInUntil = 0;
 static FInvite fpInInv;
-static int8_t fpWaitHost = -1;          // dije que si a su carrera o gimnasio: espero lo que mande
+static int8_t fpWaitHost = -1;          // I said yes to their race or gym: waiting for what they send
 static uint32_t fpWaitUntil = 0;
-static const char *fpMsg = nullptr;     // aviso en un panel (como acabo el gimnasio al que ayude)
+static const char *fpMsg = nullptr;     // notice in a panel (how the gym I helped in ended)
 static uint32_t fpMsgUntil = 0;
 static bool fpDexSent[LINK_FRIENDS];
-static bool fpBoxSent[LINK_FRIENDS];   // ya le dije mi buzon (correo de lejos) en esta sesion
+static bool fpBoxSent[LINK_FRIENDS];   // already told them my mailbox (long-distance mail) this session
 static bool fpWasActive = false;
-static int fpPhotoN = 0;                // fotos en la SD (se cuentan al abrir la pagina)
-static Trade fpTr;                      // intercambio de uno de la granja (friendmsg.h)
-static int8_t fpTrFi = -1;              // con quien
-static uint8_t fpTrPage = 0;            // pagina de la granja al elegir
-static uint32_t fpTrDoneAt = 0;         // fiesta del intercambio hecho
-// consola FRIENDTEST 1 (solo RAM): los juegos con un amigo no cambian nada en esta placa (sin
-// animo ni vinculo, sin mover objetos, sin marcas en la pokedex ni fotos; carreras y gimnasios
-// de practica). Para probar con dos placas sin tocar la partida
+static int fpPhotoN = 0;                // photos on the SD (counted when opening the page)
+static Trade fpTr;                      // trade of one from the farm (friendmsg.h)
+static int8_t fpTrFi = -1;              // with whom
+static uint8_t fpTrPage = 0;            // farm page when choosing
+static uint32_t fpTrDoneAt = 0;         // celebration of the finished trade
+// FRIENDTEST 1 console (RAM only): games with a friend change nothing on this board (no
+// mood or bond, no moving items, no pokedex marks or photos; practice races and
+// gyms). To test with two boards without touching the game
 static bool fpTest = false;
 bool friendTestMode() { return fpTest; }
 void friendSetTest(bool on) { fpTest = on; }
@@ -44,11 +44,11 @@ static char fpToastBuf[64];
 #define FP_GRID_X (CX - 144)
 #define FP_GRID_Y 96
 #define FP_CELL 96
-#define FP_PH_X 70   // fotos: 4 filas como el album
+#define FP_PH_X 70   // photos: 4 rows like the album
 #define FP_PH_Y 86
 #define FP_PH_W 326
 #define FP_PH_RH 72
-// el menu del amigo: 6 filas, mas juntas que las 5 de actividades (hubRowAt)
+// the friend menu: 6 rows, closer together than the 5 in activities (hubRowAt)
 #define FPM_Y0 76
 #define FPM_STEP 53
 #define FPM_H 49
@@ -65,7 +65,7 @@ static bool fpHas(uint8_t fi, uint32_t cap) {
   return p && (p->caps & cap);
 }
 
-// un compañero que llega por el enlace, como atleta (sport.h)
+// a companion arriving over the link, as an athlete (sport.h)
 Athlete friendAthlete(const FAthlete &f) {
   Athlete a = athleteOf(f.dex);
   a.geneAtk = f.gA;
@@ -89,7 +89,7 @@ static FAthlete myFAthlete() {
   return f;
 }
 
-// ---------- mandar (los usan tambien sports.ino y gyms.ino) ----------
+// ---------- sending (also used by sports.ino and gyms.ino) ----------
 
 bool friendInvite(uint8_t fi, const FInvite &v) {
   uint8_t b[F_INVITE_LEN];
@@ -133,7 +133,7 @@ static void fpAnswerInvite(uint8_t fi, uint8_t kind, uint8_t answer) {
   linkSendGame(fi, FM_INVITE_ANS, b, sizeof(b), true);
 }
 
-// ---------- la pagina del amigo ----------
+// ---------- the friend page ----------
 
 bool friendScreenOpen() { return fpFi >= 0; }
 
@@ -150,20 +150,20 @@ static void closeFriendMenu() {
   visitorPmd.unload();
 }
 
-// se cerro "见面" (o se paro solo): nada a medias
+// "见面" was closed (or stopped by itself): nothing left half done
 void friendLinkClosed() {
   fpTrCancel(FT_GONE);
-  if (fpTr.active()) fpTr.st = TR_END;  // ya guardado el suyo: sin su DONE el mio se queda (una copia)
+  if (fpTr.active()) fpTr.st = TR_END;  // theirs already saved: without their DONE mine stays (one copy)
   fpTrDoneAt = 0;
   closeFriendMenu();
   fpIn = FPI_NONE;
   fpWaitHost = -1;
 }
 
-// libre para lo que propone el amigo fi: en "见面" sin nada a medias. Si aqui se esta en algo con ese
-// mismo amigo que se puede dejar (su menu de carreras o de gimnasios, el podio, jugar, elegir un
-// regalo), se deja para contestarle: antes salia "ocupado" en cuanto los dos niños abrian a la vez
-// "一起比赛" y uno elegia la prueba
+// free for what friend fi proposes: in "见面" with nothing half done. If here we're in something with that
+// same friend that can be left (their races or gyms menu, the podium, playing, choosing a
+// gift), it's left to answer them: before, "busy" came up as soon as both kids opened
+// "一起比赛" at the same time and one chose the event
 static bool fpFree(uint8_t fi) {
   if (!linkOpen || fpIn != FPI_NONE || fpWaitHost >= 0 || fpGift.on || fpGiftAsk >= 0 || fpTr.active() ||
       linkPairing().busy())
@@ -171,21 +171,21 @@ static bool fpFree(uint8_t fi) {
   if (chOpen && !sportsLeaveForFriend(fi)) return false;
   if (gymsOpen && !gymsLeaveForFriend(fi)) return false;
   if (fpFi >= 0 && fpStage != FP_MENU && fpStage != FP_PHOTOS) {
-    if (fpFi != (int8_t)fi) return false;  // jugando o eligiendo regalo con otro amigo
-    fpStage = FP_MENU;                      // con el mismo: se deja
+    if (fpFi != (int8_t)fi) return false;  // playing or choosing a gift with another friend
+    fpStage = FP_MENU;                      // with the same one: it's left
     visitorPmd.unload();
   }
   return true;
 }
 
-static const char *fpWhyNot() {  // por que el compañero no puede jugar ahora (nullptr = si puede)
+static const char *fpWhyNot() {  // why the companion can't play now (nullptr = it can)
   if (pet.vacant || pet.isEgg()) return T(S_NO_PARTNER);
-  if (pet.sleeping && !fpTest) return T(S_ASLEEP);  // FRIENDTEST: se prueba aunque duerma
+  if (pet.sleeping && !fpTest) return T(S_ASLEEP);  // FRIENDTEST: it's tested even while asleep
   return nullptr;
 }
 
-// carrera o gimnasio: lo de siempre (dormido, enfermo, cansado...); con FRIENDTEST solo hace falta
-// un compañero (no cambia nada y asi se prueba de noche)
+// race or gym: the usual (asleep, sick, tired...); with FRIENDTEST it only needs
+// a companion (it changes nothing, so it can be tested at night)
 static const char *fpSportsBlocked() {
   if (fpTest) return pet.vacant || pet.isEgg() ? T(S_NO_PARTNER) : nullptr;
   return sportsBlocked();
@@ -209,13 +209,13 @@ static void fpStartPlay(uint8_t fi, bool mine) {
   visitorPmd.unload();
   if (p && p->species > 0) visitorPmd.load(p->species, p->shiny);
   if (mine) linkSendGame(fi, FM_PLAY, nullptr, 0, true);
-  if (!fpTest && linkFriendTakeDay(fi, LDAY_PLAY)) pet.friendPlay();  // la primera vez del dia con este amigo
+  if (!fpTest && linkFriendTakeDay(fi, LDAY_PLAY)) pet.friendPlay();  // the first time of the day with this friend
   wakeScreen(now);
 }
 
-// ---------- intercambio: la granja, la SD y los mensajes de Trade (friendmsg.h) ----------
-// Trade decide (guardar el suyo, decir DONE, quitar el mio solo con su DONE: nunca se pierde
-// ninguno); aqui se hace en la granja de verdad. Con FRIENDTEST no se guarda ni se quita nada.
+// ---------- trade: the farm, the SD and the Trade messages (friendmsg.h) ----------
+// Trade decides (save theirs, say DONE, remove mine only with their DONE: neither is ever
+// lost); here it's done on the real farm. With FRIENDTEST nothing is saved or removed.
 
 static PetRec fpRecOf(const uint8_t *b, uint8_t len) {
   PetRec r;
@@ -234,7 +234,7 @@ static uint16_t fpRecLevel(const PetRec &r) {
 }
 
 struct FpTradeIO : TradeIO {
-  int8_t fi = -1;  // a quien se le manda
+  int8_t fi = -1;  // who it's sent to
   bool send(uint8_t type, const uint8_t *b, uint16_t n) override {
     return fi >= 0 && linkSendGame((uint8_t)fi, type, b, n, true);
   }
@@ -248,29 +248,29 @@ struct FpTradeIO : TradeIO {
     PetRec r = fpRecOf(rec, len);
     if (r.speciesId < 1 || r.speciesId > DEX_COUNT || r.speciesId != fpTr.theirs) return false;
     uint32_t now = pet.lastSeenEpoch;
-    r.ageMinutes = farmAge(r.ageMinutes, r.farmEpoch, now);  // lo que crecio en su granja, hasta hoy
-    r.farmEpoch = now;                                       // y desde ahora crece en la mia
+    r.ageMinutes = farmAge(r.ageMinutes, r.farmEpoch, now);  // what it grew on their farm, until today
+    r.farmEpoch = now;                                       // and from now on it grows on mine
     if (len < sizeof(PetRec)) r.megaUntil = 0;
     r.ver = PET_REC_VER;
     if (fpTest) {
-      Serial.printf("intercambio (prueba): guardaria #%d\n", r.speciesId);
+      Serial.printf("trade (test): would save #%d\n", r.speciesId);
       return true;
     }
     if (!farmPut(pet, r)) return false;
-    pet.registerSpecies(r.speciesId, r.shiny);  // criado por alguien: entra en la pokedex
+    pet.registerSpecies(r.speciesId, r.shiny);  // raised by someone: goes into the pokedex
     pet.markDirty();
-    Serial.printf("intercambio: #%d guardado en la granja\n", r.speciesId);
+    Serial.printf("trade: #%d saved to the farm\n", r.speciesId);
     return true;
   }
   bool remove(int16_t dex) override {
     if (fpTest) {
-      Serial.printf("intercambio (prueba): quitaria #%d\n", dex);
+      Serial.printf("trade (test): would remove #%d\n", dex);
       return true;
     }
     PetRec r;
     bool ok = farmTake(pet, dex, r);
     if (ok) pet.markDirty();
-    Serial.printf("intercambio: #%d fuera de la granja %s\n", dex, ok ? "ok" : "FALLO (se queda)");
+    Serial.printf("trade: #%d out of the farm %s\n", dex, ok ? "ok" : "FAILED (stays)");
     return ok;
   }
 };
@@ -281,22 +281,22 @@ static void fpTrToast(StrId fmt, const char *arg) {
   toast(fpToastBuf);
 }
 
-// lo que Trade le dice a la pantalla
+// what Trade tells the screen
 static void fpTrEvent(uint8_t e, uint32_t now) {
   if (e == TE_NONE) return;
   wakeScreen(now);
   switch (e) {
-    case TE_OFFER_IN:  // me ofrece uno: la pregunta encima de lo que haya
+    case TE_OFFER_IN:  // offers me one: the question on top of whatever is there
       fpIn = FPI_TRADE;
       fpInFi = (uint8_t)fpTrFi;
       fpInUntil = fpTr.until;
       sfxPlay(SFX_TAP);
       break;
-    case TE_PAIR:  // eligio el suyo: los dos, a decir que si
+    case TE_PAIR:  // they chose theirs: both, to say yes
       if (fpFi == fpTrFi) fpStage = FP_TRADE;
       sfxPlay(SFX_TAP);
       break;
-    case TE_REPICK:  // ya tiene el que elegi: otro
+    case TE_REPICK:  // they already have the one I chose: another
       if (fpFi == fpTrFi) fpStage = FP_TRADE_PICK;
       if (fpTr.why == FT_SAME) toast(T(S_FR_TRADE_SAME));
       else fpTrToast(S_FR_TRADE_HAS_FMT, friendName(fpTrFi));
@@ -309,21 +309,21 @@ static void fpTrEvent(uint8_t e, uint32_t now) {
       sfxPlay(SFX_MEDAL);
       fpTrDoneAt = now;
       if (fpFi == fpTrFi) fpStage = FP_TRADE;
-      Serial.printf("intercambio con %s: hecho%s\n", friendName(fpTrFi), fpTest ? " (prueba)" : "");
+      Serial.printf("trade with %s: done%s\n", friendName(fpTrFi), fpTest ? " (test)" : "");
       break;
     }
-    default:  // TE_NO / TE_FAIL: no hubo intercambio, nada cambio
+    default:  // TE_NO / TE_FAIL: there was no trade, nothing changed
       if (fpTr.why == FT_HAVE) fpTrToast(S_FR_TRADE_HAS_FMT, friendName(fpTrFi));
       else if (fpTr.why == FT_BUSY) toast(T(S_FR_BUSY));
       else toast(T(S_FR_TRADE_NO));
       if (fpIn == FPI_TRADE) fpIn = FPI_NONE;
       if (fpStage == FP_TRADE || fpStage == FP_TRADE_PICK) fpStage = FP_MENU;
-      Serial.printf("intercambio: no (%u)\n", fpTr.why);
+      Serial.printf("trade: no (%u)\n", fpTr.why);
       break;
   }
 }
 
-// empezar (desde el menu) o contestar (TR_PICK) con el de la casilla idx de la granja
+// start (from the menu) or answer (TR_PICK) with the one in farm cell idx
 static void fpTrChoose(int idx, uint32_t now) {
   int16_t dex = farmAt(idx).speciesId;
   bool contesto = fpTr.st == TR_PICK;
@@ -355,23 +355,23 @@ static void fpTrChoose(int idx, uint32_t now) {
   fpStage = FP_TRADE;
 }
 
-// no quiero (o me voy): antes de guardar el suyo, sin cambios
+// I don't want to (or I'm leaving): before saving theirs, no changes
 static void fpTrCancel(uint8_t why) {
   if (!fpTr.active()) return;
   fpIO.fi = fpTrFi;
   fpTr.cancel(fpIO, why);
 }
 
-// ---------- lo que llega ----------
+// ---------- what arrives ----------
 
 void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
   uint32_t now = millis();
   switch (type) {
     case FM_DEX:
       if (!fpTest) pet.addFriendDex(b, n);
-      Serial.printf("amigo: pokedex de %s (%u bytes)%s\n", friendName(fi), n, fpTest ? " (prueba: no se apunta)" : "");
+      Serial.printf("friend: pokedex from %s (%u bytes)%s\n", friendName(fi), n, fpTest ? " (test: not recorded)" : "");
       break;
-    case FM_PLAY:  // si esta libre y su compañero puede, se juega; si no, el otro juega solo
+    case FM_PLAY:  // if free and its companion can, they play; otherwise the other plays alone
       if (!fpWhyNot() && fpFree(fi)) fpStartPlay(fi, false);
       break;
     case FM_TAP:
@@ -381,8 +381,8 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
       uint32_t tx;
       uint8_t it;
       if (!fGetGift(b, n, tx, it) || it >= ITEM_COUNT) break;
-      if (fpGiftSeen.seen(tx)) { fpAnswerGift(fi, tx, true); break; }  // ya lo cogi: se perdio mi si
-      if (fpIn == FPI_GIFT && fpInTx == tx) break;                      // repetido mientras se pregunta
+      if (fpGiftSeen.seen(tx)) { fpAnswerGift(fi, tx, true); break; }  // I already took it: my yes got lost
+      if (fpIn == FPI_GIFT && fpInTx == tx) break;                      // repeated while asking
       if (!fpFree(fi)) { fpAnswerGift(fi, tx, false); break; }
       fpIn = FPI_GIFT;
       fpInFi = fi;
@@ -400,17 +400,17 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
         toast(T(S_FR_GIFT_SENT));
         sfxPlay(SFX_MEDAL);
       } else {
-        if (!fpTest) pet.give(fpGift.item, 1);  // vuelve a la mochila
+        if (!fpTest) pet.give(fpGift.item, 1);  // back to the bag
         toast(T(S_FR_GIFT_BACK));
       }
-      Serial.printf("amigo: regalo %s\n", ok ? "cogido" : "devuelto");
+      Serial.printf("friend: gift %s\n", ok ? "taken" : "returned");
       break;
     }
     case FM_INVITE: {
       FInvite v;
       if (!fGetInvite(b, n, v)) break;
       if (!fpFree(fi)) { fpAnswerInvite(fi, v.kind, FW_BUSY); break; }
-      if (fpSportsBlocked()) { fpAnswerInvite(fi, v.kind, FW_CANT); break; }  // dormido, cansado...
+      if (fpSportsBlocked()) { fpAnswerInvite(fi, v.kind, FW_CANT); break; }  // asleep, tired...
       fpIn = v.kind == FK_RACE ? FPI_RACE : FPI_GYM;
       fpInFi = fi;
       fpInInv = v;
@@ -435,7 +435,7 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
     case FM_ROUND: {
       FRound r;
       if (fpWaitHost != fi || !fGetRound(b, n, r)) break;
-      fpWaitUntil = now + 180000;  // la siguiente puede tardar (el otro mira el resultado, o el orden)
+      fpWaitUntil = now + 180000;  // the next can take a while (the other looks at the result, or the order)
       gymsHelperRound(r);
       break;
     }
@@ -444,14 +444,14 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
       if (fpWaitHost != fi || !fGetGymEnd(b, n, e)) break;
       fpWaitHost = -1;
       gymsHelperEnd();
-      if (!fpTest) pet.sportsDone(e.won);  // su compañero tambien compitio: cansa un poco y alegra
-      Serial.printf("amigo: gimnasio %s\n", e.won ? "ganado" : "perdido");
+      if (!fpTest) pet.sportsDone(e.won);  // its companion competed too: tires a bit and cheers up
+      Serial.printf("friend: gym %s\n", e.won ? "won" : "lost");
       fpMsg = T(e.won ? S_FR_WON : S_FR_LOST);
       fpMsgUntil = now + 4000;
       sfxPlay(e.won ? SFX_MEDAL : SFX_TAP);
       break;
     }
-    case FM_MAILBOX: {  // su buzon: desde ahora se le puede escribir de lejos
+    case FM_MAILBOX: {  // their mailbox: from now on they can be written to from afar
       MailBox mb;
       if (fi < linkFriendCount() && !linkFriendRam(fi) && mailBoxFromWire(b, n, mb)) mailSetFriendBox(linkFriendAt(fi).pid, mb);
       break;
@@ -460,7 +460,7 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
     case FM_TRADE_OK:
     case FM_TRADE_DONE:
     case FM_TRADE_NO: {
-      if (fpTr.active() && fpTrFi != (int8_t)fi) {  // ya cambiando con otro amigo
+      if (fpTr.active() && fpTrFi != (int8_t)fi) {  // already trading with another friend
         uint32_t tx;
         if (type == FM_TRADE && n >= 4) {
           uint8_t no[5];
@@ -477,7 +477,7 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
       fpTrEvent(e, now);
       break;
     }
-    case FM_CANCEL:  // el otro lo dejo
+    case FM_CANCEL:  // the other one left it
       if (fpWaitHost == fi) {
         fpWaitHost = -1;
         gymsHelperEnd();
@@ -490,31 +490,31 @@ void friendRx(uint8_t fi, uint8_t type, const uint8_t *b, uint16_t n) {
   }
 }
 
-// ---------- cada vuelta del bucle ----------
+// ---------- every loop pass ----------
 
 void friendLoop(uint32_t now) {
   bool act = linkActive();
-  if (act != fpWasActive) {  // "见面" se abrio o se cerro
+  if (act != fpWasActive) {  // "见面" opened or closed
     fpWasActive = act;
     for (auto &d : fpDexSent) d = false;
     for (auto &d : fpBoxSent) d = false;
     if (!act) friendLinkClosed();
   }
-  if (fpGift.on && (!act || fpGift.expired(now))) {  // sin respuesta: el regalo vuelve
+  if (fpGift.on && (!act || fpGift.expired(now))) {  // no answer: the gift comes back
     fpGift.on = false;
     if (!fpTest) pet.give(fpGift.item, 1);
     toast(T(S_FR_GIFT_BACK));
   }
   if (!act) return;
-  if (fpTr.active()) {  // el intercambio: repetir mi si, guardar y quitar, plazos
+  if (fpTr.active()) {  // the trade: repeat my yes, save and remove, deadlines
     fpIO.fi = fpTrFi;
     fpTrEvent(fpTr.loop(fpIO, now), now);
   }
-  if (fpTrDoneAt && now - fpTrDoneAt > 2600) {  // acabo la fiesta: al menu
+  if (fpTrDoneAt && now - fpTrDoneAt > 2600) {  // the celebration ended: to the menu
     fpTrDoneAt = 0;
     if (fpStage == FP_TRADE) fpStage = FP_MENU;
   }
-  if (fpIn != FPI_NONE && fpIn != FPI_TRADE && (int32_t)(now - fpInUntil) >= 0) {  // nadie contesto: es un no
+  if (fpIn != FPI_NONE && fpIn != FPI_TRADE && (int32_t)(now - fpInUntil) >= 0) {  // nobody answered: it's a no
     if (fpIn == FPI_GIFT) fpAnswerGift(fpInFi, fpInTx, false);
     else fpAnswerInvite(fpInFi, fpInInv.kind, FW_NO);
     fpIn = FPI_NONE;
@@ -528,19 +528,19 @@ void friendLoop(uint32_t now) {
     fpStage = FP_MENU;
     visitorPmd.unload();
   }
-  if (fpFi >= 0 && fpFi >= (int8_t)linkFriendCount()) closeFriendMenu();  // lo olvidaron (consola)
-  if (fpMsg && timeLeft(fpMsgUntil) && chOpen) fpMsgUntil = now + 4000;  // el aviso, cuando se cierre la prueba
-  // "见面" sigue abierta mientras se toca cualquier cosa o se hace algo juntos
+  if (fpFi >= 0 && fpFi >= (int8_t)linkFriendCount()) closeFriendMenu();  // it was forgotten (console)
+  if (fpMsg && timeLeft(fpMsgUntil) && chOpen) fpMsgUntil = now + 4000;  // the notice, when the event closes
+  // "见面" stays open while anything is touched or something is done together
   if (idleSince(now, lastUserAt) < 1000 || fpStage == FP_PLAY || fpWaitHost >= 0 || fpIn != FPI_NONE ||
       fpGift.on || fpTr.active() || fpTrDoneAt || sportsWithFriendNow() || gymsWithFriendNow())
     linkTouch();
-  // un amigo que contesta: lo que he criado (para su pokedex) y la foto del dia
+  // a friend answering: what I've raised (for their pokedex) and the photo of the day
   for (uint8_t fi = 0; fi < linkFriendCount(); fi++) {
     int k = linkFriendNearby(fi);
     if (k < 0) continue;
     const LinkPeer &p = linkNearby(k);
     if (!fpDexSent[fi] && (p.caps & CAP_PLAY)) fpDexSent[fi] = linkSendGame(fi, FM_DEX, pet.dexReg, PET_DEX_BYTES, true);
-    if (!fpBoxSent[fi] && (p.caps & CAP_MAIL) && !linkFriendRam(fi)) {  // mi buzon, para el correo de lejos
+    if (!fpBoxSent[fi] && (p.caps & CAP_MAIL) && !linkFriendRam(fi)) {  // my mailbox, for long-distance mail
       MailBox mb;
       mailMyBox(mb);
       uint8_t w[MAIL_URL_MAX + MAIL_BOX_MAX + MAIL_AUTH_MAX];
@@ -556,13 +556,13 @@ void friendLoop(uint32_t now) {
       ph.frShiny = p.shiny;
       ph.epoch = rtcEpoch();
       strncpy(ph.name, linkFriendAt(fi).name, LINK_NAME);
-      Serial.printf("amigo: foto con %s %s\n", ph.name, photoAdd(ph) ? "guardada" : "sin SD");
+      Serial.printf("friend: photo with %s %s\n", ph.name, photoAdd(ph) ? "saved" : "no SD");
       fpPhotoN = photoCount();
     }
   }
 }
 
-// ---------- encima de "见面" y de la pagina del amigo: preguntas y esperas ----------
+// ---------- on top of "见面" and the friend page: questions and waits ----------
 
 static const char *fpLeaderName(uint8_t r, uint8_t g) {
   if (r >= REGION_COUNT) return "?";
@@ -582,7 +582,7 @@ void friendDrawOverlay() {
     snprintf(l2, sizeof(l2), T(S_FR_GO_Q_FMT),
              fpIn == FPI_RACE ? T(EV_NAME[fpInInv.a < EV_COUNT ? fpInInv.a : 0]) : fpLeaderName(fpInInv.a, fpInInv.b));
     drawAskBox(l1, l2);
-  } else if (fpIn == FPI_TRADE) {  // me ofrece uno de su granja
+  } else if (fpIn == FPI_TRADE) {  // offers me one from their farm
     PetRec r = fpRecOf(fpTr.theirRec, fpTr.theirLen);
     char nm[24], lv[12];
     fpRecName(r, nm, sizeof(nm));
@@ -601,7 +601,7 @@ void friendDrawOverlay() {
   }
 }
 
-// un toque con algo encima: true si era para eso
+// a tap with something on top: true if it was for that
 bool friendOverlayTap(int16_t x, int16_t y) {
   uint32_t now = millis();
   if (fpIn == FPI_GIFT) {
@@ -618,7 +618,7 @@ bool friendOverlayTap(int16_t x, int16_t y) {
     fpIn = FPI_NONE;
     return true;
   }
-  if (fpIn == FPI_TRADE) {  // si: a elegir uno de mi granja; no: se acaba
+  if (fpIn == FPI_TRADE) {  // yes: choose one from my farm; no: it ends
     fpIn = FPI_NONE;
     if (askTap(x, y) != 1 || fpTr.st != TR_PICK) {
       fpTrCancel(FT_NO);
@@ -646,7 +646,7 @@ bool friendOverlayTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     fpAnswerInvite(fpInFi, kind, FW_OK);
     fpWaitHost = fpInFi;
-    fpWaitUntil = now + (kind == FK_RACE ? 15000 : 180000);  // el gimnasio: el otro elige equipo y orden
+    fpWaitUntil = now + (kind == FK_RACE ? 15000 : 180000);  // the gym: the other chooses team and order
     return true;
   }
   if (fpGiftAsk >= 0) {
@@ -661,14 +661,14 @@ bool friendOverlayTap(int16_t x, int16_t y) {
       return true;
     }
     if (!fpTest) {
-      pet.bag[it]--;  // fuera de la mochila mientras el otro decide (si no lo coge, vuelve)
+      pet.bag[it]--;  // out of the bag while the other decides (if they don't take it, it comes back)
       pet.markDirty();
     }
     fpGift.start(tx, it, now);
     sfxPlay(SFX_TAP);
     return true;
   }
-  if (fpGift.on || fpWaitHost >= 0) return true;  // esperando: el toque no hace nada
+  if (fpGift.on || fpWaitHost >= 0) return true;  // waiting: the tap does nothing
   if (timeLeft(fpMsgUntil)) {
     fpMsgUntil = 0;
     return true;
@@ -676,7 +676,7 @@ bool friendOverlayTap(int16_t x, int16_t y) {
   return false;
 }
 
-// deslizar con algo encima: cancela la pregunta (como un no)
+// swiping with something on top: cancels the question (like a no)
 bool friendOverlaySwipe() {
   if (fpIn == FPI_GIFT) {
     fpAnswerGift(fpInFi, fpInTx, false);
@@ -697,16 +697,16 @@ bool friendOverlaySwipe() {
     fpGiftAsk = -1;
     return true;
   }
-  if (fpWaitHost >= 0) {  // ya no quiero esperar
+  if (fpWaitHost >= 0) {  // I don't want to wait any more
     friendCancel(fpWaitHost);
     fpWaitHost = -1;
     gymsHelperEnd();
     return true;
   }
-  return fpGift.on;  // el regalo espera su respuesta (o el plazo)
+  return fpGift.on;  // the gift waits for its answer (or the deadline)
 }
 
-// ---------- dibujar ----------
+// ---------- drawing ----------
 
 static void fpMenuRow(int row, uint16_t fill, const char *const *icon, bool on, StrId title, const char *sub) {
   hubRowAt(FPM_Y0 + row * FPM_STEP, FPM_H, fill, icon, on, T(title), sub);
@@ -739,7 +739,7 @@ static void renderFriendMenu() {
   printT(T(S_SWIPE_R_BACK));
 }
 
-// fuegos artificiales: anillos de puntos que se abren
+// fireworks: rings of dots that open up
 static void fpFireworks(int cx, int cy, uint32_t t) {
   static const uint16_t COL[4] = { C565(0xf8, 0x60, 0x60), C565(0xf8, 0xd0, 0x40), C565(0x60, 0xc0, 0xf8),
                                    C565(0x90, 0xe0, 0x70) };
@@ -753,33 +753,33 @@ static void fpFireworks(int cx, int cy, uint32_t t) {
   }
 }
 
-// ---------- jugar juntos ----------
-// Tres juegos seguidos de FRIEND_PLAY_SEG ms con el mismo guion en las dos placas (empiezan a la
-// vez): correr (uno persigue al otro hasta alcanzarlo), pasarse la pelota y bailar. Empieza (persigue
-// y saca) el de numero de jugador mas bajo, asi las dos pantallas cuentan lo mismo. En cada placa el
-// compañero propio sale a la izquierda. Chocar los cinco se puede en cualquier momento.
+// ---------- playing together ----------
+// Three games in a row of FRIEND_PLAY_SEG ms with the same script on both boards (they start at the
+// same time): running (one chases the other until catching it), passing the ball and dancing. The one with the
+// lowest player number starts (chases and serves), so both screens tell the same thing. On each board the
+// own companion appears on the left. A high five can be done at any time.
 #define FRIEND_PLAY_SEG (FRIEND_PLAY_MS / 3)
-#define FP_PASS_MS 1500   // la pelota, de uno a otro
+#define FP_PASS_MS 1500   // the ball, from one to the other
 static bool fpFirst() { return fpFi >= 0 && fpFi < (int8_t)linkFriendCount() && linkSelfId() < linkFriendAt(fpFi).pid; }
 
-static float fpTri(float x) {  // 0 -> 1 -> 0 en cada unidad
+static float fpTri(float x) {  // 0 -> 1 -> 0 in each unit
   x -= floorf(x);
   return x < 0.5f ? x * 2 : 2 - x * 2;
 }
 
-static uint8_t fpCan(PmdMon &m, uint8_t a) { return m.has(a) ? a : (uint8_t)PMD_IDLE; }  // si no tiene esa accion, quieto
+static uint8_t fpCan(PmdMon &m, uint8_t a) { return m.has(a) ? a : (uint8_t)PMD_IDLE; }  // if it doesn't have that action, still
 
-// correr: el que va delante recorre la pradera de un lado a otro y el otro le sigue cada vez mas cerca
+// running: the one in front crosses the meadow from side to side and the other follows ever closer
 static float fpRunX(int32_t ms) { return 100 + 266 * fpTri(ms / 2600.0f); }
 
-// pelota (un icono de pokeball): de x0 a x1 en un arco
+// ball (a pokeball icon): from x0 to x1 in an arc
 static void fpBall(int x0, int x1, float f) {
   int x = x0 + (int)((x1 - x0) * f);
   int y = PET_GROUND - 80 - (int)(120 * sinf(f * 3.14159f));
   drawMap(SPR_ICON_PLAY, 16, x - 16, y - 16, 2, false);
 }
 
-// nota musical flotando
+// floating musical note
 static void fpNote(int x, int y, uint16_t c) {
   gfx->fillCircle(x, y, 5, c);
   gfx->fillRect(x + 3, y - 18, 3, 18, c);
@@ -810,25 +810,25 @@ static void renderFriendPlay(uint32_t now) {
   int xm = 140, xf = 326;
   uint8_t am = PMD_IDLE, af = PMD_IDLE;
   StrId titulo = S_FR_RUN;
-  if (five) {  // chocan: los dos al centro
+  if (five) {  // they high five: both to the centre
     xm = 190;
     xf = 276;
-  } else if (seg == 0) {  // correr: persigue el primero; al final le alcanza
+  } else if (seg == 0) {  // running: the first one chases; at the end it catches up
     titulo = S_FR_RUN;
     int32_t lag = 60 + 700 * (FRIEND_PLAY_SEG - ts) / FRIEND_PLAY_SEG;
-    int32_t tt = ts < (int32_t)FRIEND_PLAY_SEG - 900 ? ts : (int32_t)FRIEND_PLAY_SEG - 900;  // al final, quietos
+    int32_t tt = ts < (int32_t)FRIEND_PLAY_SEG - 900 ? ts : (int32_t)FRIEND_PLAY_SEG - 900;  // at the end, still
     float lead = fpRunX(tt), chase = fpRunX(tt - lag);
     bool derecha = fpRunX(tt + 40) > lead;
     bool parados = ts >= (int32_t)FRIEND_PLAY_SEG - 900;
     uint8_t walk = derecha ? PMD_WALKR : PMD_WALKL;
-    if (first) {  // yo persigo
+    if (first) {  // I chase
       xm = (int)chase; xf = (int)lead;
     } else {
       xm = (int)lead; xf = (int)chase;
     }
     am = parados ? fpCan(me, PMD_HOP) : fpCan(me, walk);
     af = parados ? fpCan(fr, PMD_HOP) : fpCan(fr, walk);
-    if (parados) {  // alcanzado: "!" y un corazon
+    if (parados) {  // caught: "!" and a heart
       int xl = first ? xf : xm;
       gfx->fillRoundRect(xl - 14, PET_GROUND - 190, 28, 34, 8, UI_WHITE);
       gfx->setTextColor(UI_BAR_BAD);
@@ -837,7 +837,7 @@ static void renderFriendPlay(uint32_t now) {
       printT("!");
       drawMap(SPR_HEART, 32, (xm + xf) / 2 - 16, PET_GROUND - 170, 1, false);
     }
-  } else if (seg == 1) {  // pelota: saca el primero (a la izquierda en su placa, a la derecha en la otra)
+  } else if (seg == 1) {  // ball: the first serves (on the left on its board, on the right on the other)
     titulo = S_FR_CATCH;
     int32_t k = ts / FP_PASS_MS;
     float f = (ts % FP_PASS_MS) / (float)FP_PASS_MS;
@@ -850,15 +850,15 @@ static void renderFriendPlay(uint32_t now) {
       am = lanzoYo ? fpCan(me, lanza) : fpCan(me, coge);
       af = lanzoYo ? fpCan(fr, coge) : fpCan(fr, lanza);
     }
-  } else {  // bailar: saltan a la vez, pose, vuelta y otra vez a saltar
+  } else {  // dancing: they jump together, pose, spin and jump again
     titulo = S_FR_DANCE;
     xm = 175;
     xf = 291;
     uint8_t a = PMD_HOP;
     if (ts >= 2000 && ts < 3000) a = PMD_POSE;
-    else if (ts >= 3000 && ts < 4500) a = ((ts / 180) & 1) ? PMD_WALKL : PMD_WALKR;  // vuelta
+    else if (ts >= 3000 && ts < 4500) a = ((ts / 180) & 1) ? PMD_WALKL : PMD_WALKR;  // spin
     am = fpCan(me, a);
-    af = fpCan(fr, a == PMD_WALKL ? PMD_WALKR : a == PMD_WALKR ? PMD_WALKL : a);  // la vuelta, en espejo
+    af = fpCan(fr, a == PMD_WALKL ? PMD_WALKR : a == PMD_WALKR ? PMD_WALKL : a);  // the spin, mirrored
     static const uint16_t NC[3] = { C565(0xf8, 0x60, 0x90), C565(0x60, 0x90, 0xf8), C565(0xf0, 0xb0, 0x30) };
     for (int k = 0; k < 3; k++) {
       int y = 250 - (int)((ts / 15 + k * 55) % 160);
@@ -955,11 +955,11 @@ static void renderFriendPhotos() {
 }
 
 
-// ---------- intercambio: elegir uno de la granja y la pareja ----------
-#define FPK_X0 (CX - 132)  // 3 x 3 casillas de la granja
+// ---------- trade: choose one from the farm and the pair ----------
+#define FPK_X0 (CX - 132)  // 3 x 3 farm cells
 #define FPK_Y0 92
 #define FPK_CELL 88
-#define FPT_CARD_W 160     // las dos fichas: la mia a la izquierda
+#define FPT_CARD_W 160     // the two cards: mine on the left
 #define FPT_CARD_Y 92
 #define FPT_CARD_H 184
 #define FPT_BTN_Y 292
@@ -972,7 +972,7 @@ static void renderFriendTradePick() {
   setSize(2);
   setCur(centerX(T(S_PICK_ONE), 2), 40);
   printT(T(S_PICK_ONE));
-  if (fpTr.st == TR_PICK) {  // lo que me ofrece, debajo
+  if (fpTr.st == TR_PICK) {  // what they offer me, below
     PetRec r = fpRecOf(fpTr.theirRec, fpTr.theirLen);
     char nm[24], lv[12], l[40];
     fpRecName(r, nm, sizeof(nm));
@@ -1015,7 +1015,7 @@ static void renderFriendTradePick() {
   printT(T(S_SWIPE_R_BACK));
 }
 
-// una ficha (sin el dibujo): nombre y nivel debajo, o "?" si aun no se sabe
+// a card (without the drawing): name and level below, or "?" if not known yet
 static void fpTradeCard(int cx, const PetRec *r) {
   int x = cx - FPT_CARD_W / 2;
   gfx->fillRoundRect(x, FPT_CARD_Y, FPT_CARD_W, FPT_CARD_H, 14, UI_WHITE);
@@ -1056,11 +1056,11 @@ static void renderFriendTrade(uint32_t now) {
   bool sabe = fpTr.theirLen > 0 && (fpTr.st == TR_PAIR || fpTrDoneAt);
   PetRec mio = fpRecOf(fpTr.mineRec, fpTr.mineLen), suyo = fpRecOf(fpTr.theirRec, fpTr.theirLen);
   uint32_t t = fpTrDoneAt ? now - fpTrDoneAt : 0;
-  float f = fpTrDoneAt ? (t >= 1200 ? 1.0f : t / 1200.0f) : 0;  // la fiesta: los dos se cruzan
+  float f = fpTrDoneAt ? (t >= 1200 ? 1.0f : t / 1200.0f) : 0;  // the celebration: the two cross over
   bool cruzado = f >= 1.0f;
   fpTradeCard(xl, cruzado ? &suyo : &mio);
   fpTradeCard(xr, sabe ? (cruzado ? &mio : &suyo) : nullptr);
-  // flechas entre las dos fichas
+  // arrows between the two cards
   gfx->fillTriangle(CX - 12, 160, CX + 4, 150, CX + 4, 170, UI_INK);
   gfx->fillTriangle(CX + 12, 196, CX - 4, 186, CX - 4, 206, UI_INK);
   fpTradeThumb(mio, xl + (int)((xr - xl) * f));
@@ -1069,7 +1069,7 @@ static void renderFriendTrade(uint32_t now) {
     fpFireworks(CX, 190, t);
     return;
   }
-  if (fpTr.st == TR_PAIR && !fpTr.iOk) {  // los botones: si / no
+  if (fpTr.st == TR_PAIR && !fpTr.iOk) {  // the buttons: yes / no
     gfx->fillRoundRect(CX - 150, FPT_BTN_Y, 140, FPT_BTN_H, 14, UI_BAR_OK);
     gfx->fillRoundRect(CX + 10, FPT_BTN_Y, 140, FPT_BTN_H, 14, UI_BAR_BAD);
     gfx->setTextColor(UI_WHITE);
@@ -1095,7 +1095,7 @@ static void renderFriendTrade(uint32_t now) {
 void renderFriend() {
   uint32_t now = millis();
   switch (fpStage) {
-    case FP_PLAY: renderFriendPlay(now); wakeScreen(now); break;  // mirando no se atenua
+    case FP_PLAY: renderFriendPlay(now); wakeScreen(now); break;  // while watching it doesn't dim
     case FP_GIFT: renderFriendGift(); break;
     case FP_PHOTOS: renderFriendPhotos(); break;
     case FP_TRADE_PICK: renderFriendTradePick(); break;
@@ -1107,11 +1107,11 @@ void renderFriend() {
   gfx->flush();
 }
 
-// ---------- tocar ----------
+// ---------- touching ----------
 
 void friendTap(int16_t x, int16_t y) {
   uint32_t now = millis();
-  if (fpStage == FP_PLAY) {  // tocar a mi compañero (la mitad izquierda): si el otro tambien, chocan
+  if (fpStage == FP_PLAY) {  // touching my companion (the left half): if the other does too, they high five
     if (x < CX && y > 110 && y < PET_GROUND + 20) {
       linkSendGame(fpFi, FM_TAP, nullptr, 0, false);
       if (fpFive.tapMine(now)) fpHighFive(now);
@@ -1131,7 +1131,7 @@ void friendTap(int16_t x, int16_t y) {
     return;
   }
   if (fpStage == FP_PHOTOS) return;
-  if (fpStage == FP_TRADE_PICK) {  // una casilla de mi granja
+  if (fpStage == FP_TRADE_PICK) {  // a cell of my farm
     if (x < FPK_X0 || y < FPK_Y0) return;
     int c = (x - FPK_X0) / FPK_CELL, r = (y - FPK_Y0) / FPK_CELL;
     if (c > 2 || r > 2) return;
@@ -1139,7 +1139,7 @@ void friendTap(int16_t x, int16_t y) {
     if (idx < farmCount()) fpTrChoose(idx, now);
     return;
   }
-  if (fpStage == FP_TRADE) {  // si / no
+  if (fpStage == FP_TRADE) {  // yes / no
     if (fpTrDoneAt || fpTr.st != TR_PAIR || fpTr.iOk || y < FPT_BTN_Y || y > FPT_BTN_Y + FPT_BTN_H) return;
     if (x >= CX - 150 && x <= CX - 10) {
       fpIO.fi = fpTrFi;
@@ -1152,7 +1152,7 @@ void friendTap(int16_t x, int16_t y) {
     }
     return;
   }
-  // menu: 6 filas (las de actividades, mas juntas)
+  // menu: 6 rows (the activities ones, closer together)
   if (x < FP_ROW_X || x >= FP_ROW_X + FP_ROW_W || y < FPM_Y0) return;
   int row = (y - FPM_Y0) / FPM_STEP;
   if (row >= FPM_ROWS || y - FPM_Y0 - row * FPM_STEP > FPM_H) return;
@@ -1192,9 +1192,9 @@ void friendTap(int16_t x, int16_t y) {
 
 void friendSwipe(int dir) {
   if (fpStage == FP_TRADE_PICK) {
-    if (dir < 0) {  // izquierda: mas de la granja
+    if (dir < 0) {  // left: more of the farm
       fpTrPage = (uint8_t)((fpTrPage + 1) * 9 < farmCount() ? fpTrPage + 1 : 0);
-    } else {        // derecha: lo dejo (si estaba contestando, es un no)
+    } else {        // right: I leave it (if I was answering, it's a no)
       if (fpTr.st == TR_PICK) {
         fpTrCancel(FT_NO);
         toast(T(S_FR_TRADE_NO));
@@ -1204,7 +1204,7 @@ void friendSwipe(int dir) {
     return;
   }
   if (fpStage == FP_TRADE) {
-    if (dir <= 0 || fpTrDoneAt || fpTr.stored) return;  // guardando o de fiesta: se espera
+    if (dir <= 0 || fpTrDoneAt || fpTr.stored) return;  // saving or celebrating: wait
     if (fpTr.active()) {
       fpTrCancel(FT_NO);
       toast(T(S_FR_TRADE_NO));
@@ -1212,7 +1212,7 @@ void friendSwipe(int dir) {
     fpStage = FP_MENU;
     return;
   }
-  if (fpStage == FP_GIFT && dir < 0) {  // izquierda: mas objetos
+  if (fpStage == FP_GIFT && dir < 0) {  // left: more items
     uint8_t its[ITEM_COUNT];
     int n = fpGiftItems(its);
     fpGiftPage = (uint8_t)((fpGiftPage + 1) * 9 < n ? fpGiftPage + 1 : 0);
@@ -1229,10 +1229,10 @@ void friendSwipe(int dir) {
     return;
   }
   if (dir <= 0) return;
-  if (fpStage != FP_MENU) {  // a la derecha: al menu del amigo
+  if (fpStage != FP_MENU) {  // to the right: to the friend menu
     fpStage = FP_MENU;
     visitorPmd.unload();
     return;
   }
-  closeFriendMenu();  // y del menu, a "见面"
+  closeFriendMenu();  // and from the menu, to "见面"
 }
