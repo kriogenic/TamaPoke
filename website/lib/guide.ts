@@ -79,7 +79,7 @@ export const GUIDE: Chapter[] = [
         k: "links",
         items: [
           { t: t("Open the web installer", "打开网页安装器"), href: "/web/", local: true },
-          { t: t("Download the SD files", "下载 SD 卡文件"), href: "https://github.com/Mu-Muu/TamaPoke/releases/latest" },
+          { t: t("Download the SD files", "下载 SD 卡文件"), href: "https://github.com/kriogenic/TamaPoke/releases/latest" },
         ],
       },
       { k: "warn", t: t("The card must be **FAT32**. If the board can't read it, it carries on without the card and leaves it untouched: format it as FAT32 on a computer and copy the files again.", "卡要是 **FAT32** 格式。板子读不了这张卡时，会不用卡继续运行，也不会动卡里的东西。请在电脑上把它格式化成 FAT32，再重新放入文件。") },
@@ -571,7 +571,7 @@ export const GUIDE: Chapter[] = [
       { k: "p", t: t("With a Stack-chan or another xiaozhi voice assistant, the board can be asked how the pet is and told to feed it, play, bathe it or put it to bed. The setup is in the README.", "有 Stack-chan 或其他小智语音设备时，可以用语音问宠物的状态，让它吃饭、玩耍、洗澡或睡觉。设置方法见说明文档。") },
       {
         k: "links",
-        items: [{ t: t("Read the README on GitHub", "去 GitHub 看说明文档"), href: "https://github.com/Mu-Muu/TamaPoke#readme" }],
+        items: [{ t: t("Read the README on GitHub", "去 GitHub 看说明文档"), href: "https://github.com/kriogenic/TamaPoke#readme" }],
       },
       {
         k: "shots",

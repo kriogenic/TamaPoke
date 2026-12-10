@@ -11,8 +11,8 @@ export default function Footer() {
         <p>{t("foot_credits")}</p>
         <p>{t("foot_visits")}</p>
         <p>
-          <a className="text-white underline" href="https://github.com/Mu-Muu/TamaPoke">
-            github.com/Mu-Muu/TamaPoke
+          <a className="text-white underline" href="https://github.com/kriogenic/TamaPoke">
+            github.com/kriogenic/TamaPoke
           </a>
           {" · "}
           <a className="text-white underline" href="https://github.com/socquique/TamaPoke">

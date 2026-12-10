@@ -332,7 +332,7 @@ static int http(bool post, const String &url, const char *auth, const String &bo
   if (tls) sc.setInsecure();  // it doesn't matter who answers: the content is encrypted and signed
   HTTPClient h;
   h.setTimeout(8000);
-  h.setUserAgent("TamaPoke/2026.11 (+https://github.com/Mu-Muu/TamaPoke)");
+  h.setUserAgent("TamaPoke/2026.11 (+https://github.com/kriogenic/TamaPoke)");
   if (resp) h.useHTTP10(true);  // the response is read by hand (leerCuerpo): whole, no chunks
   if (!h.begin(tls ? (WiFiClient &)sc : pc, url)) return -1;
   if (auth && *auth) h.addHeader("X-Key", auth);

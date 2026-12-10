@@ -481,7 +481,7 @@ static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro
   HTTPClient http;
   http.useHTTP10(true);   // no "chunked": ArduinoJson reads straight from the stream
   // chess.com asks for the user-agent to say how to contact whoever made it (public API, since 2023)
-  http.setUserAgent("TamaPoke/2026.11 (+https://github.com/Mu-Muu/TamaPoke)");
+  http.setUserAgent("TamaPoke/2026.11 (+https://github.com/kriogenic/TamaPoke)");
   if (!http.begin(cliente, url)) return false;
   // only the server goes in the log: neither the query (the city, the coordinates) nor the path (chess.com's
   // carries the username)
