@@ -234,9 +234,9 @@ void pgpStatusLine(char *buf, int len) {
   uint8_t a[6];
   pgpBleAddr(a);
   snprintf(buf, len,
-           "PGO %s dev=%d catch=%d spin=%d links=%d done=%d adv=%d idle_left=%us "
+           "PGO %s dev=%d catch=%d spin=%d links=%d done=%d adv=%d adv_err=%d idle_left=%us "
            "mac=%02x:%02x:%02x:%02x:%02x:%02x heap=%u",
            ST[pgpState()], gDev, gCatch, gSpin, pgpBleLinks(), pgpBleConnected(),
-           pgpBleAdvertising(), (unsigned)(pgpIdleLeftMs(millis()) / 1000), a[0], a[1], a[2], a[3],
+           pgpBleAdvertising(), pgpBleAdvError(), (unsigned)(pgpIdleLeftMs(millis()) / 1000), a[0], a[1], a[2], a[3],
            a[4], a[5], (unsigned)ESP.getFreeHeap());
 }

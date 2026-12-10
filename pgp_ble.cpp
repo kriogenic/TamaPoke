@@ -4,6 +4,10 @@
 //
 // Threads: the GATT/GAP callbacks run in the NimBLE host task, button presses
 // in the esp_timer task; loop() only reads the event queue and the counters.
+//
+// Works with the cores' two NimBLE builds: 3.3.x (legacy advertising) and 4.x
+// (CONFIG_BT_NIMBLE_EXT_ADV=y, where the legacy ble_gap_adv_* calls only return
+// BLE_HS_ENOTSUP and the board would never advertise).
 #include "pgp_ble.h"
 
 #include <Arduino.h>
@@ -17,7 +21,6 @@
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
-#include "nimble/nimble_port_freertos.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
@@ -148,18 +151,63 @@ static void notify(uint16_t conn, uint16_t handle, const uint8_t *data, uint16_t
   if (om) ble_gatts_notify_custom(conn, handle, om);
 }
 
-static void advertiseIfNeeded() {
-  if (!gRunning || !gSynced) return;
-  if (gClients.done() >= gTarget || gClients.used() >= PGP_MAX_CONN) return;
-  if (ble_gap_adv_active()) return;
+#if MYNEWT_VAL(BLE_EXT_ADV)
+// extended-advertising build: instance 0 sends the same legacy ADV_IND as pgpemu
+#define PGP_ADV_INST 0
+static bool advActive() { return ble_gap_ext_adv_active(PGP_ADV_INST); }
+static void advStop() { ble_gap_ext_adv_stop(PGP_ADV_INST); }
+
+static int advStart() {
+  ble_gap_ext_adv_params p;
+  memset(&p, 0, sizeof(p));
+  p.connectable = 1;
+  p.scannable = 1;
+  p.legacy_pdu = 1;
+  p.own_addr_type = BLE_OWN_ADDR_PUBLIC;
+  p.primary_phy = BLE_HCI_LE_PHY_1M;
+  p.secondary_phy = BLE_HCI_LE_PHY_1M;
+  p.itvl_min = 0x20;
+  p.itvl_max = 0x40;
+  p.tx_power = 127;  // no preference
+  int rc = ble_gap_ext_adv_configure(PGP_ADV_INST, &p, nullptr, gapEvent, nullptr);
+  if (rc) return rc;
+  os_mbuf *adv = ble_hs_mbuf_from_flat(ADV_DATA, sizeof(ADV_DATA));
+  if (!adv) return BLE_HS_ENOMEM;
+  rc = ble_gap_ext_adv_set_data(PGP_ADV_INST, adv);
+  if (rc) return rc;
+  os_mbuf *rsp = ble_hs_mbuf_from_flat(SCAN_RSP, sizeof(SCAN_RSP));
+  if (!rsp) return BLE_HS_ENOMEM;
+  rc = ble_gap_ext_adv_rsp_set_data(PGP_ADV_INST, rsp);
+  if (rc) return rc;
+  return ble_gap_ext_adv_start(PGP_ADV_INST, 0, 0);
+}
+#else
+static bool advActive() { return ble_gap_adv_active(); }
+static void advStop() { ble_gap_adv_stop(); }
+
+static int advStart() {
+  ble_gap_adv_set_data(ADV_DATA, sizeof(ADV_DATA));
+  ble_gap_adv_rsp_set_data(SCAN_RSP, sizeof(SCAN_RSP));
   ble_gap_adv_params p;
   memset(&p, 0, sizeof(p));
   p.conn_mode = BLE_GAP_CONN_MODE_UND;
   p.disc_mode = BLE_GAP_DISC_MODE_GEN;
   p.itvl_min = 0x20;
   p.itvl_max = 0x40;
-  int rc = ble_gap_adv_start(BLE_OWN_ADDR_PUBLIC, nullptr, BLE_HS_FOREVER, &p, gapEvent, nullptr);
-  if (rc && rc != BLE_HS_EALREADY) log_e("pgp: adv start rc=%d", rc);
+  return ble_gap_adv_start(BLE_OWN_ADDR_PUBLIC, nullptr, BLE_HS_FOREVER, &p, gapEvent, nullptr);
+}
+#endif
+
+static volatile int gAdvErr = 0;  // last advertising error (0 = fine), for PGO STATUS
+
+static void advertiseIfNeeded() {
+  if (!gRunning || !gSynced) return;
+  if (gClients.done() >= gTarget || gClients.used() >= PGP_MAX_CONN) return;
+  if (advActive()) return;
+  int rc = advStart();
+  if (rc == BLE_HS_EALREADY) rc = 0;
+  gAdvErr = rc;
+  if (rc) log_e("pgp: adv start rc=%d", rc);
 }
 
 // ---- button presses --------------------------------------------------------
@@ -204,7 +252,7 @@ static int access(uint16_t conn, uint16_t attr, ble_gatt_access_ctxt *ctxt, void
   }
   if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return 0;
 
-  uint8_t buf[512];
+  static uint8_t buf[512];  // static: only the host task writes here, and its stack is small
   uint16_t len = 0;
   if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 
@@ -296,8 +344,6 @@ static void onSync() {
     log_e("pgp: BT address %02x:%02x:%02x:%02x:%02x:%02x is not the clone's", gAddr[0], gAddr[1],
           gAddr[2], gAddr[3], gAddr[4], gAddr[5]);
   ble_svc_gap_device_name_set(PGP_DEVICE_NAME);
-  ble_gap_adv_set_data(ADV_DATA, sizeof(ADV_DATA));
-  ble_gap_adv_rsp_set_data(SCAN_RSP, sizeof(SCAN_RSP));
   gSynced = true;
   advertiseIfNeeded();
 }
@@ -307,9 +353,16 @@ static void onReset(int reason) {
   log_w("pgp: host reset, reason=%d", reason);
 }
 
+// Our own host task instead of nimble_port_freertos_init(): that one takes its
+// stack from the core's sdkconfig (5120 on 3.3.x, only 4096 on 4.x), and the
+// certificate handshake runs in this task.
+#define PGP_HOST_STACK 6144
+static TaskHandle_t gHostTask = nullptr;
+
 static void hostTask(void *) {
   nimble_port_run();  // returns after nimble_port_stop()
-  nimble_port_freertos_deinit();
+  gHostTask = nullptr;
+  vTaskDelete(nullptr);
 }
 
 bool pgpBleStart(const PgpSecrets &s, uint8_t targetConns, bool autocatch, bool autospin) {
@@ -370,7 +423,14 @@ bool pgpBleStart(const PgpSecrets &s, uint8_t targetConns, bool autocatch, bool 
   ble_store_config_init();
 
   gRunning = true;
-  nimble_port_freertos_init(hostTask);
+  gAdvErr = 0;
+  if (xTaskCreatePinnedToCore(hostTask, "pgp_host", PGP_HOST_STACK, nullptr, configMAX_PRIORITIES - 4,
+                              &gHostTask, tskNO_AFFINITY) != pdPASS) {
+    log_e("pgp: host task failed");
+    gRunning = false;
+    nimble_port_deinit();
+    return false;
+  }
   return true;
 }
 
@@ -380,7 +440,7 @@ void pgpBleStop() {
   for (int i = 0; i < PGP_MAX_CONN; i++)
     if (gPressTimer[i]) esp_timer_stop(gPressTimer[i]);
   if (gSynced) {
-    ble_gap_adv_stop();
+    advStop();
     for (auto &c : gClients.c)
       if (c.used) ble_gap_terminate(c.conn, BLE_ERR_REM_USER_CONN_TERM);
   }
@@ -399,7 +459,8 @@ void pgpBleSetAuto(bool autocatch, bool autospin) {
 
 int pgpBleLinks() { return gClients.used(); }
 int pgpBleConnected() { return gClients.done(); }
-bool pgpBleAdvertising() { return gRunning && gSynced && ble_gap_adv_active(); }
+bool pgpBleAdvertising() { return gRunning && gSynced && advActive(); }
+int pgpBleAdvError() { return gAdvErr; }
 
 bool pgpBleTake(PgpBleEvent &e) { return gQueue && xQueueReceive(gQueue, &e, 0) == pdTRUE; }
 

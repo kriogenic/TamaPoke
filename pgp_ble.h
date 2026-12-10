@@ -20,6 +20,7 @@ void pgpBleSetAuto(bool autocatch, bool autospin);
 int pgpBleLinks();      // BLE connections (handshake or not)
 int pgpBleConnected();  // connections that finished the handshake
 bool pgpBleAdvertising();
+int pgpBleAdvError();    // last advertising start error (NimBLE rc), 0 = none
 
 bool pgpBleTake(PgpBleEvent &e);  // non-blocking
 
