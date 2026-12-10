@@ -31,7 +31,7 @@ if command -v cygpath >/dev/null; then
   WHOME=$(cygpath -m "$HOME"); WTMP=$(cygpath -m -l "$TMP")
   MAP="$MAP -ffile-prefix-map=$WHOME=/home/builder -ffile-prefix-map=$WTMP=/src"
   MAP="$MAP -ffile-prefix-map=$(cygpath -m -s "$TMP")=/src"
-  LOCAL+=("$WHOME" "$(cygpath -w "$HOME")" "$WTMP" "$(cygpath -w "$TMP")" "$(basename "$HOME")")
+  LOCAL+=("$WHOME" "$(cygpath -w "$HOME")" "$WTMP" "$(cygpath -w "$TMP")" "$(cygpath -m -s "$HOME")")
   NTMP=$WTMP
 fi
 # MSYS2_ARG_CONV_EXCL: Git Bash would otherwise turn the "=/home/builder" maps into Windows path lists
