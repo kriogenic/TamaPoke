@@ -27,3 +27,6 @@ config_private.h
 secrets.csv
 *secrets*.csv
 
+
+# local agent notes
+CLAUDE.md
