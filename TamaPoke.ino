@@ -58,7 +58,7 @@
 // Firmware version. Bump this number on every release (and manifest.json for
 // the web installer). Shown on the settings screen and over serial at boot.
 // this fork's version: the date it's published (the base is socquique's v1.18)
-#define FW_VERSION "2026.11.30"
+#define FW_VERSION "2026.12.11"
 // web installer build commit: tools/build_web.sh passes it with -DFW_BUILD; empty when building by hand
 #ifndef FW_BUILD
 #define FW_BUILD ""
