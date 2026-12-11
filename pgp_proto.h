@@ -11,9 +11,11 @@
 #define PGP_MAX_CONN 2           // phones served at once (NimBLE allows 3)
 #define PGP_IDLE_OFF_MS 300000UL // switch off after 5 min with no phone
 
-// one row of secrets.csv: name,mac,key,blob (hex)
+// one row of secrets.csv: name,icon,mac,key,blob (mac/key/blob in hex). The
+// older name,mac,key,blob (pgpemu's secrets_to_csv.py) reads as icon 0.
 struct PgpSecrets {
-  char name[PGP_NAME_LEN];
+  char name[PGP_NAME_LEN];  // only shown on the board
+  uint8_t icon;             // which advertised name (pgpIconName): the app's icon
   uint8_t mac[6];
   uint8_t key[PGP_KEY_LEN];
   uint8_t blob[PGP_BLOB_LEN];
@@ -29,6 +31,10 @@ enum PgpCsvKind : uint8_t {
 // before the first device row. out may be null to only classify the line.
 PgpCsvKind pgpCsvLine(char *line, bool firstLine, bool noRowsYet, PgpSecrets *out);
 bool pgpParseHex(const char *str, uint8_t *out, size_t len);
+
+// The names the app accepts; each shows a different device icon on the phone.
+#define PGP_ICON_COUNT 3
+const char *pgpIconName(uint8_t icon);  // out of range: icon 0
 
 // ---- LED patterns from the app ---------------------------------------------
 enum PgpEvent : uint8_t {

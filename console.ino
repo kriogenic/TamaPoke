@@ -619,7 +619,8 @@ void consolePgo(String a) {
     pgpSetEnabled(a == "ON");
   } else if (a.startsWith("DEV")) {
     int n = pgpDeviceCount();
-    for (int i = 0; i < n; i++) Serial.printf("  %d %s%s\n", i, pgpDeviceName(i), i == pgpDevice() ? " *" : "");
+    for (int i = 0; i < n; i++)
+      Serial.printf("  %d %s (as \"%s\")%s\n", i, pgpDeviceName(i), pgpDeviceAdvName(i), i == pgpDevice() ? " *" : "");
     a = a.substring(3);
     a.trim();
     if (a.length()) pgpSetDevice(a.toInt());

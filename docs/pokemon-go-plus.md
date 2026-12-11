@@ -19,16 +19,29 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
 ## Setup
 
 1. Put a file called **`secrets.csv`** in the root of the SD card, one device per
-   line, all in hex:
+   line:
 
    ```
-   name,mac,key,blob
+   name,icon,mac,key,blob
    ```
 
-   The MAC is 6 bytes, the key 16 and the blob 256. Lines starting with `#` and
-   a header line are skipped. It's the same file pgpemu uses: its
+   - **name** is your own label for the device (up to 15 characters). It only
+     shows on the board.
+   - **icon** picks the name the board broadcasts, which decides the icon the
+     Pokémon GO app shows for it:
+
+     | icon | Broadcast as |
+     |---|---|
+     | `0` | Pokemon GO Plus |
+     | `1` | EbisuEbisu test |
+     | `2` | Pokemon PBP (GO Plus +) |
+
+   - **mac**, **key** and **blob** are hex: 6, 16 and 256 bytes.
+
+   Lines starting with `#` and a header line are skipped. pgpemu's
    [`secrets_to_csv.py`](https://github.com/spezifisch/pgpemu) converts a
-   `secrets.yaml` dump into it.
+   `secrets.yaml` dump into the older `name,mac,key,blob` layout. That still
+   works and broadcasts as icon `0`.
 2. On the main screen, swipe **left** to the activities and tap **GO PLUS**.
 3. Tap the big **ON / OFF** toggle. The status line shows what it is doing:
    *Waiting for phone*, *Pairing...*, *Connected*.
@@ -104,7 +117,7 @@ At 115200 baud:
 |---|---|
 | `PGO STATUS` | state, device and today's counts |
 | `PGO ON` / `PGO OFF` | switch it on or off |
-| `PGO DEV [n]` | list devices in `secrets.csv`, or pick device `n` |
+| `PGO DEV [n]` | list devices in `secrets.csv` with the name each broadcasts, or pick device `n` |
 | `PGO IDLE s` | set the no-phone timeout in seconds, for testing (`0` = back to 5 min) |
 | `PGO CATCH 0\|1`, `PGO SPIN 0\|1` | the Catch and Spin switches |
 | `PGO PAGE` | open the GO PLUS page |

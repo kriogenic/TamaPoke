@@ -376,6 +376,53 @@ TEST(pgp, csv_good_row) {
   CHECK_EQ((int)s.blob[255], 0xff);
 }
 
+static std::string row5(const char *name, const char *icon) {
+  return std::string(name) + "," + icon + ",98:b6:e9:11:e1:46," + hex(16, 0x10) + "," + hex(256, 0);
+}
+
+TEST(pgp, csv_icon_column) {
+  for (int i = 0; i < PGP_ICON_COUNT; i++) {
+    char ic[2] = {(char)('0' + i), 0};
+    std::string line = row5("Mine", ic);
+    PgpSecrets s;
+    CHECK_EQ((int)pgpCsvLine(&line[0], false, true, &s), (int)PGP_CSV_ROW);
+    CHECK_STREQ(s.name, "Mine");
+    CHECK_EQ((int)s.icon, i);
+    CHECK_EQ((int)s.mac[0], 0x98);
+    CHECK_EQ((int)s.key[15], 0x1f);
+    CHECK_EQ((int)s.blob[255], 0xff);
+  }
+  std::string spaced = row5("Mine", " 2 ");
+  PgpSecrets s;
+  CHECK_EQ((int)pgpCsvLine(&spaced[0], false, true, &s), (int)PGP_CSV_ROW);
+  CHECK_EQ((int)s.icon, 2);
+  // the old four columns (pgpemu's secrets_to_csv.py) still read, as icon 0
+  std::string old = row("Old");
+  CHECK_EQ((int)pgpCsvLine(&old[0], false, true, &s), (int)PGP_CSV_ROW);
+  CHECK_EQ((int)s.icon, 0);
+  std::string header = "name,icon,mac,key,blob";
+  CHECK_EQ((int)pgpCsvLine(&header[0], true, true, nullptr), (int)PGP_CSV_SKIP);
+}
+
+TEST(pgp, csv_bad_icon) {
+  const char *bad[] = {"3", "9", "-1", "", "x", "01", "1.0"};
+  for (const char *b : bad) {
+    std::string line = row5("Mine", b);
+    CHECK_EQ((int)pgpCsvLine(&line[0], false, true, nullptr), (int)PGP_CSV_BAD);
+  }
+  std::string six = row5("Mine", "0") + ",extra";
+  CHECK_EQ((int)pgpCsvLine(&six[0], false, true, nullptr), (int)PGP_CSV_BAD);
+}
+
+TEST(pgp, icon_names) {
+  CHECK_STREQ(pgpIconName(0), "Pokemon GO Plus");
+  CHECK_STREQ(pgpIconName(1), "EbisuEbisu test");
+  CHECK_STREQ(pgpIconName(2), "Pokemon PBP");
+  CHECK_STREQ(pgpIconName(PGP_ICON_COUNT), "Pokemon GO Plus");  // out of range: the default
+  // each fits the 31-byte advert with the flags (3) and service data (7)
+  for (int i = 0; i < PGP_ICON_COUNT; i++) CHECK(strlen(pgpIconName(i)) + 2 <= 31 - 3 - 7);
+}
+
 TEST(pgp, csv_skips_bom_header_comments_blank) {
   std::string bomHeader = "\xEF\xBB\xBFname,mac,key,blob\r\n";
   CHECK_EQ((int)pgpCsvLine(&bomHeader[0], true, true, nullptr), (int)PGP_CSV_SKIP);

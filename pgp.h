@@ -42,6 +42,7 @@ void pgpSetAutoSpin(bool on);
 // devices in secrets.csv (names only); re-reads the card
 int pgpDeviceCount();
 const char *pgpDeviceName(int i);
+const char *pgpDeviceAdvName(int i);  // the name it broadcasts (icon column)
 int pgpDevice();
 void pgpSetDevice(int i);  // restarts the radio if it is on
 

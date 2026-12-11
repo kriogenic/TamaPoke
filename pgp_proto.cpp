@@ -51,18 +51,29 @@ PgpCsvKind pgpCsvLine(char *line, bool firstLine, bool noRowsYet, PgpSecrets *ou
   if (noRowsYet && strncasecmp(s, "name", 4) == 0 && (s[4] == ',' || isspace((unsigned char)s[4])))
     return PGP_CSV_SKIP;
 
-  char *f[4];
+  // name,icon,mac,key,blob or, without the icon, name,mac,key,blob
+  int commas = 0;
+  for (const char *c = s; *c; c++) commas += (*c == ',');
+  if (commas != 3 && commas != 4) return PGP_CSV_BAD;
+  const int nf = commas + 1;
+  char *f[5];
   char *p = s;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < nf; i++) {
     f[i] = p;
-    if (i < 3) {
+    if (i < nf - 1) {
       char *comma = strchr(p, ',');
-      if (!comma) return PGP_CSV_BAD;
       *comma = '\0';
       p = comma + 1;
     }
     f[i] = trim(f[i]);
   }
+  uint8_t icon = 0;
+  if (nf == 5) {
+    const char *ic = f[1];
+    if (!isdigit((unsigned char)ic[0]) || ic[1] != '\0' || ic[0] - '0' >= PGP_ICON_COUNT) return PGP_CSV_BAD;
+    icon = (uint8_t)(ic[0] - '0');
+  }
+  char **hexf = &f[nf - 3];  // mac, key, blob
 
   char *n = f[0];
   size_t nlen = strlen(n);
@@ -76,8 +87,9 @@ PgpCsvKind pgpCsvLine(char *line, bool firstLine, bool noRowsYet, PgpSecrets *ou
   PgpSecrets tmp;
   memset(&tmp, 0, sizeof(tmp));
   memcpy(tmp.name, n, nlen);
-  if (!pgpParseHex(f[1], tmp.mac, 6) || !pgpParseHex(f[2], tmp.key, PGP_KEY_LEN) ||
-      !pgpParseHex(f[3], tmp.blob, PGP_BLOB_LEN)) {
+  tmp.icon = icon;
+  if (!pgpParseHex(hexf[0], tmp.mac, 6) || !pgpParseHex(hexf[1], tmp.key, PGP_KEY_LEN) ||
+      !pgpParseHex(hexf[2], tmp.blob, PGP_BLOB_LEN)) {
     memset(&tmp, 0, sizeof(tmp));
     return PGP_CSV_BAD;
   }
@@ -85,6 +97,16 @@ PgpCsvKind pgpCsvLine(char *line, bool firstLine, bool noRowsYet, PgpSecrets *ou
   memset(&tmp, 0, sizeof(tmp));
   return PGP_CSV_ROW;
 }
+
+// Names the app accepts for an accessory; the index is the icon column of
+// secrets.csv. Each fits the 31-byte advert next to the flags and service data.
+static const char *const ICON_NAMES[PGP_ICON_COUNT] = {
+    "Pokemon GO Plus",  // 0
+    "EbisuEbisu test",  // 1
+    "Pokemon PBP",      // 2: GO Plus +
+};
+
+const char *pgpIconName(uint8_t icon) { return ICON_NAMES[icon < PGP_ICON_COUNT ? icon : 0]; }
 
 // ---- LED patterns -----------------------------------------------------------
 PgpDecision pgpDecodeLed(const uint8_t *buf, size_t len, bool autocatch, bool autospin) {

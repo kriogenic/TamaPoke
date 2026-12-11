@@ -30,14 +30,31 @@ extern "C" void ble_store_config_init(void);
 // is used (esp32-hal-bt.c: weak bleInUse). Without this nimble_port_init fails.
 extern "C" bool bleInUse(void) { return true; }
 
-static const char *PGP_DEVICE_NAME = "Pokemon GO Plus";
-
-// advertising exactly as pgpemu (pgp_gatts.c)
-static const uint8_t ADV_DATA[] = {
-    0x02, 0x01, 0x06,                                                         // flags
-    0x10, 0x09, 'P', 'o', 'k', 'e', 'm', 'o', 'n', ' ', 'G', 'O', ' ', 'P', 'l', 'u', 's',
-    0x06, 0x20, 0x62, 0x04, 0xC5, 0x21, 0x00};
+// advertising as pgpemu (pgp_gatts.c): flags, complete name, service data. The
+// name is the one the secrets.csv icon column picks (pgpIconName); the app
+// shows a different icon for each. Built in pgpBleStart.
+static const uint8_t ADV_HEAD[] = {0x02, 0x01, 0x06};                              // flags
+static const uint8_t ADV_TAIL[] = {0x06, 0x20, 0x62, 0x04, 0xC5, 0x21, 0x00};    // service data
+static uint8_t ADV_DATA[31];
+static uint8_t gAdvLen = 0;
 static const uint8_t SCAN_RSP[] = {0x02, 0x01, 0x06, 0x02, 0x0a, 0xeb, 0x03, 0x03, 0xFF, 0x00};
+
+static void buildAdv(uint8_t icon) {
+  const char *name = pgpIconName(icon);
+  size_t n = strlen(name);
+  const size_t room = sizeof(ADV_DATA) - sizeof(ADV_HEAD) - sizeof(ADV_TAIL) - 2;
+  if (n > room) n = room;  // the table's names all fit; never overflow anyway
+  uint8_t *p = ADV_DATA;
+  memcpy(p, ADV_HEAD, sizeof(ADV_HEAD));
+  p += sizeof(ADV_HEAD);
+  *p++ = (uint8_t)(n + 1);
+  *p++ = 0x09;  // complete local name
+  memcpy(p, name, n);
+  p += n;
+  memcpy(p, ADV_TAIL, sizeof(ADV_TAIL));
+  p += sizeof(ADV_TAIL);
+  gAdvLen = (uint8_t)(p - ADV_DATA);
+}
 
 // 128-bit UUIDs, little-endian (as stored by NimBLE and pgpemu)
 #define PGP_LED_UUID(last) {last, 0x9a, 0x93, 0xb9, 0xb5, 0x82, 0x4c, 0x5c, 0xa3, 0x63, 0xcb, 0x67, 0x62, 0x04, 0xc5, 0x21}
@@ -171,7 +188,7 @@ static int advStart() {
   p.tx_power = 127;  // no preference
   int rc = ble_gap_ext_adv_configure(PGP_ADV_INST, &p, nullptr, gapEvent, nullptr);
   if (rc) return rc;
-  os_mbuf *adv = ble_hs_mbuf_from_flat(ADV_DATA, sizeof(ADV_DATA));
+  os_mbuf *adv = ble_hs_mbuf_from_flat(ADV_DATA, gAdvLen);
   if (!adv) return BLE_HS_ENOMEM;
   rc = ble_gap_ext_adv_set_data(PGP_ADV_INST, adv);
   if (rc) return rc;
@@ -186,7 +203,7 @@ static bool advActive() { return ble_gap_adv_active(); }
 static void advStop() { ble_gap_adv_stop(); }
 
 static int advStart() {
-  ble_gap_adv_set_data(ADV_DATA, sizeof(ADV_DATA));
+  ble_gap_adv_set_data(ADV_DATA, gAdvLen);
   ble_gap_adv_rsp_set_data(SCAN_RSP, sizeof(SCAN_RSP));
   ble_gap_adv_params p;
   memset(&p, 0, sizeof(p));
@@ -343,7 +360,7 @@ static void onSync() {
   if (memcmp(gAddr, gSec.mac, 6) != 0)
     log_e("pgp: BT address %02x:%02x:%02x:%02x:%02x:%02x is not the clone's", gAddr[0], gAddr[1],
           gAddr[2], gAddr[3], gAddr[4], gAddr[5]);
-  ble_svc_gap_device_name_set(PGP_DEVICE_NAME);
+  ble_svc_gap_device_name_set(pgpIconName(gSec.icon));
   gSynced = true;
   advertiseIfNeeded();
 }
@@ -368,6 +385,7 @@ static void hostTask(void *) {
 bool pgpBleStart(const PgpSecrets &s, uint8_t targetConns, bool autocatch, bool autospin) {
   if (gRunning) return true;
   memcpy(&gSec, &s, sizeof(gSec));
+  buildAdv(gSec.icon);
   gClients.clear();
   gTarget = targetConns ? targetConns : 1;
   gCatch = autocatch;
@@ -418,7 +436,7 @@ bool pgpBleStart(const PgpSecrets &s, uint8_t targetConns, bool autocatch, bool 
     nimble_port_deinit();
     return false;
   }
-  ble_svc_gap_device_name_set(PGP_DEVICE_NAME);
+  ble_svc_gap_device_name_set(pgpIconName(gSec.icon));
   ble_att_set_preferred_mtu(500);
   ble_store_config_init();
 

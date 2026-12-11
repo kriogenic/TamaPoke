@@ -20,6 +20,7 @@ static uint32_t gIdleMs = PGP_IDLE_OFF_MS;
 static bool gAutoOffPending = false;
 
 static char gNames[PGP_MAX_DEVICES][PGP_NAME_LEN];
+static uint8_t gIcons[PGP_MAX_DEVICES];  // icon column: which name it advertises
 static int gNameCount = 0;
 
 static void saveBool(const char *k, bool v) {
@@ -65,6 +66,7 @@ static int readCsv(int slot, PgpSecrets *out, bool *found) {
     if (rows < PGP_MAX_DEVICES) {
       if (k == PGP_CSV_ROW) strlcpy(gNames[rows], row.name, PGP_NAME_LEN);
       else strlcpy(gNames[rows], "?", PGP_NAME_LEN);
+      gIcons[rows] = k == PGP_CSV_ROW ? row.icon : 0;
       gNameCount = rows + 1;
     }
     if (k == PGP_CSV_ROW && rows == slot && out) {
@@ -201,6 +203,7 @@ int pgpDeviceCount() {
 }
 
 const char *pgpDeviceName(int i) { return (i >= 0 && i < gNameCount) ? gNames[i] : ""; }
+const char *pgpDeviceAdvName(int i) { return pgpIconName((i >= 0 && i < gNameCount) ? gIcons[i] : 0); }
 
 int pgpDevice() { return gDev; }
 
