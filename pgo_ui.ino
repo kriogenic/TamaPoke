@@ -107,14 +107,17 @@ void pgoTick(uint32_t now) {
   }
 }
 
-// on the main screen, while it's on: the ball and a dot (green = phone connected)
-void drawPgoBadge() {
-  if (!pgpEnabled()) return;
-  drawMap(SPR_ICON_PGO, 16, 88, 160, 2, false);
+// in the top status row (render.ino drawStatusRow) while it's on: the ball with a dot on its
+// corner (green = phone connected, yellow = waiting or pairing, red = failed)
+#define PGO_STATUS_W 20
+int pgoStatusW() { return pgpEnabled() ? PGO_STATUS_W : 0; }
+
+void drawPgoStatus(int x, int y) {
+  drawMap(SPR_ICON_PGO, 16, x, y, 1, false);
   PgpState st = pgpState();
   uint16_t c = st == PGP_ST_CONNECTED ? UI_BAR_OK : st >= PGP_ST_WAITING ? UI_BAR_WARN : UI_BAR_BAD;
-  gfx->fillCircle(122, 164, 6, c);
-  gfx->drawCircle(122, 164, 6, UI_INK);
+  gfx->fillCircle(x + 15, y + 13, 4, c);
+  gfx->drawCircle(x + 15, y + 13, 4, UI_INK);
 }
 
 // ---------- the page ----------

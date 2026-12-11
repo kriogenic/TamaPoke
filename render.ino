@@ -161,7 +161,6 @@ bool render() {
     printT("Zz");
   }
   if (pet.sick && !pet.isEgg() && !pet.ceremony) drawMap(SPR_ICON_PILL, 16, 112, 118, 2, false);
-  drawPgoBadge();  // Pokemon GO Plus on (pgo_ui.ino)
 
   // long press in progress: ring that fills up to 3 s
   if (wasPressed && holdOnPet() && millis() - tStart > 500) {
@@ -352,7 +351,7 @@ static void drawClover(int cx, int cy, bool won) {
   gfx->fillCircle(cx, cy, 2, won ? UI_BAR_WARN : C565(0x3c, 0x8a, 0x4c));
 }
 
-// top row: streak (flame), temperature, battery and points, all centred together. At the top
+// top row: GO Plus (while it's on), streak (flame), temperature, battery and points, all centred together. At the top
 // the round screen is narrow: with the flame apart (on the 2nd row) it overlapped the name
 static void drawStatusRow() {
   char rs[6] = "", ts[8] = "", ps[12];
@@ -362,9 +361,13 @@ static void drawStatusRow() {
   snprintf(ps, sizeof(ps), "%ld", (long)pet.points);
   setSize(2);
   int wr = rs[0] ? 18 + textW(rs, 2) : 0, wt = ts[0] ? textW(ts, 2) + 8 : 0;
-  int wb = batPercent() >= 0 ? 27 : 0, wp = 18 + textW(ps, 2), gap = 10;
-  int total = wp + (wr ? wr + gap : 0) + (wt ? wt + gap : 0) + (wb ? wb + gap : 0);
+  int wb = batPercent() >= 0 ? 27 : 0, wp = 18 + textW(ps, 2), wg = pgoStatusW(), gap = 10;
+  int total = wp + (wg ? wg + gap : 0) + (wr ? wr + gap : 0) + (wt ? wt + gap : 0) + (wb ? wb + gap : 0);
   int x = CX - total / 2, y = STATUS_Y;
+  if (wg) {
+    drawPgoStatus(x, y);  // pgo_ui.ino
+    x += wg + gap;
+  }
   if (wr) {
     gfx->fillTriangle(x + 8, y - 2, x + 1, y + 15, x + 15, y + 15, UI_BAR_BAD);
     gfx->fillTriangle(x + 8, y + 5, x + 4, y + 15, x + 12, y + 15, UI_BAR_WARN);
