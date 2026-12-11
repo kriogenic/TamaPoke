@@ -6,8 +6,8 @@ import { useT } from "@/lib/state";
 
 const MAKERWORLD = "https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi";
 const WAVESHARE = "https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75";
-const SD_ZIP = "https://github.com/Mu-Muu/TamaPoke/releases/latest/download/tamapoke-sd.zip";
-const GITHUB = "https://github.com/Mu-Muu/TamaPoke";
+const SD_ZIP = "https://github.com/kriogenic/TamaPoke/releases/latest/download/tamapoke-sd.zip";
+const GITHUB = "https://github.com/kriogenic/TamaPoke";
 
 // The clip of the real board. Nothing of it is fetched until it comes on screen
 // (the poster aside); it plays only while visible.

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <time.h>
 
-// dias desde 1970-01-01 (H. Hinnant, days_from_civil)
+// days since 1970-01-01 (H. Hinnant, days_from_civil)
 static int64_t daysFromCivil(int y, unsigned m, unsigned d) {
   y -= m <= 2;
   const int era = (y >= 0 ? y : y - 399) / 400;
@@ -22,9 +22,9 @@ bool localIsDst(uint32_t utc) {
   struct tm tm;
   gmtime_r(&t, &tm);
   int y = tm.tm_year + 1900;
-  int ini = 8 + (7 - holWeekday(y, 3, 8)) % 7;   // 2o domingo de marzo (el primero >= 8)
-  int fin = 1 + (7 - holWeekday(y, 11, 1)) % 7;  // 1er domingo de noviembre
-  // a las 2:00 locales: en UTC, 2 - desfase normal al empezar y 2 - (desfase + 1) al acabar
+  int ini = 8 + (7 - holWeekday(y, 3, 8)) % 7;   // 2nd Sunday of March (the first >= 8)
+  int fin = 1 + (7 - holWeekday(y, 11, 1)) % 7;  // 1st Sunday of November
+  // at 2:00 local: in UTC, 2 - normal offset at the start and 2 - (offset + 1) at the end
   return utc >= utcAt(y, 3, ini, 2 - TZ_STD_OFFSET_H) && utc < utcAt(y, 11, fin, 1 - TZ_STD_OFFSET_H);
 #else
   (void)utc;
@@ -32,7 +32,7 @@ bool localIsDst(uint32_t utc) {
 #endif
 }
 
-// lo escribe la tarea de red y lo leen las dos: 32 bits, se lee y se escribe de una vez
+// written by the network task and read by both: 32 bits, read and written in one go
 #define SIN_CIUDAD INT32_MIN
 static volatile int32_t gCiudad = SIN_CIUDAD;
 

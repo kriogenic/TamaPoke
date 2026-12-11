@@ -1,10 +1,11 @@
-// Tests de la logica de la mascota (pet.cpp) sobre los shims del host.
+// Tests of the pet logic (pet.cpp) over the host shims.
 #include "framework.h"
 #include "shim/Arduino.h"
 #include "../pet.h"
 #include "../dex.h"
 #include "../regions.h"
 #include "../fun.h"
+#include "../pgp_proto.h"
 #include <string.h>
 #include <set>
 
@@ -16,7 +17,7 @@ static void advance(Pet &p, uint32_t minutes) {
   }
 }
 
-// mascota recien eclosionada de la especie pedida, con la NVS limpia
+// freshly hatched pet of the requested species, with a clean NVS
 static void makePet(Pet &p, int16_t dex) {
   mockNvsReset();
   mockSetMillis(0);
@@ -24,15 +25,15 @@ static void makePet(Pet &p, int16_t dex) {
   if (p.awaitingStarter()) p.chooseStarter(dex);
   p.eggTap();
   p.eggTap();
-  p.eggTap();  // 3 toques = eclosion inmediata
-  p.nature = NAT_EASY;  // el caracter se sortea: aqui sin manias, para medir lo de base
+  p.eggTap();  // 3 taps = immediate hatching
+  p.nature = NAT_EASY;  // the personality is drawn: here without quirks, to measure the base
 }
 
 static void setStats(Pet &p, uint8_t f, uint8_t j, uint8_t e, uint8_t h) {
   p.fullness = f; p.joy = j; p.energy = e; p.hygiene = h;
 }
 
-// ---------------------------------------------------------------- huevo
+// ---------------------------------------------------------------- egg
 TEST(egg, primera_partida_pide_inicial) {
   mockNvsReset();
   Pet p;
@@ -44,15 +45,15 @@ TEST(egg, primera_partida_pide_inicial) {
   CHECK_EQ(p.ageMinutes, (uint32_t)0);
 }
 
-// regresion v1.3: el huevo eclosionaba solo a los 3 min mientras el jugador
-// aun estaba eligiendo inicial, y se perdia la eleccion
+// v1.3 regression: the egg hatched by itself after 3 min while the player
+// was still choosing a starter, and the choice was lost
 TEST(egg, no_eclosiona_mientras_se_elige_inicial) {
   mockNvsReset();
   Pet p;
   p.begin();
   CHECK(p.awaitingStarter());
-  advance(p, 600);  // 10 horas de juego
-  CHECK_MSG(p.isEgg(), "el huevo NO debe eclosionar durante la eleccion");
+  advance(p, 600);  // 10 hours of play
+  CHECK_MSG(p.isEgg(), "the egg must NOT hatch during the choice");
   CHECK_EQ(p.ageMinutes, (uint32_t)0);
   p.chooseStarter(7);
   CHECK(!p.awaitingStarter());
@@ -100,7 +101,7 @@ TEST(egg, eclosionar_sortea_genes_y_resetea_al_individuo) {
   CHECK_EQ(p.trSpe, (uint8_t)0);
   CHECK_EQ(p.bond, (uint8_t)0);
   CHECK_STREQ(p.nick, "");
-  CHECK_MSG(p.isRegistered(4), "criar = registrar en la pokedex");
+  CHECK_MSG(p.isRegistered(4), "raising = registering in the pokedex");
   CHECK_EQ(p.registeredCount(), (uint16_t)1);
 }
 
@@ -120,8 +121,8 @@ TEST(egg, rareza_del_huevo_es_valida) {
   CHECK_RANGE(p.eggRarity(), (uint8_t)R_COMUN, (uint8_t)R_LEGENDARIO);
 }
 
-// ---------------------------------------------------------------- comida
-// una sola baya, sin gustos: +25 de comida y nada mas
+// ---------------------------------------------------------------- food
+// a single berry, no tastes: +25 food and nothing else
 TEST(feed, baya_sube_25_y_topa_en_100) {
   Pet p;
   makePet(p, 4);
@@ -132,7 +133,7 @@ TEST(feed, baya_sube_25_y_topa_en_100) {
   CHECK_EQ(p.joy, (uint8_t)50);
   CHECK(p.eating());
   p.feed();
-  CHECK_EQ(p.fullness, (uint8_t)100);  // 100 en vez de 105
+  CHECK_EQ(p.fullness, (uint8_t)100);  // 100 instead of 105
 }
 
 TEST(feed, chuche_engorda) {
@@ -152,7 +153,7 @@ TEST(feed, dormido_o_huevo_no_come) {
   Pet p;
   makePet(p, 4);
   p.fullness = 40;
-  p.toggleLight();  // a dormir
+  p.toggleLight();  // to sleep
   CHECK(p.sleeping);
   p.feed();
   p.feedCandy();
@@ -173,7 +174,7 @@ TEST(tick, despierto_baja_comida_2_y_energia_1_por_minuto) {
   makePet(p, 4);
   setStats(p, 100, 100, 100, 100);
   p.poops = 0;
-  mockForceRandom(99);  // random(100) < 15 falso: sin cacas
+  mockForceRandom(99);  // random(100) < 15 false: no poops
   advance(p, 10);
   mockClearForcedRandom();
   CHECK_EQ(p.fullness, (uint8_t)80);
@@ -201,12 +202,12 @@ TEST(tick, dormir_recupera_energia_con_suelos) {
   setStats(p, 100, 100, 10, 100);
   p.toggleLight();
   advance(p, 20);
-  CHECK_MSG(p.energy == 100, "durmiendo la energia sube 6/min hasta 100");
-  CHECK_MSG(p.fullness > 80, "durmiendo el hambre baja ~4x mas lento");
-  advance(p, 2000);  // dormir muchisimo: los suelos protegen
-  CHECK_MSG(p.fullness >= 30, "suelo de comida durmiendo = 30");
-  CHECK_MSG(p.joy >= 35, "suelo de felicidad durmiendo = 35");
-  CHECK_MSG(p.hygiene >= 45, "suelo de higiene durmiendo = 45");
+  CHECK_MSG(p.energy == 100, "while sleeping energy rises 6/min up to 100");
+  CHECK_MSG(p.fullness > 80, "while sleeping hunger drops ~4x slower");
+  advance(p, 2000);  // sleeping a lot: the floors protect
+  CHECK_MSG(p.fullness >= 30, "food floor while sleeping = 30");
+  CHECK_MSG(p.joy >= 35, "happiness floor while sleeping = 35");
+  CHECK_MSG(p.hygiene >= 45, "hygiene floor while sleeping = 45");
   CHECK_EQ(p.careMistakes, (uint8_t)0);
 }
 
@@ -218,7 +219,7 @@ TEST(tick, los_descuidos_topan_en_255) {
   advance(p, 1);
   CHECK_EQ(p.careMistakes, (uint8_t)255);
   advance(p, 61);
-  CHECK_MSG(p.careMistakes == 255, "uint8_t: sin tope volvia a 0 y borraba todos los descuidos");
+  CHECK_MSG(p.careMistakes == 255, "uint8_t: without a cap it went back to 0 and erased every care mistake");
 }
 
 TEST(tick, sobrepeso_se_quema_solo) {
@@ -226,7 +227,7 @@ TEST(tick, sobrepeso_se_quema_solo) {
   makePet(p, 4);
   p.weight = 30;
   advance(p, 30);
-  CHECK_EQ(p.weight, (uint8_t)20);  // -1 cada 3 minutos
+  CHECK_EQ(p.weight, (uint8_t)20);  // -1 every 3 minutes
 }
 
 TEST(tick, descuido_cuenta_una_vez_por_hora) {
@@ -236,13 +237,13 @@ TEST(tick, descuido_cuenta_una_vez_por_hora) {
   advance(p, 1);
   CHECK_EQ(p.careMistakes, (uint8_t)1);
   advance(p, 50);
-  CHECK_MSG(p.careMistakes == 1, "el enfriamiento evita contar el mismo descuido cada minuto");
+  CHECK_MSG(p.careMistakes == 1, "the cooldown avoids counting the same care mistake every minute");
   advance(p, 11);
   CHECK_EQ(p.careMistakes, (uint8_t)2);
 }
 
-// regresion v1.4: el descuido restaba 3 de vinculo cada 30 min y era imposible
-// recuperarlo; ahora resta 1 y nunca lo deja en 0
+// v1.4 regression: a care mistake took 3 bond every 30 min and it was impossible
+// to recover; now it takes 1 and never leaves it at 0
 TEST(tick, descuido_enfria_el_vinculo_sin_arrasarlo) {
   Pet p;
   makePet(p, 4);
@@ -252,26 +253,26 @@ TEST(tick, descuido_enfria_el_vinculo_sin_arrasarlo) {
   CHECK_EQ(p.bond, (uint8_t)49);
   p.bond = 1;
   advance(p, 61);
-  CHECK_MSG(p.bond == 1, "el vinculo no cae por debajo de 1");
+  CHECK_MSG(p.bond == 1, "the bond doesn't fall below 1");
 }
 
 TEST(tick, buen_cuidado_3h_forja_resistencia) {
   Pet p;
   makePet(p, 4);
   CHECK_EQ(p.trDef, (uint8_t)0);
-  for (int h = 0; h < RES_GROW_MIN; h++) {  // mantener todo >= 40 durante 3 h
+  for (int h = 0; h < RES_GROW_MIN; h++) {  // keep everything >= 40 for 3 h
     setStats(p, 100, 100, 100, 100);
     advance(p, 1);
   }
   CHECK_EQ(p.trDef, (uint8_t)1);
 }
 
-// issue #8: con la pantalla apagada (boton o apagado solo a los 5 min con bateria) se echa una
-// siesta, pero de dia la racha de buen cuidado sigue contando (antes se paraba)
+// issue #8: with the screen off (button, or off by itself after 5 min on battery) it takes a
+// nap, but during the day the good care streak keeps counting (before, it stopped)
 TEST(tick, la_resistencia_sigue_con_la_pantalla_apagada_de_dia) {
   Pet p;
   makePet(p, 4);
-  p.lastSeenEpoch = 1000u * 86400 + 15 * 3600;  // las 3 de la tarde
+  p.lastSeenEpoch = 1000u * 86400 + 15 * 3600;  // 3 in the afternoon
   p.screenNap(true);
   for (int m = 0; m < RES_GROW_MIN; m++) {
     setStats(p, 100, 100, 100, 100);
@@ -281,7 +282,7 @@ TEST(tick, la_resistencia_sigue_con_la_pantalla_apagada_de_dia) {
   CHECK_EQ(p.trDef, (uint8_t)1);
 }
 
-// dormir de verdad (luz apagada, o de noche) sigue siendo una pausa
+// sleeping for real (light off, or at night) is still a pause
 TEST(tick, dormido_de_verdad_la_resistencia_espera) {
   Pet p;
   makePet(p, 4);
@@ -294,7 +295,7 @@ TEST(tick, dormido_de_verdad_la_resistencia_espera) {
   CHECK_EQ(p.trDef, (uint8_t)0);
   Pet q;
   makePet(q, 4);
-  q.lastSeenEpoch = 1000u * 86400 + 2 * 3600;  // las 2 de la madrugada
+  q.lastSeenEpoch = 1000u * 86400 + 2 * 3600;  // 2 in the morning
   q.screenNap(true);
   for (int m = 0; m < RES_GROW_MIN; m++) {
     setStats(q, 100, 100, 100, 100);
@@ -303,50 +304,50 @@ TEST(tick, dormido_de_verdad_la_resistencia_espera) {
   CHECK_EQ(q.trDef, (uint8_t)0);
 }
 
-// la racha se guarda: un reinicio (corte, reflasheo) no la tira
+// the streak is saved: a reboot (power cut, reflash) doesn't throw it away
 TEST(tick, la_racha_de_resistencia_sobrevive_a_un_reinicio) {
   Pet p;
   makePet(p, 4);
-  for (int m = 0; m < 120; m++) {  // 2 h (se guarda cada 5 min, cuando el loop vuelca)
+  for (int m = 0; m < 120; m++) {  // 2 h (it's saved every 5 min, when the loop flushes)
     setStats(p, 100, 100, 100, 100);
     advance(p, 1);
     p.flushSave();
   }
   Pet q;
   q.begin();
-  for (int m = 0; m < RES_GROW_MIN - 120; m++) {  // la hora que falta
+  for (int m = 0; m < RES_GROW_MIN - 120; m++) {  // the remaining hour
     setStats(q, 100, 100, 100, 100);
     advance(q, 1);
   }
   CHECK_EQ(q.trDef, (uint8_t)1);
 }
 
-// ---------------------------------------------------------------- niveles
-// El nivel va con la evolucion (issue #8: un Bulbasaur de nivel 70 sin evolucionar no tenia
-// sentido): en cada etapa sube hasta el nivel de evolucion de la especie (el de los juegos)
-// justo cuando le toca evolucionar; despues, y en las formas finales, +1 cada 4 h hasta el 100.
+// ---------------------------------------------------------------- levels
+// The level goes with evolution (issue #8: a level 70 Bulbasaur that hadn't evolved made no
+// sense): in each stage it rises up to the species' evolution level (the one from the games)
+// just when it's due to evolve; afterwards, and in final forms, +1 every 4 h up to 100.
 TEST(level, llega_al_nivel_de_evolucion_cuando_toca_evolucionar) {
-  CHECK_EQ(levelOf(1, 0, 0), (uint16_t)1);                    // Bulbasaur evoluciona al 16
+  CHECK_EQ(levelOf(1, 0, 0), (uint16_t)1);                    // Bulbasaur evolves at 16
   CHECK_EQ(levelOf(1, 0, EVO1_AGE_MIN - 1), (uint16_t)15);
   CHECK_EQ(levelOf(1, 0, EVO1_AGE_MIN), (uint16_t)16);
-  CHECK_EQ(levelOf(2, 1, EVO1_AGE_MIN), (uint16_t)16);        // Ivysaur: del 16 al 32 en 2 dias
+  CHECK_EQ(levelOf(2, 1, EVO1_AGE_MIN), (uint16_t)16);        // Ivysaur: from 16 to 32 in 2 days
   CHECK_EQ(levelOf(2, 1, EVO2_AGE_MIN), (uint16_t)32);
-  CHECK_EQ(levelOf(3, 2, EVO2_AGE_MIN), (uint16_t)32);        // Venusaur, forma final
+  CHECK_EQ(levelOf(3, 2, EVO2_AGE_MIN), (uint16_t)32);        // Venusaur, final form
   CHECK_EQ(levelOf(3, 2, EVO2_AGE_MIN + LEVEL_SLOW_MIN), (uint16_t)33);
-  CHECK_EQ(levelOf(3, 2, FAREWELL_AGE_MIN), (uint16_t)44);     // a los 7 dias, al despedirse
-  // sin evolucionar a su hora (descuidos, "mantener forma"): sigue subiendo despacio
+  CHECK_EQ(levelOf(3, 2, FAREWELL_AGE_MIN), (uint16_t)44);     // at 7 days, when saying goodbye
+  // not evolving on time (care mistakes, "keep form"): it keeps rising slowly
   CHECK_EQ(levelOf(1, 0, EVO1_AGE_MIN + 2 * LEVEL_SLOW_MIN), (uint16_t)18);
-  // los que no evolucionan nunca (Mewtwo): +1 cada 4 h desde el 1, con tope en el 100
+  // the ones that never evolve (Mewtwo): +1 every 4 h from 1, capped at 100
   CHECK_EQ(levelOf(150, 0, 71 * 60), (uint16_t)18);
   CHECK_EQ(levelOf(150, 0, 400u * 24 * 60), (uint16_t)LEVEL_MAX);
-  // ageForLevel: la primera edad con ese nivel
+  // ageForLevel: the first age with that level
   CHECK_EQ(ageForLevel(150, 0, 2), (uint32_t)LEVEL_SLOW_MIN);
   CHECK_EQ(levelOf(1, 0, ageForLevel(1, 0, 10)), (uint16_t)10);
   CHECK_EQ(levelOf(1, 0, ageForLevel(1, 0, 10) - 1), (uint16_t)9);
 }
 
-// en ninguna especie ni etapa baja al crecer, y al evolucionar a su hora la forma nueva empieza
-// donde acabo la anterior
+// in no species or stage does it drop while growing, and when evolving on time the new form starts
+// where the previous one ended
 TEST(level, nunca_baja_con_la_edad_ni_al_evolucionar_a_su_hora) {
   static const uint32_t T[3] = { EVO1_AGE_MIN, EVO2_AGE_MIN, EVO3_AGE_MIN };
   int fallos = 0;
@@ -356,7 +357,7 @@ TEST(level, nunca_baja_con_la_edad_ni_al_evolucionar_a_su_hora) {
       for (uint32_t m = 0; m <= 12u * 24 * 60; m += 30) {
         uint16_t l = levelOf(d, k, m);
         if (l < antes || l < 1 || l > LEVEL_MAX) {
-          CHECK_MSG(false, std::string("baja o se sale: ") + DEX_TBL[d].name);
+          CHECK_MSG(false, std::string("drops or goes out of range: ") + DEX_TBL[d].name);
           fallos++;
           break;
         }
@@ -369,22 +370,22 @@ TEST(level, nunca_baja_con_la_edad_ni_al_evolucionar_a_su_hora) {
         if (DEX_BRANCHES[i].from == d) sig[n++] = DEX_BRANCHES[i].to;
       for (int i = 0; i < n && k < 2; i++)
         if (levelOf(sig[i], k + 1, T[k]) < levelOf(d, k, T[k]) && levelOf(d, k, T[k]) == DEX_TBL[d].evolveLevel) {
-          CHECK_MSG(false, std::string("baja al evolucionar: ") + DEX_TBL[d].name);
+          CHECK_MSG(false, std::string("drops when evolving: ") + DEX_TBL[d].name);
           fallos++;
         }
     }
   }
-  // del huevo empieza en el 1 aunque la especie tenga forma anterior (Pichu -> Pikachu)
+  // from the egg it starts at 1 even if the species has a previous form (Pichu -> Pikachu)
   CHECK_EQ(levelOf(25, 0, 0), (uint16_t)1);
   CHECK_EQ(levelOf(25, 1, EVO1_AGE_MIN), (uint16_t)DEX_TBL[172].evolveLevel);
 }
 
-// evolucionar tarde (Caterpie al 7 y Metapod al 10: una etapa lenta) o con la pocion: el
-// nivel no baja nunca, y el suelo se guarda
+// evolving late (Caterpie at 7 and Metapod at 10: a slow stage) or with the potion: the
+// level never drops, and the floor is saved
 TEST(level, al_evolucionar_tarde_o_con_pocion_no_baja) {
   Pet p;
   makePet(p, 10);  // Caterpie
-  p.ageMinutes = EVO1_AGE_MIN + 24 * 60;  // un dia tarde
+  p.ageMinutes = EVO1_AGE_MIN + 24 * 60;  // a day late
   setStats(p, 100, 100, 100, 100);
   uint16_t antes = p.level();
   CHECK_EQ(antes, (uint16_t)13);
@@ -396,17 +397,17 @@ TEST(level, al_evolucionar_tarde_o_con_pocion_no_baja) {
   q.begin();
   CHECK_EQ(q.level(), p.level());
   Pet r;
-  makePet(r, 1);  // Bulbasaur, con un dia y la pocion de evolucion
+  makePet(r, 1);  // Bulbasaur, one day old and with the evolution potion
   r.ageMinutes = 24 * 60;
   r.bag[ITEM_POTION_EVO] = 1;
   CHECK(r.useEvoPotion());
   setStats(r, 100, 100, 100, 100);
   r.evolve();
   CHECK_EQ(r.speciesId, (int16_t)2);
-  CHECK_EQ(r.level(), (uint16_t)16);  // salta al nivel con el que Bulbasaur evoluciona
+  CHECK_EQ(r.level(), (uint16_t)16);  // jumps to the level Bulbasaur evolves at
 }
 
-// la barra de la ficha: minutos dentro del nivel y cuanto dura
+// the card's bar: minutes into the level and how long it lasts
 TEST(level, la_barra_del_siguiente_nivel) {
   Pet p;
   makePet(p, 150);
@@ -417,7 +418,7 @@ TEST(level, la_barra_del_siguiente_nivel) {
   CHECK_EQ(tramo, (uint32_t)LEVEL_SLOW_MIN);
 }
 
-// ---------------------------------------------------------------- evolucion
+// ---------------------------------------------------------------- evolution
 TEST(evolve, la_primera_a_los_3_dias_y_con_buen_cuidado) {
   Pet p;
   makePet(p, 4);  // CHARMANDER
@@ -425,7 +426,7 @@ TEST(evolve, la_primera_a_los_3_dias_y_con_buen_cuidado) {
   CHECK(!p.canEvolveNow());
   p.ageMinutes = EVO1_AGE_MIN;
   CHECK(p.canEvolveNow());
-  p.fullness = 39;  // una barra por debajo de 40 lo bloquea
+  p.fullness = 39;  // one bar below 40 blocks it
   CHECK(!p.canEvolveNow());
   p.fullness = 40;
   CHECK(p.canEvolveNow());
@@ -450,7 +451,7 @@ TEST(evolve, la_segunda_a_los_5_dias) {
 
 TEST(evolve, el_que_nace_ya_evolucionado_cuenta_desde_su_primera) {
   Pet p;
-  makePet(p, 25);  // PIKACHU salido del huevo: su 1a evolucion, a los 3 dias
+  makePet(p, 25);  // PIKACHU hatched from the egg: its 1st evolution, at 3 days
   p.ageMinutes = EVO1_AGE_MIN;
   CHECK(p.canEvolveNow());
 }
@@ -470,7 +471,7 @@ TEST(evolve, muchos_descuidos_no_adelantan_la_evolucion) {
   makePet(p, 4);
   p.careMistakes = 250;
   p.ageMinutes = EVO1_AGE_MIN;
-  CHECK_MSG(!p.canEvolveNow(), "con 250 descuidos aun le falta");
+  CHECK_MSG(!p.canEvolveNow(), "with 250 care mistakes it still has a way to go");
 }
 
 TEST(evolve, la_pocion_deja_evolucionar_ya_y_no_se_gasta_si_no_sirve) {
@@ -485,17 +486,17 @@ TEST(evolve, la_pocion_deja_evolucionar_ya_y_no_se_gasta_si_no_sirve) {
   CHECK(p.wantEvolveButton());
   p.evolve();
   CHECK_EQ(p.speciesId, (int16_t)5);
-  CHECK(!p.evoBoost);  // gastada en esta evolucion
-  // la siguiente vuelve a esperar sus 5 dias
+  CHECK(!p.evoBoost);  // used up in this evolution
+  // the next one waits its 5 days again
   mockAdvanceMillis(EVOLVE_ANIM_MS + 1);
   CHECK(!p.canEvolveNow());
 
   p.bag[ITEM_POTION_EVO] = 1;
-  p.ageMinutes = EVO2_AGE_MIN;  // ya puede: no hace falta
+  p.ageMinutes = EVO2_AGE_MIN;  // it already can: not needed
   CHECK(!p.useEvoPotion());
   CHECK_EQ(p.bag[ITEM_POTION_EVO], (uint16_t)1);
   Pet f;
-  makePet(f, 6);  // CHARIZARD: forma final
+  makePet(f, 6);  // CHARIZARD: final form
   f.bag[ITEM_POTION_EVO] = 1;
   CHECK(!f.useEvoPotion());
   CHECK_EQ(f.bag[ITEM_POTION_EVO], (uint16_t)1);
@@ -589,9 +590,9 @@ TEST(evolve, boton_de_evolucion_se_pospone_al_declinar) {
   p.ageMinutes = EVO1_AGE_MIN;
   CHECK(p.wantEvolveButton());
   p.declineEvolve();
-  CHECK_MSG(!p.wantEvolveButton(), "'mantener forma' quita el boton");
-  CHECK_MSG(p.canEvolveNow(), "pero la evolucion sigue disponible");
-  p.ageMinutes = EVO1_AGE_MIN + LEVEL_SLOW_MIN;  // sube de nivel: se re-ofrece
+  CHECK_MSG(!p.wantEvolveButton(), "'keep form' removes the button");
+  CHECK_MSG(p.canEvolveNow(), "but the evolution is still available");
+  p.ageMinutes = EVO1_AGE_MIN + LEVEL_SLOW_MIN;  // levels up: offered again
   CHECK(p.wantEvolveButton());
 }
 
@@ -601,11 +602,11 @@ TEST(stats, formula_base_por_genes_mas_nivel_y_entreno) {
   makePet(p, 4);  // CHARMANDER: atk 52, def 43, spe 65
   p.geneAtk = p.geneDef = p.geneSpe = 100;
   p.trAtk = p.trDef = p.trSpe = 0;
-  p.ageMinutes = 0;  // nivel 1
+  p.ageMinutes = 0;  // level 1
   CHECK_EQ(p.atkStat(), (uint16_t)(52 + 1));
   CHECK_EQ(p.defStat(), (uint16_t)(43 + 1));
   CHECK_EQ(p.speStat(), (uint16_t)(65 + 1));
-  p.ageMinutes = ageForLevel(4, 0, 10);  // nivel 10
+  p.ageMinutes = ageForLevel(4, 0, 10);  // level 10
   p.trAtk = 20;
   CHECK_EQ(p.atkStat(), (uint16_t)(52 + 10 + 20));
   p.geneAtk = 110;
@@ -630,15 +631,15 @@ TEST(potion, la_pocion_de_fuerza_sube_5_y_se_gasta) {
   CHECK_EQ(p.bag[ITEM_POTION_STR], (uint16_t)1);
   CHECK(p.usePotion(ITEM_POTION_STR));
   CHECK_EQ(p.trAtk, (uint8_t)(2 * POTION_GAIN));
-  CHECK_MSG(!p.usePotion(ITEM_POTION_STR), "sin pociones no hace nada");
+  CHECK_MSG(!p.usePotion(ITEM_POTION_STR), "without potions it does nothing");
   CHECK_EQ(p.trAtk, (uint8_t)(2 * POTION_GAIN));
 }
 
-TEST(potion, la_de_resistencia_sube_la_resistencia) {  // no se vende: sale del ocio y de la hierba
+TEST(potion, la_de_resistencia_sube_la_resistencia) {  // not sold: comes from leisure and the grass
   Pet p;
   makePet(p, 4);
   CHECK_EQ(ITEM_PRICE[ITEM_POTION_END], (uint16_t)0);
-  CHECK(ITEM_POTION_END >= FUN_ITEM0);  // en la pagina de la cosecha de la mochila
+  CHECK(ITEM_POTION_END >= FUN_ITEM0);  // on the bag's harvest page
   p.bag[ITEM_POTION_END] = 1;
   CHECK(p.usePotion(ITEM_POTION_END));
   CHECK_EQ(p.trDef, (uint8_t)POTION_GAIN);
@@ -647,7 +648,7 @@ TEST(potion, la_de_resistencia_sube_la_resistencia) {  // no se vende: sale del 
   CHECK_EQ(p.bag[ITEM_POTION_END], (uint16_t)0);
   p.trDef = 100;
   p.bag[ITEM_POTION_END] = 1;
-  CHECK_MSG(!p.usePotion(ITEM_POTION_END), "al 100 no se gasta");
+  CHECK_MSG(!p.usePotion(ITEM_POTION_END), "at 100 it isn't used");
   CHECK_EQ(p.bag[ITEM_POTION_END], (uint16_t)1);
 }
 
@@ -667,7 +668,7 @@ TEST(potion, topa_en_100_y_al_tope_no_se_gasta) {
   p.bag[ITEM_POTION_STR] = 2;
   CHECK(p.usePotion(ITEM_POTION_STR));
   CHECK_EQ(p.trAtk, (uint8_t)100);
-  CHECK_MSG(!p.usePotion(ITEM_POTION_STR), "al 100 no se gasta otra");
+  CHECK_MSG(!p.usePotion(ITEM_POTION_STR), "at 100 another isn't used");
   CHECK_EQ(p.bag[ITEM_POTION_STR], (uint16_t)1);
 }
 
@@ -714,8 +715,8 @@ TEST(care, mimar_sube_felicidad_y_vinculo) {
 TEST(care, el_vinculo_tiene_tope_diario) {
   Pet p;
   makePet(p, 4);
-  for (int i = 0; i < 50; i++) p.play();  // +2 de vinculo cada vez
-  CHECK_MSG(p.bond <= 20, "tope de 20 puntos de vinculo al dia");
+  for (int i = 0; i < 50; i++) p.play();  // +2 bond each time
+  CHECK_MSG(p.bond <= 20, "cap of 20 bond points a day");
   CHECK_EQ(p.bond, (uint8_t)20);
 }
 
@@ -734,8 +735,8 @@ TEST(mood, refleja_el_estado) {
   CHECK_EQ((int)p.mood(), (int)MOOD_SLEEPING);
 }
 
-// ---------------------------------------------------------------- enfermedad
-// bien cuidado (limpio, sin sobrepeso, necesidades altas) no enferma nunca
+// ---------------------------------------------------------------- illness
+// well cared for (clean, not overweight, high needs) it never gets sick
 TEST(sick, bien_cuidado_no_enferma) {
   Pet p;
   makePet(p, 4);
@@ -744,7 +745,7 @@ TEST(sick, bien_cuidado_no_enferma) {
     setStats(p, 90, 90, 90, 90);
     p.poops = 0;
     advance(p, 1);
-    CHECK_MSG(!p.sick, "enfermo sin motivo");
+    CHECK_MSG(!p.sick, "sick for no reason");
   }
 }
 
@@ -757,7 +758,7 @@ TEST(sick, con_cacas_acaba_enfermando) {
     p.poops = 3;
     advance(p, 1);
   }
-  CHECK_MSG(p.sick, "3 cacas durante 50 h y nunca enfermo");
+  CHECK_MSG(p.sick, "3 poops for 50 h and never sick");
 }
 
 TEST(sick, la_medicina_cura_y_amarga) {
@@ -782,7 +783,7 @@ TEST(sick, la_medicina_a_un_sano_no_hace_nada) {
   p.giveMedicine();
   CHECK(!p.sick);
   CHECK_EQ(p.joy, (uint8_t)60);
-  CHECK_EQ(p.bag[ITEM_MEDICINE], (uint16_t)1);  // no se gasta
+  CHECK_EQ(p.bag[ITEM_MEDICINE], (uint16_t)1);  // not used up
 }
 
 TEST(sick, sin_medicina_en_la_mochila_no_se_cura) {
@@ -797,20 +798,20 @@ TEST(sick, sin_curar_cuenta_un_descuido_cada_2_horas) {
   Pet p;
   makePet(p, 4);
   p.sick = true;
-  p.points = 0;  // sin puntos ni medicina: no puede curarse solo
+  p.points = 0;  // no points or medicine: it can't cure itself
   p.bag[ITEM_MEDICINE] = 0;
   uint8_t antes = p.careMistakes;
   for (int i = 0; i < 2 * SICK_MISTAKE_MIN; i++) {
-    setStats(p, 90, 90, 90, 90);  // sin otros descuidos
+    setStats(p, 90, 90, 90, 90);  // no other care mistakes
     p.poops = 0;
     advance(p, 1);
   }
-  CHECK(p.sick);  // sin medicina ni puntos no se cura solo
+  CHECK(p.sick);  // without medicine or points it doesn't cure itself
   CHECK_EQ(p.careMistakes, (uint8_t)(antes + 2));
 }
 
-// un minuto con la misma semilla, sano y enfermo (el reloj simulado es global:
-// cada mascota se crea y avanza por separado)
+// one minute with the same seed, healthy and sick (the simulated clock is global:
+// each pet is created and advanced separately)
 static void unMinuto(Pet &p, bool enfermo) {
   makePet(p, 4);
   p.sick = enfermo;
@@ -852,7 +853,7 @@ TEST(sick, apagado_no_enferma) {
   p.poops = 3;
   p.weight = 90;
   p.setClock(1000u * 86400);
-  p.syncClock(1000u * 86400 + 3 * 86400);  // 3 dias apagado
+  p.syncClock(1000u * 86400 + 3 * 86400);  // 3 days off
   CHECK(!p.sick);
 }
 
@@ -862,7 +863,7 @@ TEST(sick, se_guarda_y_se_recupera) {
   p.sick = true;
   p.sickMinutes = 77;
   p.bag[ITEM_CANDY] = 1;
-  p.feedCandy();  // cualquier accion guarda
+  p.feedCandy();  // any action saves
   Pet q;
   q.begin();
   CHECK(q.sick);
@@ -878,7 +879,7 @@ TEST(sick, un_huevo_nuevo_nace_sano) {
   CHECK_EQ(p.sickMinutes, (uint16_t)0);
 }
 
-// ---------------------------------------------------------------- granja
+// ---------------------------------------------------------------- farm
 static void aLaGranja(Pet &p, int16_t dex) {
   p.farmReg[(dex - 1) >> 3] |= (uint8_t)(1 << ((dex - 1) & 7));
 }
@@ -953,38 +954,38 @@ TEST(backup, con_hueco_o_en_plena_despedida_no_guarda_al_compañero) {
 TEST(farm, un_huevo_nunca_sale_de_una_especie_de_la_granja) {
   Pet p;
   makePet(p, 4);
-  // todas las comunes en la granja menos Pidgey (16): de un comun solo sale el
+  // all the common ones on the farm except Pidgey (16): from a common one only
   for (int d = 1; d <= DEX_COUNT; d++)
     if (DEX_TBL[d].rarity == R_COMUN && d != 16) aLaGranja(p, d);
   for (int i = 0; i < 500; i++) {
     randomSeed(i * 7919 + 3);
     int16_t d = p.pickEggSpecies();
-    CHECK_MSG(!p.inFarm(d), "salio una especie que ya esta en la granja");
+    CHECK_MSG(!p.inFarm(d), "a species already on the farm came out");
     if (DEX_TBL[d].rarity == R_COMUN) CHECK_EQ(d, (int16_t)16);
   }
 }
 
-// issue #20: la granja de la SD es de otra partida mas avanzada (se restauro una copia) y tiene
-// todas las de Kanto. Antes salian iniciales clasicos repetidos y hasta Pichu (Johto, cerrada)
+// issue #20: the SD farm belongs to another, more advanced game (a backup was restored) and has
+// all of Kanto's. Before, repeated classic starters came out and even Pichu (Johto, closed)
 static bool esBase(int16_t d) { return DEX_TBL[d].rarity >= R_COMUN && DEX_TBL[d].rarity <= R_LEGENDARIO; }
 
 TEST(farm, con_toda_kanto_en_la_granja_salen_las_que_faltan) {
   Pet p;
   makePet(p, 4);
-  static const int16_t FALTAN[] = { 23, 37, 46, 58, 77, 95, 104, 123, 129, 147 };  // 10 de las 63
-  memset(p.dexReg, 0xFF, sizeof(p.dexReg));  // el resto, con sus lineas enteras, registrado
+  static const int16_t FALTAN[] = { 23, 37, 46, 58, 77, 95, 104, 123, 129, 147 };  // 10 of the 63
+  memset(p.dexReg, 0xFF, sizeof(p.dexReg));  // the rest, with their whole lines, registered
   for (int16_t d : FALTAN) p.dexReg[(d - 1) >> 3] &= (uint8_t)~(1 << ((d - 1) & 7));
   for (int d = 1; d <= 151; d++)
     if (esBase(d)) aLaGranja(p, d);
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)1);  // faltan 10: Johto sigue cerrada
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)1);  // 10 missing: Johto stays closed
   for (int i = 0; i < 500; i++) {
     randomSeed(i * 7919 + 11);
     int16_t d = p.pickEggSpecies(EGG_COMMON);
-    CHECK_MSG(d >= 1 && d <= 151, "salio una de una region cerrada");
-    CHECK_MSG(esBase(d), "de un huevo solo salen bases");
+    CHECK_MSG(d >= 1 && d <= 151, "one from a closed region came out");
+    CHECK_MSG(esBase(d), "only bases come out of an egg");
     bool falta = false;
     for (int16_t f : FALTAN) falta |= (f == d);
-    CHECK_MSG(falta, "repetida y ya registrada: mejor una de las que faltan");
+    CHECK_MSG(falta, "repeated and already registered: better one of the missing ones");
   }
 }
 
@@ -997,10 +998,10 @@ TEST(farm, con_las_abiertas_en_la_granja_no_sale_de_una_cerrada) {
   for (int i = 0; i < 400; i++) {
     randomSeed(i * 31 + 7);
     int16_t d = p.pickEggSpecies(KINDS[i % 4]);
-    CHECK_MSG(d >= 1 && d <= 151, "solo Kanto abierta: ni Pichu (172)");
+    CHECK_MSG(d >= 1 && d <= 151, "only Kanto open: not even Pichu (172)");
     CHECK(esBase(d));
   }
-  for (int d = 1; d <= 151; d++)  // las de huevo de Kanto registradas: se abre Johto
+  for (int d = 1; d <= 151; d++)  // Kanto's egg ones registered: Johto opens
     if (DEX_TBL[d].rarity == R_COMUN || DEX_TBL[d].rarity == R_RARO)
       p.dexReg[(d - 1) >> 3] |= (uint8_t)(1 << ((d - 1) & 7));
   CHECK_EQ(p.unlockedRegions(), (uint8_t)2);
@@ -1009,7 +1010,7 @@ TEST(farm, con_las_abiertas_en_la_granja_no_sale_de_una_cerrada) {
   for (int i = 0; i < 400; i++) {
     randomSeed(i * 31 + 7);
     int16_t d = p.pickEggSpecies(KINDS[i % 4]);
-    CHECK_MSG(d >= 1 && d <= 251, "salio una de una region cerrada");
+    CHECK_MSG(d >= 1 && d <= 251, "one from a closed region came out");
     CHECK(esBase(d));
   }
 }
@@ -1022,15 +1023,15 @@ TEST(farm, huevo_de_agua_con_todas_las_de_agua_en_la_granja) {
   for (int i = 0; i < 300; i++) {
     randomSeed(i * 131 + 3);
     int16_t d = p.pickEggSpecies(EGG_WATER);
-    CHECK_MSG(!p.inFarm(d), "mejor una nueva de otro tipo que una repetida");
+    CHECK_MSG(!p.inFarm(d), "better a new one of another type than a repeated one");
     CHECK(d >= 1 && d <= 151);
     CHECK(esBase(d));
   }
 }
 
-// issue #20, tercera parte: todas las comunes de Kanto ya en la granja y faltan 6 raras para abrir
-// Johto. El huevo comun casi siempre sortea comun, y de comun solo quedaban repetidas (que no caben
-// en la granja: habia que soltarlas). Mejor una rara nueva, que es lo que abre la region siguiente
+// issue #20, third part: all of Kanto's common ones already on the farm and 6 rare ones missing to open
+// Johto. The common egg almost always draws common, and of the common ones only repeats were left (which don't fit
+// on the farm: they had to be released). Better a new rare one, which is what opens the next region
 static const int16_t RARAS_QUE_FALTAN[] = { 58, 95, 115, 123, 132, 147 };
 
 static void comunesEnLaGranja(Pet &p) {
@@ -1055,15 +1056,15 @@ TEST(farm, sin_comunes_nuevas_el_huevo_trae_una_rara_nueva) {
   for (int i = 0; i < 400; i++) {
     randomSeed(i * 7919 + 17);
     int16_t d = p.pickEggSpecies(KINDS[i % 2]);
-    CHECK_MSG(!p.inFarm(d), "salio una repetida que no cabe en la granja");
-    CHECK_MSG(d >= 1 && d <= 151, "solo Kanto abierta");
+    CHECK_MSG(!p.inFarm(d), "a repeat that doesn't fit on the farm came out");
+    CHECK_MSG(d >= 1 && d <= 151, "only Kanto open");
     CHECK(esBase(d));
     raras += DEX_TBL[d].rarity == R_RARO;
   }
-  CHECK_MSG(raras > 300, "casi todas, raras de las que faltan (alguna legendaria por sorteo)");
+  CHECK_MSG(raras > 300, "almost all, rare ones from the missing ones (some legendary by the draw)");
 }
 
-// lo mismo con el huevo de una copia vieja: al leer la granja no se queda en una repetida
+// the same with the egg from an old backup: when reading the farm it doesn't stay a repeat
 TEST(farm, el_huevo_de_una_copia_vieja_sin_comunes_nuevas_trae_una_rara) {
   static uint8_t sh[PET_DEX_BYTES];
   memset(sh, 0, sizeof(sh));
@@ -1075,11 +1076,11 @@ TEST(farm, el_huevo_de_una_copia_vieja_sin_comunes_nuevas_trae_una_rara) {
     randomSeed(seed);
     p.newEgg(EGG_COMMON);
     if (p.eggRarity() != R_COMUN) continue;
-    Pet a;  // la especie que traia
+    Pet a;  // the species it carried
     a.begin();
     a.eggTap(); a.eggTap(); a.eggTap();
     int16_t antes = a.speciesId;
-    for (int16_t d = 1; d <= 151; d++) {  // despues, todas las comunes y las raras menos 6 a la granja
+    for (int16_t d = 1; d <= 151; d++) {  // afterwards, all the common ones and the rare ones except 6 to the farm
       uint8_t ra = DEX_TBL[d].rarity;
       bool falta = false;
       for (int16_t f : RARAS_QUE_FALTAN) falta |= (f == d);
@@ -1091,46 +1092,46 @@ TEST(farm, el_huevo_de_una_copia_vieja_sin_comunes_nuevas_trae_una_rara) {
     Pet q;
     q.begin();
     q.eggTap(); q.eggTap(); q.eggTap();
-    CHECK_MSG(!p.inFarm(q.speciesId), "se quedo en una repetida");
+    CHECK_MSG(!p.inFarm(q.speciesId), "it stayed a repeat");
     CHECK_EQ(DEX_TBL[q.speciesId].rarity, (uint8_t)R_RARO);
     probados++;
   }
   CHECK(probados >= 20);
 }
 
-// issue #20, segunda parte: la copia restaurada era mas vieja que la granja de la tarjeta (la granja
-// no va en la copia). Su Pokedex no tenia lo que llego a la granja despues: Johto no se abria y los
-// huevos solo podian traer repetidas. Al leer la granja, lo que hay en ella cuenta en la Pokedex
+// issue #20, second part: the restored backup was older than the card's farm (the farm
+// isn't in the backup). Its Pokedex didn't have what reached the farm later: Johto didn't open and the
+// eggs could only bring repeats. When reading the farm, what's in it counts in the Pokedex
 static void marcar(uint8_t *bits, int16_t dex) { bits[(dex - 1) >> 3] |= (uint8_t)(1 << ((dex - 1) & 7)); }
 
 TEST(farm, al_leer_la_granja_sus_especies_entran_en_la_pokedex) {
   Pet p;
   makePet(p, 4);
-  p.registerSpecies(5, false);  // una partida empezada
+  p.registerSpecies(5, false);  // a game in progress
   static uint8_t sh[PET_DEX_BYTES];
   memset(sh, 0, sizeof(sh));
   for (int d = 1; d <= 151; d++)
     if (esBase(d)) aLaGranja(p, d);
-  marcar(sh, 7);  // Squirtle, shiny en la granja
+  marcar(sh, 7);  // Squirtle, shiny on the farm
   CHECK_EQ(p.unlockedRegions(), (uint8_t)1);
   p.farmLoaded(sh);
   for (int d = 1; d <= 151; d++)
     if (esBase(d)) CHECK(p.isRegistered(d));
   CHECK(p.isShinyRegistered(7));
   CHECK(!p.isShinyRegistered(1));
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)2);  // Johto abierta
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)2);  // Johto open
   for (int i = 0; i < 300; i++) {
     randomSeed(i * 7919 + 5);
     int16_t d = p.pickEggSpecies(EGG_COMMON);
-    CHECK_MSG(!p.inFarm(d), "con Johto abierta hay nuevas: ninguna repetida");
+    CHECK_MSG(!p.inFarm(d), "with Johto open there are new ones: no repeats");
   }
-  Pet q;  // y se guarda
+  Pet q;  // and it's saved
   q.begin();
   CHECK(q.isRegistered(150));
 }
 
-// una placa nueva antes de RESTORE (solo el inicial, o ni eso) no se llena con la granja de la
-// tarjeta: la copia diaria la tomaria por una partida de verdad y pisaria la unica copia buena
+// a new board before RESTORE (only the starter, or not even that) isn't filled with the card's
+// farm: the daily backup would take it for a real game and overwrite the only good backup
 TEST(farm, una_partida_recien_empezada_no_toma_la_granja) {
   static uint8_t sh[PET_DEX_BYTES];
   memset(sh, 0, sizeof(sh));
@@ -1151,8 +1152,8 @@ TEST(farm, una_partida_recien_empezada_no_toma_la_granja) {
   CHECK(q.awaitingStarter());
 }
 
-// el huevo de la copia ya tenia su especie (se elige al poner el huevo), y ese mismo pokemon pudo
-// nacer despues en la placa vieja e ir a la granja: al leer la granja se elige otra, de su rareza
+// the backup's egg already had its species (it's chosen when the egg is laid), and that same pokemon could
+// hatch later on the old board and go to the farm: when reading the farm another one is chosen, of its rarity
 TEST(farm, el_huevo_de_una_copia_vieja_no_trae_una_de_la_granja) {
   static uint8_t sh[PET_DEX_BYTES];
   memset(sh, 0, sizeof(sh));
@@ -1163,7 +1164,7 @@ TEST(farm, el_huevo_de_una_copia_vieja_no_trae_una_de_la_granja) {
     randomSeed(seed);
     p.newEgg(seed % 3 ? EGG_COMMON : EGG_RARE);
     uint8_t rar = p.eggRarity();
-    Pet a;  // la especie que traia (al abrirlo en otra copia de la partida)
+    Pet a;  // the species it carried (when opening it in another copy of the game)
     a.begin();
     a.eggTap(); a.eggTap(); a.eggTap();
     int16_t antes = a.speciesId;
@@ -1171,11 +1172,11 @@ TEST(farm, el_huevo_de_una_copia_vieja_no_trae_una_de_la_granja) {
     p.farmLoaded(sh);
     CHECK(p.isEgg());
     CHECK_EQ(p.eggRarity(), rar);
-    Pet q;  // lo nuevo se guarda
+    Pet q;  // the new one is saved
     q.begin();
     q.eggTap(); q.eggTap(); q.eggTap();
-    CHECK_MSG(q.speciesId != antes, "sale la especie que ya esta en la granja");
-    CHECK_MSG(!p.inFarm(q.speciesId), "otra que tampoco este en la granja");
+    CHECK_MSG(q.speciesId != antes, "the species already on the farm comes out");
+    CHECK_MSG(!p.inFarm(q.speciesId), "another one that isn't on the farm either");
     CHECK_EQ(DEX_TBL[q.speciesId].rarity, rar);
   }
 }
@@ -1186,13 +1187,13 @@ TEST(farm, el_primer_huevo_es_clasico_aunque_la_granja_este_llena) {
     mockNvsReset();
     Pet p;
     p.begin();
-    for (int d = 1; d <= DEX_COUNT; d++)  // la granja de otra partida
+    for (int d = 1; d <= DEX_COUNT; d++)  // another game's farm
       if (esBase(d)) aLaGranja(p, d);
     int16_t d = p.pickEggSpecies();
     bool classic = false;
     for (int i = 0; i < NUM_CLASSIC_DEX; i++)
       if (CLASSIC_DEX[i] == d) classic = true;
-    CHECK_MSG(classic, "sin pokedex, solo salen iniciales clasicos");
+    CHECK_MSG(classic, "with no pokedex, only classic starters come out");
   }
 }
 
@@ -1202,13 +1203,13 @@ TEST(farm, no_evoluciona_a_una_especie_de_la_granja) {
   p.ageMinutes = EVO1_AGE_MIN;
   CHECK(p.canEvolveNow());
   aLaGranja(p, 5);
-  CHECK_MSG(!p.canEvolveNow(), "Charmeleon esta en la granja");
+  CHECK_MSG(!p.canEvolveNow(), "Charmeleon is on the farm");
   CHECK(!p.wantEvolveButton());
   p.evolve();
   CHECK_EQ(p.speciesId, (int16_t)4);
 }
 
-// la ficha "成长" dice por que el boton de evolucionar esta apagado
+// the "成长" card says why the evolve button is off
 TEST(evolve, la_ficha_sabe_por_que_no_evoluciona) {
   Pet p;
   makePet(p, 4);  // CHARMANDER -> CHARMELEON (5)
@@ -1227,7 +1228,7 @@ TEST(evolve, la_ficha_sabe_por_que_no_evoluciona) {
   CHECK_EQ((int)p.evoBlock(), (int)EVO_FARM);
   CHECK(!p.canEvolveNow());
   Pet f;
-  makePet(f, 6);  // CHARIZARD: forma final
+  makePet(f, 6);  // CHARIZARD: final form
   f.ageMinutes = EVO2_AGE_MIN;
   CHECK_EQ((int)f.evoBlock(), (int)EVO_FINAL);
 }
@@ -1299,12 +1300,12 @@ TEST(farm, sacado_de_la_granja_no_aplica_tiempo_al_volver) {
   p.ageMinutes = 500;
   PetRec r;
   p.exportRec(r);
-  mockAdvanceMillis(100u * PET_TICK_MS);  // tiempo que paso "en la granja"
+  mockAdvanceMillis(100u * PET_TICK_MS);  // time spent "on the farm"
   Pet q;
   makePet(q, 1);
   mockAdvanceMillis(50u * PET_TICK_MS);
   q.importRec(r);
-  q.update(millis());  // sin ticks pendientes
+  q.update(millis());  // no pending ticks
   CHECK_EQ(q.ageMinutes, (uint32_t)500);
 }
 
@@ -1326,13 +1327,13 @@ TEST(farm, el_flag_de_la_granja_se_guarda) {
   makePet(p, 4);
   PetRec r;
   p.exportRec(r);
-  p.importRec(r);  // guarda
+  p.importRec(r);  // saves
   Pet q;
   q.begin();
   CHECK(q.fromFarm);
 }
 
-// ---------------------------------------------------------------- tienda
+// ---------------------------------------------------------------- shop
 TEST(shop, se_empieza_con_10_puntos) {
   mockNvsReset();
   Pet p;
@@ -1350,7 +1351,7 @@ TEST(shop, comprar_descuenta_y_llena_la_mochila) {
   CHECK_EQ(p.bag[ITEM_EGG_COMMON], (uint16_t)1);
   CHECK(p.buy(ITEM_CANDY));
   CHECK_EQ(p.points, (int32_t)0);
-  CHECK_MSG(!p.buy(ITEM_CANDY), "sin puntos no se compra");
+  CHECK_MSG(!p.buy(ITEM_CANDY), "without points you can't buy");
   CHECK_EQ(p.bag[ITEM_CANDY], (uint16_t)1);
 }
 
@@ -1368,7 +1369,7 @@ TEST(shop, los_precios_son_los_acordados) {
   CHECK_EQ(ITEM_PRICE[ITEM_SHINY_CANDY], (uint16_t)500);
 }
 
-// la tienda vende lo de SHOP_LIST (10 de siempre, la menta y el caramelo shiny), y solo eso tiene precio
+// the shop sells what's in SHOP_LIST (the usual 10, the mint and the shiny candy), and only that has a price
 TEST(shop, solo_lo_de_la_lista_tiene_precio) {
   CHECK_EQ(SHOP_COUNT, 12);
   CHECK_EQ((int)SHOP_LIST[SHOP_COUNT - 2], (int)ITEM_MINT);
@@ -1381,8 +1382,8 @@ TEST(shop, solo_lo_de_la_lista_tiene_precio) {
   Pet p;
   makePet(p, 4);
   p.points = 1000;
-  CHECK_MSG(!p.buy(ITEM_FISH), "lo del ocio no se vende");
-  CHECK_MSG(!p.buy(ITEM_POTION_END), "la pocion de resistencia tampoco");
+  CHECK_MSG(!p.buy(ITEM_FISH), "the leisure stuff isn't sold");
+  CHECK_MSG(!p.buy(ITEM_POTION_END), "nor the endurance potion");
   CHECK(!p.buy(ITEM_COUNT));
   CHECK_EQ(p.points, (int32_t)1000);
 }
@@ -1391,7 +1392,7 @@ TEST(shop, la_menta_cuesta_50) {
   Pet p;
   makePet(p, 4);
   p.points = 49;
-  CHECK_MSG(!p.buy(ITEM_MINT), "con 49 no llega");
+  CHECK_MSG(!p.buy(ITEM_MINT), "49 isn't enough");
   CHECK_EQ(p.points, (int32_t)49);
   CHECK_EQ(p.bag[ITEM_MINT], (uint16_t)0);
   p.points = 50;
@@ -1400,13 +1401,13 @@ TEST(shop, la_menta_cuesta_50) {
   CHECK_EQ(p.bag[ITEM_MINT], (uint16_t)1);
 }
 
-// la pagina de la cosecha sigue con sus 10 (frutas .. pocion de resistencia): la menta no
+// the harvest page keeps its 10 (fruits .. endurance potion): the mint doesn't
 TEST(shop, la_menta_no_esta_en_la_cosecha) {
   CHECK_EQ(FUN_ITEMS, 10);
   CHECK_EQ((int)(FUN_ITEM0 + FUN_ITEMS - 1), (int)ITEM_POTION_END);
   CHECK(ITEM_MINT >= FUN_ITEM0 + FUN_ITEMS);
   CHECK(ITEM_SHINY_CANDY >= FUN_ITEM0 + FUN_ITEMS);
-  CHECK_EQ((int)ITEM_MINT, (int)ITEM_COUNT - 2);         // al final: la mochila guardada sigue cuadrando
+  CHECK_EQ((int)ITEM_MINT, (int)ITEM_COUNT - 2);         // at the end: the saved bag still lines up
   CHECK_EQ((int)ITEM_SHINY_CANDY, (int)ITEM_COUNT - 1);
 }
 
@@ -1431,7 +1432,7 @@ TEST(shop, los_puntos_no_bajan_de_cero) {
   CHECK_EQ(p.points, (int32_t)25);
 }
 
-// tras un final no sale huevo solo: el hueco espera a un huevo de la mochila
+// after an ending no egg comes out by itself: the slot waits for an egg from the bag
 static void dejarHueco(Pet &p) {
   makePet(p, 6);
   p.startCollect();
@@ -1446,9 +1447,9 @@ TEST(egg, sin_huevo_en_la_mochila_el_hueco_sigue_vacio) {
   uint32_t edad = p.ageMinutes;
   advance(p, 600);
   CHECK(p.vacant);
-  CHECK_EQ(p.ageMinutes, edad);  // sin compañero no pasa el tiempo
+  CHECK_EQ(p.ageMinutes, edad);  // with no companion time doesn't pass
   p.eggTap(); p.eggTap(); p.eggTap();
-  CHECK_MSG(p.vacant && p.speciesId < 0, "tocar el hueco no hace nada");
+  CHECK_MSG(p.vacant && p.speciesId < 0, "tapping the empty slot does nothing");
   CHECK(!p.hatchEgg(EGG_COMMON));
 }
 
@@ -1464,8 +1465,8 @@ TEST(egg, abrir_un_huevo_de_la_mochila) {
   CHECK(!p.isEgg());
 }
 
-// el hueco tiene dos salidas: un huevo de la mochila o uno de la granja. Antes el hueco
-// contaba como huevo y la granja decia "primero abre el huevo": sin huevos ni puntos, atascado
+// the empty slot has two ways out: an egg from the bag or one from the farm. Before, the slot
+// counted as an egg and the farm said "open the egg first": with no eggs or points, stuck
 TEST(farm, sin_compañero_se_saca_uno_de_la_granja) {
   Pet p;
   dejarHueco(p);
@@ -1482,7 +1483,7 @@ TEST(farm, sin_compañero_se_saca_uno_de_la_granja) {
   CHECK(p.fromFarm);
 }
 
-// ---------------------------------------------------------------- menta (issue #19)
+// ---------------------------------------------------------------- mint (issue #19)
 TEST(mint, cambia_el_caracter_y_se_gasta) {
   Pet p;
   makePet(p, 4);
@@ -1493,7 +1494,7 @@ TEST(mint, cambia_el_caracter_y_se_gasta) {
   CHECK(p.nature < NAT_COUNT);
   CHECK_EQ(p.bag[ITEM_MINT], (uint16_t)0);
   uint8_t ahora = p.nature;
-  CHECK_MSG(!p.useMint(), "sin menta no hace nada");
+  CHECK_MSG(!p.useMint(), "without mint it does nothing");
   CHECK_EQ(p.nature, ahora);
 }
 
@@ -1511,13 +1512,13 @@ TEST(mint, nunca_el_mismo_y_salen_todos_los_demas) {
     }
     CHECK_EQ((int)vistos.size(), (int)NAT_COUNT - 1);
   }
-  p.nature = 7;  // fuera de rango (no deberia pasar): sale uno valido
+  p.nature = 7;  // out of range (shouldn't happen): a valid one comes out
   p.bag[ITEM_MINT] = 1;
   CHECK(p.useMint());
   CHECK(p.nature < NAT_COUNT);
 }
 
-TEST(mint, dormido_tambien_vale) {  // no es comida
+TEST(mint, dormido_tambien_vale) {  // it isn't food
   Pet p;
   makePet(p, 4);
   p.toggleLight();
@@ -1530,7 +1531,7 @@ TEST(mint, dormido_tambien_vale) {  // no es comida
 TEST(mint, con_huevo_sin_compañero_o_en_la_despedida_no_se_gasta) {
   mockNvsReset();
   Pet p;
-  p.begin();  // el huevo del principio
+  p.begin();  // the egg from the start
   CHECK(p.isEgg());
   p.bag[ITEM_MINT] = 1;
   CHECK(!p.useMint());
@@ -1561,14 +1562,14 @@ TEST(mint, la_menta_y_el_caracter_nuevo_se_guardan) {
   CHECK(p.buy(ITEM_MINT));
   CHECK(p.useMint());
   Pet b;
-  b.begin();  // mismo "NVS": simula un reinicio
+  b.begin();  // same "NVS": simulates a reboot
   CHECK_EQ(b.bag[ITEM_MINT], (uint16_t)1);
   CHECK_EQ(b.points, (int32_t)20);
   CHECK_EQ(b.nature, p.nature);
   CHECK(b.nature != NAT_EASY);
 }
 
-// una mochila guardada antes de la menta (20 objetos) se sigue leyendo: lo que falta, a 0
+// a bag saved before the mint (20 items) is still read: what's missing, at 0
 TEST(mint, una_mochila_vieja_mas_corta_se_lee) {
   Pet p;
   makePet(p, 4);
@@ -1595,10 +1596,10 @@ TEST(farm, con_un_huevo_no_se_saca_de_la_granja) {
   CHECK(!p.canTakeFromFarm());
   Pet q;
   makePet(q, 4);
-  CHECK(q.canTakeFromFarm());  // con compañero: se cambia por el
+  CHECK(q.canTakeFromFarm());  // with a companion: swapped for it
 }
 
-// ---------------------------------------------------------------- favoritos (issue #17)
+// ---------------------------------------------------------------- favourites (issue #17)
 TEST(farm, el_corazon_se_pone_y_se_quita_por_especie) {
   Pet p;
   makePet(p, 4);
@@ -1608,14 +1609,14 @@ TEST(farm, el_corazon_se_pone_y_se_quita_por_especie) {
   CHECK(p.isFav(25));
   CHECK(!p.isFav(24));
   CHECK(!p.isFav(26));
-  CHECK(!p.inFarm(25));  // no es lo mismo que estar en la granja
-  CHECK_MSG(p.savePending(), "se guarda cuando toque");
+  CHECK(!p.inFarm(25));  // it isn't the same as being on the farm
+  CHECK_MSG(p.savePending(), "it's saved when due");
   p.setFav(PET_DEX_MAX, true);
   p.setFav(25, false);
   CHECK(!p.isFav(25));
   CHECK(p.isFav(PET_DEX_MAX));
   p.flushSave();
-  p.setFav(0, true);  // fuera de 1..PET_DEX_MAX: no hace nada
+  p.setFav(0, true);  // outside 1..PET_DEX_MAX: does nothing
   p.setFav(-1, true);
   p.setFav(PET_DEX_MAX + 1, true);
   CHECK(!p.isFav(0));
@@ -1636,12 +1637,12 @@ TEST(save, los_favoritos_sobreviven_a_un_reinicio) {
   makePet(a, 4);
   a.setFav(25, true);
   a.setFav(PET_DEX_MAX, true);
-  a.importRec(r);  // sacar uno de la granja (y guardar) no los toca: son por especie
+  a.importRec(r);  // taking one out of the farm (and saving) doesn't touch them: they're per species
   CHECK(a.isFav(25));
   a.setFav(1, true);
   a.flushSave();
   Pet b;
-  b.begin();  // mismo "NVS": simula un reinicio
+  b.begin();  // same "NVS": simulates a reboot
   CHECK(b.isFav(1));
   CHECK(b.isFav(25));
   CHECK(b.isFav(PET_DEX_MAX));
@@ -1651,11 +1652,11 @@ TEST(save, los_favoritos_sobreviven_a_un_reinicio) {
 TEST(farm, al_elegir_los_favoritos_van_primero_cada_uno_en_su_orden) {
   Pet p;
   makePet(p, 4);
-  const int16_t dex[6] = { 150, 4, 7, 25, 1, 133 };  // el orden de la lista, no el de la pokedex
+  const int16_t dex[6] = { 150, 4, 7, 25, 1, 133 };  // the list's order, not the pokedex's
   p.setFav(7, true);
   p.setFav(150, true);
   p.setFav(1, true);
-  p.setFav(9, true);  // favorito que no esta en la lista: no cuenta
+  p.setFav(9, true);  // a favourite that isn't in the list: doesn't count
   int order[6];
   CHECK_EQ(favFirst(p, dex, 6, order), 6);
   const int want[6] = { 0, 2, 4, 1, 3, 5 };
@@ -1669,7 +1670,7 @@ TEST(farm, sin_favoritos_el_orden_no_cambia) {
   int order[5];
   CHECK_EQ(favFirst(p, dex, 5, order), 5);
   for (int i = 0; i < 5; i++) CHECK_EQ(order[i], i);
-  for (int i = 0; i < 5; i++) p.setFav(dex[i], true);  // todos favoritos: tampoco
+  for (int i = 0; i < 5; i++) p.setFav(dex[i], true);  // all favourites: not either
   CHECK_EQ(favFirst(p, dex, 5, order), 5);
   for (int i = 0; i < 5; i++) CHECK_EQ(order[i], i);
   CHECK_EQ(favFirst(p, dex, 0, order), 0);
@@ -1703,7 +1704,7 @@ TEST(egg, sacar_de_la_granja_ocupa_el_hueco) {
   CHECK_EQ(p.speciesId, (int16_t)25);
 }
 
-// probabilidad de cada tipo de huevo, sin bonus (racha 0, vinculo 0, sin despedida)
+// probability of each egg type, no bonus (streak 0, bond 0, no farewell)
 static void tiradas(uint8_t kind, int registradas, double &raro, double &leg) {
   Pet p;
   makePet(p, 4);
@@ -1724,11 +1725,11 @@ static void tiradas(uint8_t kind, int registradas, double &raro, double &leg) {
 }
 
 TEST(egg, cada_tipo_de_huevo_tiene_su_probabilidad) {
-  for (uint8_t k = 0; k < EGG_BASIC; k++) {  // los de la tienda (agua y fosil: test_pet "fun")
+  for (uint8_t k = 0; k < EGG_BASIC; k++) {  // the shop ones (water and fossil: test_pet "fun")
     double raro, leg;
     tiradas(k, 30, raro, leg);
     char msg[96];
-    snprintf(msg, sizeof(msg), "huevo %d: raro %.1f%% (esperado %d), legendario %.1f%% (esperado %d)",
+    snprintf(msg, sizeof(msg), "egg %d: rare %.1f%% (expected %d), legendary %.1f%% (expected %d)",
              k, raro, EGG_RARE_PCT[k], leg, EGG_LEG_PCT[k]);
     CHECK_MSG(raro > EGG_RARE_PCT[k] - 2.5 && raro < EGG_RARE_PCT[k] + 2.5, msg);
     CHECK_MSG(leg > EGG_LEG_PCT[k] - 1.5 && leg < EGG_LEG_PCT[k] + 1.5, msg);
@@ -1746,7 +1747,7 @@ TEST(egg, el_huevo_comun_no_da_legendarios_hasta_25_registradas) {
   tiradas(EGG_COMMON, 10, raro, leg);
   CHECK_EQ(leg, 0.0);
   tiradas(EGG_LEGEND, 10, raro, leg);
-  CHECK_MSG(leg > 5.0, "el huevo legendario si puede, aunque haya pocas registradas");
+  CHECK_MSG(leg > 5.0, "the legendary egg can, even with few registered");
 }
 
 TEST(egg, el_amuleto_shiny_se_gasta_y_multiplica_el_shiny) {
@@ -1766,9 +1767,9 @@ TEST(egg, el_amuleto_shiny_se_gasta_y_multiplica_el_shiny) {
     p.eggTap(); p.eggTap(); p.eggTap();
     if (p.shiny) sin++;
   }
-  // 1/48 sin amuleto (~2%), 1/12 con el (~8%)
-  CHECK_MSG(sin * 100 / N <= 4, "sin amuleto ~2%");
-  CHECK_MSG(conAmuleto * 100 / N >= 6, "con amuleto ~8%");
+  // 1/48 without the charm (~2%), 1/12 with it (~8%)
+  CHECK_MSG(sin * 100 / N <= 4, "without the charm ~2%");
+  CHECK_MSG(conAmuleto * 100 / N >= 6, "with the charm ~8%");
 }
 
 // ---------------------------------------------------------------- pokedex
@@ -1801,7 +1802,7 @@ TEST(dexreg, linea_incompleta_se_detecta) {
   CHECK(p.lineHasUnregistered(1));
   p.dexReg[(2 - 1) >> 3] |= (uint8_t)(1 << ((2 - 1) & 7));
   p.dexReg[(3 - 1) >> 3] |= (uint8_t)(1 << ((3 - 1) & 7));
-  CHECK_MSG(!p.lineHasUnregistered(1), "linea 1-2-3 completa");
+  CHECK_MSG(!p.lineHasUnregistered(1), "line 1-2-3 complete");
 }
 
 TEST(dexreg, la_rama_de_eevee_cuenta_las_ocho) {
@@ -1810,7 +1811,7 @@ TEST(dexreg, la_rama_de_eevee_cuenta_las_ocho) {
   CHECK(p.lineHasUnregistered(133));
   for (int16_t d : { 134, 135, 136, 196, 197, 470, 471 })
     p.dexReg[(d - 1) >> 3] |= (uint8_t)(1 << ((d - 1) & 7));
-  CHECK_MSG(p.lineHasUnregistered(133), "falta SYLVEON (700)");
+  CHECK_MSG(p.lineHasUnregistered(133), "SYLVEON (700) missing");
   p.dexReg[(700 - 1) >> 3] |= (uint8_t)(1 << ((700 - 1) & 7));
   CHECK(!p.lineHasUnregistered(133));
 }
@@ -1820,7 +1821,7 @@ TEST(dexreg, una_rama_con_su_propia_evolucion_cuenta_entera) {
   makePet(p, 265);  // WURMPLE -> SILCOON -> BEAUTIFLY / CASCOON -> DUSTOX
   for (int16_t d : { 265, 266, 267, 268 })
     p.dexReg[(d - 1) >> 3] |= (uint8_t)(1 << ((d - 1) & 7));
-  CHECK_MSG(p.lineHasUnregistered(265), "falta DUSTOX (269)");
+  CHECK_MSG(p.lineHasUnregistered(265), "DUSTOX (269) missing");
   p.dexReg[(269 - 1) >> 3] |= (uint8_t)(1 << ((269 - 1) & 7));
   CHECK(!p.lineHasUnregistered(265));
 }
@@ -1832,8 +1833,8 @@ TEST(egg, el_sorteo_siempre_da_una_especie_valida) {
     randomSeed(i * 7919 + 1);
     int16_t d = p.pickEggSpecies();
     CHECK_RANGE(d, (int16_t)1, (int16_t)DEX_COUNT);
-    CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "de un huevo nunca sale una forma evolucionada");
-    CHECK_MSG(DEX_TBL[d].rarity != R_NONE, "de un huevo nunca sale una especie sin sprite");
+    CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "an evolved form never hatches from an egg");
+    CHECK_MSG(DEX_TBL[d].rarity != R_NONE, "a species without a sprite never hatches from an egg");
   }
 }
 
@@ -1847,7 +1848,7 @@ TEST(egg, el_primer_huevo_es_un_inicial_clasico) {
     bool classic = false;
     for (int i = 0; i < NUM_CLASSIC_DEX; i++)
       if (CLASSIC_DEX[i] == d) classic = true;
-    CHECK_MSG(classic, "sin pokedex, solo salen iniciales clasicos");
+    CHECK_MSG(classic, "with no pokedex, only classic starters come out");
   }
 }
 
@@ -1858,11 +1859,11 @@ TEST(egg, una_escapada_castiga_la_rareza) {
   for (int seed = 1; seed <= 60; seed++) {
     randomSeed(seed);
     int16_t d = p.pickEggSpecies();
-    CHECK_MSG(DEX_TBL[d].rarity == R_COMUN, "tras una escapada solo salen comunes");
+    CHECK_MSG(DEX_TBL[d].rarity == R_COMUN, "after running away only common ones come out");
   }
 }
 
-// ---------------------------------------------------------------- racha
+// ---------------------------------------------------------------- streak
 TEST(streak, el_primer_cuidado_del_dia_suma) {
   Pet p;
   makePet(p, 4);
@@ -1871,7 +1872,7 @@ TEST(streak, el_primer_cuidado_del_dia_suma) {
   CHECK_EQ(p.streak, (uint16_t)1);
   CHECK_EQ(p.bestStreak, (uint16_t)1);
   p.caress();
-  CHECK_MSG(p.streak == 1, "el segundo cuidado del mismo dia no suma");
+  CHECK_MSG(p.streak == 1, "the second care of the same day doesn't add up");
   p.setClock(101u * 86400);
   p.caress();
   CHECK_EQ(p.streak, (uint16_t)2);
@@ -1884,10 +1885,10 @@ TEST(streak, un_dia_perdido_reinicia) {
   p.caress();
   p.setClock(101u * 86400);
   p.caress();
-  p.setClock(105u * 86400);  // hueco de dias
+  p.setClock(105u * 86400);  // gap of days
   p.caress();
   CHECK_EQ(p.streak, (uint16_t)1);
-  CHECK_MSG(p.bestStreak == 2, "el record de racha se conserva");
+  CHECK_MSG(p.bestStreak == 2, "the streak record is kept");
 }
 
 TEST(streak, la_hora_que_vuelve_atras_un_dia_no_reinicia) {
@@ -1895,12 +1896,12 @@ TEST(streak, la_hora_que_vuelve_atras_un_dia_no_reinicia) {
   makePet(p, 4);
   p.setClock(100u * 86400);
   p.caress();
-  p.setClock(101u * 86400 + 60);  // el reloj iba adelantado: ya era "mañana" a las 00:01
+  p.setClock(101u * 86400 + 60);  // the clock was fast: it was already "tomorrow" at 00:01
   p.caress();
   CHECK_EQ(p.streak, (uint16_t)2);
-  p.setClock(101u * 86400 - 60);  // NTP lo corrige: vuelve a ser ayer, 23:59
+  p.setClock(101u * 86400 - 60);  // NTP corrects it: it's yesterday again, 23:59
   p.caress();
-  CHECK_MSG(p.streak == 2, "un dia atras no cuenta como hueco: la racha sigue");
+  CHECK_MSG(p.streak == 2, "a day back doesn't count as a gap: the streak continues");
   p.setClock(102u * 86400);
   p.caress();
   CHECK_EQ(p.streak, (uint16_t)3);
@@ -1911,7 +1912,7 @@ TEST(streak, la_hora_muy_atras_si_reinicia) {
   makePet(p, 4);
   p.setClock(100u * 86400);
   p.caress();
-  p.setClock(90u * 86400);  // diez dias atras: el reloj estaba mal, se empieza de nuevo
+  p.setClock(90u * 86400);  // ten days back: the clock was wrong, it starts over
   p.caress();
   CHECK_EQ(p.streak, (uint16_t)1);
 }
@@ -1931,7 +1932,7 @@ TEST(streak, celebra_los_hitos) {
     p.caress();
   }
   CHECK_EQ(p.streak, (uint16_t)3);
-  CHECK_MSG(p.showMilestone(), "hito de 3 dias celebrado");
+  CHECK_MSG(p.showMilestone(), "3-day milestone celebrated");
   CHECK_EQ(p.lastMilestone, (uint16_t)3);
 }
 
@@ -1942,11 +1943,11 @@ TEST(bonus, racha_y_vinculo_mejoran_el_huevo) {
   p.streak = 30;
   p.bond = 100;
   CHECK_EQ(p.careBonus(), 14);
-  p.streak = 300;  // la racha se capa a 30
+  p.streak = 300;  // the streak is capped at 30
   CHECK_EQ(p.careBonus(), 14);
 }
 
-// ---------------------------------------------------------------- medallas
+// ---------------------------------------------------------------- medals
 TEST(medals, nivel_10_da_medalla) {
   Pet p;
   makePet(p, 4);
@@ -1957,7 +1958,7 @@ TEST(medals, nivel_10_da_medalla) {
   CHECK(p.showMedal());
 }
 
-// con el nivel nuevo (mas lento) las de nivel son 10, 20 y 30
+// with the new (slower) level the level ones are 10, 20 and 30
 TEST(medals, nivel_20_y_30_dan_medalla) {
   Pet p;
   makePet(p, 4);
@@ -1972,7 +1973,7 @@ TEST(medals, nivel_20_y_30_dan_medalla) {
   CHECK(p.hasMedal(MED_LV30));
 }
 
-// sin sobrepeso, nivel 5 y cero descuidos
+// not overweight, level 5 and zero care mistakes
 TEST(medals, en_forma_llega_al_nivel_5) {
   Pet p;
   makePet(p, 4);
@@ -1984,7 +1985,7 @@ TEST(medals, en_forma_llega_al_nivel_5) {
 
   Pet q;
   makePet(q, 4);
-  q.careMistakes = 1;   // un descuido la deja fuera
+  q.careMistakes = 1;   // one care mistake leaves it out
   q.ageMinutes = ageForLevel(4, 0, 5) - 1;
   advance(q, 1);
   CHECK(!q.hasMedal(MED_FIT));
@@ -1995,15 +1996,15 @@ TEST(medals, cada_medalla_nueva_suma_al_total) {
   makePet(p, 4);
   p.weight = 0;
   p.ageMinutes = ageForLevel(4, 0, 10) - 1;
-  advance(p, 1);  // cruza nivel 10: MED_LV10 + MED_FIT de golpe
+  advance(p, 1);  // crosses level 10: MED_LV10 + MED_FIT at once
   CHECK(p.hasMedal(MED_LV10));
   CHECK(p.hasMedal(MED_FIT));
-  CHECK_MSG(p.totalMedals == 2, "el total cuenta cada bit ganado, no cada evento");
+  CHECK_MSG(p.totalMedals == 2, "the total counts each bit earned, not each event");
 }
 
 TEST(medals, forma_final_al_nacer) {
   Pet p;
-  makePet(p, 143);  // SNORLAX ya es forma final
+  makePet(p, 143);  // SNORLAX is already a final form
   CHECK(p.hasMedal(MED_FINAL));
   CHECK_EQ(p.totalMedals, (uint16_t)1);
 }
@@ -2021,7 +2022,7 @@ TEST(medals, curarse_con_medicina_da_medalla) {
 
 TEST(medals, legendario_y_shiny_al_nacer) {
   Pet p;
-  makePet(p, 150);  // MEWTWO: legendario y forma final
+  makePet(p, 150);  // MEWTWO: legendary and final form
   CHECK(p.hasMedal(MED_LEGEND));
   CHECK(p.hasMedal(MED_FINAL));
   Pet q;
@@ -2042,7 +2043,7 @@ TEST(medals, pociones_hasta_50_dan_fuerza_y_velocidad) {
   advance(p, 1);
   CHECK_EQ(p.trAtk, (uint8_t)MED_TRAIN_MIN);
   CHECK(p.hasMedal(MED_STRONG));
-  CHECK_MSG(!p.hasMedal(MED_SWIFT), "45 de velocidad aun no llega");
+  CHECK_MSG(!p.hasMedal(MED_SWIFT), "45 speed isn't enough yet");
 }
 
 TEST(medals, racha_de_30_dias) {
@@ -2060,7 +2061,7 @@ TEST(medals, racha_de_30_dias) {
 TEST(medals, el_ajedrez_da_medallas_al_compañero_presente) {
   Pet p;
   makePet(p, 4);
-  p.chessMedals(0, false);  // solo derrotas o tablas: nada
+  p.chessMedals(0, false);  // only losses or draws: nothing
   CHECK(!p.hasMedal(MED_CHESS));
   CHECK(!p.hasMedal(MED_RECORD));
   p.chessMedals(2, false);
@@ -2071,7 +2072,7 @@ TEST(medals, el_ajedrez_da_medallas_al_compañero_presente) {
 
   mockNvsReset();
   Pet e;
-  e.begin();  // huevo: no hay compañero que la reciba
+  e.begin();  // egg: there's no companion to receive it
   e.chessMedals(3, true);
   CHECK_EQ(e.medals, (uint16_t)0);
 }
@@ -2080,19 +2081,19 @@ TEST(medals, la_ficha_enseña_15_medallas_sin_el_bit_retirado) {
   uint16_t all = 0;
   for (int i = 0; i < MED_COUNT; i++) {
     uint16_t b = medalBit(i);
-    CHECK_MSG(b != MED_RETIRED, "la medalla de la baya ya no se enseña");
-    CHECK_MSG(!(all & b), "cada medalla tiene su bit");
+    CHECK_MSG(b != MED_RETIRED, "the berry medal is no longer shown");
+    CHECK_MSG(!(all & b), "each medal has its own bit");
     all |= b;
   }
   CHECK_EQ(all, (uint16_t)~MED_RETIRED);
 }
 
-// la de la baya (bit 3) de una partida o una granja anteriores se borra
+// the berry one (bit 3) from a previous game or farm is erased
 TEST(medals, la_medalla_de_la_baya_vieja_se_borra) {
   Pet a;
   makePet(a, 4);
   a.medals = MED_RETIRED | MED_LV10;
-  a.rename("OLD");  // guarda
+  a.rename("OLD");  // saves
   Pet b;
   b.begin();
   CHECK_EQ(b.medals, (uint16_t)MED_LV10);
@@ -2111,23 +2112,23 @@ TEST(medals, el_total_acumula_entre_crianzas) {
   makePet(p, 143);
   CHECK_EQ(p.totalMedals, (uint16_t)1);
   p.newEgg();
-  p.chooseStarter(128);  // TAUROS, otra forma final (no legendaria)
+  p.chooseStarter(128);  // TAUROS, another final form (not legendary)
   p.eggTap(); p.eggTap(); p.eggTap();
-  CHECK_MSG(p.medals == MED_FINAL, "las medallas del individuo se reinician");
-  CHECK_MSG(p.totalMedals == 2, "el total del jugador se conserva");
+  CHECK_MSG(p.medals == MED_FINAL, "the individual's medals reset");
+  CHECK_MSG(p.totalMedals == 2, "the player's total is kept");
 }
 
-// ---------------------------------------------------------------- ceremonias
+// ---------------------------------------------------------------- ceremonies
 TEST(ceremony, despedida_solo_en_forma_final_y_a_los_3_dias) {
   Pet p;
-  makePet(p, 6);  // CHARIZARD, forma final
+  makePet(p, 6);  // CHARIZARD, final form
   p.ageMinutes = FAREWELL_AGE_MIN - 1;
   CHECK(!p.canFarewellNow());
   p.ageMinutes = FAREWELL_AGE_MIN;
   CHECK(p.canFarewellNow());
 
   Pet q;
-  makePet(q, 4);  // CHARMANDER no es forma final
+  makePet(q, 4);  // CHARMANDER isn't a final form
   q.ageMinutes = FAREWELL_AGE_MIN * 3;
   CHECK(!q.canFarewellNow());
 }
@@ -2141,8 +2142,8 @@ TEST(ceremony, la_despedida_deja_el_hueco_sin_huevo) {
   CHECK_RANGE(p.ceremonyT(), 0.0f, 1.0f);
   mockAdvanceMillis(CEREMONY_MS + 1);
   p.update(millis());
-  CHECK(p.vacant);  // ya no sale huevo solo: hay que abrir uno de la mochila
-  CHECK(p.isEgg());  // isEgg() cubre el hueco: bloquea las acciones igual
+  CHECK(p.vacant);  // no egg comes out by itself any more: one from the bag has to be opened
+  CHECK(p.isEgg());  // isEgg() covers the empty slot: it blocks actions the same
   CHECK_EQ(p.ceremony, (uint8_t)CER_NONE);
   CHECK_EQ(p.lastEnd, (uint8_t)CER_FAREWELL);
 }
@@ -2165,7 +2166,7 @@ TEST(ceremony, un_solo_cuidado_salva_del_abandono) {
   CHECK(p.canRunawayNow());
   p.feed();
   advance(p, 1);
-  CHECK_MSG(!p.canRunawayNow(), "comer resetea el contador de abandono");
+  CHECK_MSG(!p.canRunawayNow(), "eating resets the neglect counter");
 }
 
 TEST(ceremony, durante_la_ceremonia_no_se_puede_interactuar) {
@@ -2208,26 +2209,26 @@ TEST(ceremony, un_huevo_no_se_despide_ni_se_suelta) {
 }
 
 // ---------------------------------------------------------------- offline
-// apagado cuenta como dormido aunque estuviera despierto: descansa y al
-// encender sigue despierto
+// off counts as asleep even if it was awake: it rests and on
+// turning on it's still awake
 TEST(offline, apagado_duerme_y_recupera_energia) {
   Pet p;
   makePet(p, 4);
   setStats(p, 80, 80, 20, 100);
   CHECK(!p.sleeping);
   p.setClock(1000u * 86400);
-  p.syncClock(1000u * 86400 + 600 * 60);  // 600 minutos apagado
+  p.syncClock(1000u * 86400 + 600 * 60);  // 600 minutes off
   CHECK_EQ(p.ageMinutes, (uint32_t)600);
   CHECK_EQ(p.energy, (uint8_t)100);
-  CHECK_MSG(p.fullness == 30, "suelo de comida dormido = 30");
-  CHECK_MSG(p.joy == 35, "suelo de felicidad dormido = 35");
-  CHECK_MSG(p.hygiene == 45, "suelo de higiene dormido = 45");
-  CHECK_MSG(p.careMistakes == 0, "en ausencia no se acumulan descuidos");
-  CHECK_MSG(p.poops == 0, "durmiendo no ensucia");
-  CHECK_MSG(!p.sleeping, "al encender sigue como estaba: despierto");
+  CHECK_MSG(p.fullness == 30, "food floor asleep = 30");
+  CHECK_MSG(p.joy == 35, "happiness floor asleep = 35");
+  CHECK_MSG(p.hygiene == 45, "hygiene floor asleep = 45");
+  CHECK_MSG(p.careMistakes == 0, "care mistakes don't pile up while away");
+  CHECK_MSG(p.poops == 0, "sleeping it doesn't make a mess");
+  CHECK_MSG(!p.sleeping, "on turning on it stays as it was: awake");
 }
 
-// pantalla apagada con el boton PWR: se duerme, y al encenderla despierta
+// screen turned off with the PWR button: it falls asleep, and on turning it on it wakes
 TEST(sleep, pantalla_apagada_duerme_y_encendida_despierta) {
   Pet p;
   makePet(p, 4);
@@ -2236,7 +2237,7 @@ TEST(sleep, pantalla_apagada_duerme_y_encendida_despierta) {
   CHECK(p.sleeping);
   p.energy = 20;
   advance(p, 5);
-  CHECK_EQ(p.energy, (uint8_t)50);  // +6 por minuto, como dormido
+  CHECK_EQ(p.energy, (uint8_t)50);  // +6 per minute, as if asleep
   p.screenNap(false);
   CHECK(!p.sleeping);
 }
@@ -2244,31 +2245,31 @@ TEST(sleep, pantalla_apagada_duerme_y_encendida_despierta) {
 TEST(sleep, si_ya_dormia_sigue_dormido_al_encender) {
   Pet p;
   makePet(p, 4);
-  p.toggleLight();  // a dormir con la luz
+  p.toggleLight();  // to sleep with the light
   p.screenNap(true);
   p.screenNap(false);
-  CHECK_MSG(p.sleeping, "lo durmio el jugador: no se despierta solo");
+  CHECK_MSG(p.sleeping, "the player put it to sleep: it doesn't wake by itself");
   Pet q;
   makePet(q, 4);
-  q.screenNap(false);  // encender sin haberlo dormido no cambia nada
+  q.screenNap(false);  // turning on without having put it to sleep changes nothing
   CHECK(!q.sleeping);
 }
 
-// apagar la pantalla, reiniciar (corte, reflasheo) y encender: tiene que
-// acordarse de que dormia por la pantalla y despertar (antes seguia dormido
-// hasta que alguien le diera a la luz, y sin cuidarse solo)
+// turning off the screen, rebooting (power cut, reflash) and turning on: it has to
+// remember it was asleep because of the screen and wake up (before, it stayed asleep
+// until someone pressed the light, and without self-care)
 TEST(sleep, tras_reiniciar_la_siesta_de_pantalla_tambien_despierta) {
   Pet p;
   makePet(p, 4);
-  p.lastSeenEpoch = 1000u * 86400 + 15 * 3600;  // las 3 de la tarde
+  p.lastSeenEpoch = 1000u * 86400 + 15 * 3600;  // 3 in the afternoon
   p.screenNap(true);
   CHECK(p.sleeping);
   Pet q;
   q.begin();
   q.lastSeenEpoch = p.lastSeenEpoch;
   CHECK(q.sleeping);
-  q.screenNap(false);  // arranca con la pantalla encendida
-  CHECK_MSG(!q.sleeping, "dormia solo por la pantalla apagada");
+  q.screenNap(false);  // boots with the screen on
+  CHECK_MSG(!q.sleeping, "it was only asleep because the screen was off");
 }
 
 TEST(sleep, el_huevo_no_duerme_al_apagar_la_pantalla) {
@@ -2283,7 +2284,7 @@ TEST(offline, tope_de_dos_semanas) {
   Pet p;
   makePet(p, 4);
   p.setClock(1000u * 86400);
-  p.syncClock(1000u * 86400 + 90u * 86400);  // 90 dias
+  p.syncClock(1000u * 86400 + 90u * 86400);  // 90 days
   CHECK_EQ(p.ageMinutes, (uint32_t)(14u * 24 * 60));
 }
 
@@ -2300,10 +2301,10 @@ TEST(offline, menos_de_dos_minutos_no_hace_nada) {
 TEST(offline, el_huevo_eclosiona_en_tu_ausencia) {
   Pet p;
   makePet(p, 4);
-  p.newEgg();  // ya hay pokedex: no pide inicial
+  p.newEgg();  // there's already a pokedex: it doesn't ask for a starter
   CHECK(!p.awaitingStarter());
   p.setClock(1000u * 86400);
-  p.syncClock(1000u * 86400 + 600);  // 10 minutos
+  p.syncClock(1000u * 86400 + 600);  // 10 minutes
   CHECK(!p.isEgg());
   CHECK_RANGE(p.speciesId, (int16_t)1, (int16_t)DEX_COUNT);
 }
@@ -2316,8 +2317,8 @@ TEST(offline, durmiendo_se_descansa_tambien_apagado) {
   p.setClock(1000u * 86400);
   p.syncClock(1000u * 86400 + 120 * 60);
   CHECK_EQ(p.energy, (uint8_t)100);
-  CHECK_MSG(p.fullness >= 30, "suelos de sueno tambien offline");
-  CHECK_MSG(p.poops == 0, "durmiendo no ensucia");
+  CHECK_MSG(p.fullness >= 30, "sleep floors offline too");
+  CHECK_MSG(p.poops == 0, "sleeping it doesn't make a mess");
 }
 
 TEST(offline, sin_reloj_no_se_aplica_nada) {
@@ -2329,7 +2330,7 @@ TEST(offline, sin_reloj_no_se_aplica_nada) {
   CHECK_EQ(p.fullness, (uint8_t)80);
 }
 
-// ---------------------------------------------------------------- guardado
+// ---------------------------------------------------------------- saving
 TEST(save, el_estado_sobrevive_a_un_reinicio) {
   Pet a;
   makePet(a, 25);  // PIKACHU
@@ -2339,10 +2340,10 @@ TEST(save, el_estado_sobrevive_a_un_reinicio) {
   a.bond = 44;
   a.trAtk = 17;
   a.weight = 33;
-  a.rename("SPARKY");  // rename persiste todo el estado
+  a.rename("SPARKY");  // rename persists the whole state
 
   Pet b;
-  b.begin();  // mismo "NVS": simula un reinicio
+  b.begin();  // same "NVS": simulates a reboot
   CHECK_EQ(b.speciesId, (int16_t)25);
   CHECK_EQ(b.ageMinutes, (uint32_t)1234);
   CHECK_EQ(b.streak, (uint16_t)9);
@@ -2358,9 +2359,9 @@ TEST(save, el_estado_sobrevive_a_un_reinicio) {
 TEST(save, el_apodo_se_recorta_a_11_caracteres) {
   Pet p;
   makePet(p, 4);
-  p.rename("NOMBRE-LARGUISIMO-QUE-NO-CABE");
+  p.rename("A-VERY-LONG-NAME-THAT-WONT-FIT");
   CHECK_EQ((int)strlen(p.nick), 11);
-  CHECK_STREQ(p.nick, "NOMBRE-LARG");
+  CHECK_STREQ(p.nick, "A-VERY-LONG");
 }
 
 TEST(save, borrado_de_fabrica_deja_todo_como_nuevo) {
@@ -2379,13 +2380,13 @@ TEST(save, el_autoguardado_se_marca_y_se_vuelca) {
   makePet(p, 4);
   CHECK(!p.savePending());
   advance(p, 5);
-  CHECK_MSG(p.savePending(), "cada 5 ticks queda un guardado pendiente");
+  CHECK_MSG(p.savePending(), "every 5 ticks a save is left pending");
   p.flushSave();
   CHECK(!p.savePending());
 }
 
-// ---------------------------------------------------------------- regiones
-// registra todo Kanto menos `falta` (como si se hubieran criado antes)
+// ---------------------------------------------------------------- regions
+// registers all of Kanto except `falta` (as if they had been raised before)
 static void casiKanto(Pet &p, int16_t falta) {
   for (int d = 1; d <= 151; d++)
     if (d != falta) p.dexReg[(d - 1) >> 3] |= (1 << ((d - 1) & 7));
@@ -2399,14 +2400,14 @@ TEST(region, completar_kanto_da_puntos_y_un_huevo_shiny_legendario) {
   casiKanto(p, 4);
   p.chooseStarter(4);
   int32_t antes = p.points;
-  p.eggTap(); p.eggTap(); p.eggTap();  // nace CHARMANDER: el ultimo que faltaba
+  p.eggTap(); p.eggTap(); p.eggTap();  // CHARMANDER hatches: the last one missing
   CHECK(p.regionDone & 1);
   CHECK(p.regionEggs & 1);
   CHECK_EQ(p.points, antes + REGION_REWARD_PTS);
   CHECK_EQ(p.regionJustDone, (uint8_t)1);
   CHECK(p.showRegionDone());
 
-  // sin compañero se abre: legendario de Kanto y shiny
+  // with no companion it opens: a Kanto legendary and shiny
   p.startCollect();
   mockAdvanceMillis(CEREMONY_MS + 1);
   p.update(millis());
@@ -2437,7 +2438,7 @@ TEST(region, incompleta_no_premia_y_con_compañero_no_se_abre) {
   makePet(p, 4);
   CHECK_EQ(p.regionDone, (uint16_t)0);
   p.regionEggs = 1;
-  CHECK_MSG(!p.hatchRegionEgg(), "hay compañero: el huevo espera en la mochila");
+  CHECK_MSG(!p.hatchRegionEgg(), "there's a companion: the egg waits in the bag");
   CHECK_EQ(p.regionEggs, (uint16_t)1);
 }
 
@@ -2446,7 +2447,7 @@ TEST(region, el_huevo_de_region_respeta_la_granja_y_no_gasta_el_amuleto) {
   mockSetMillis(0);
   Pet p;
   p.begin();
-  // los 5 legendarios de Kanto en la granja: sale uno de fuera de Kanto
+  // Kanto's 5 legendaries on the farm: one from outside Kanto comes out
   for (int d : { 144, 145, 146, 150, 151 }) p.farmReg[(d - 1) >> 3] |= (1 << ((d - 1) & 7));
   p.chooseStarter(1);
   p.eggTap(); p.eggTap(); p.eggTap();
@@ -2474,15 +2475,15 @@ TEST(region, se_guarda) {
   CHECK_EQ(b.regionEggs, (uint16_t)0x4);
 }
 
-// ---------------------------------------------------------------- tiempo de fuera
-// 10 min despiertos con tiempo `pw`: misma semilla en cada pasada, asi las
-// cacas al azar salen igual y solo cambia el efecto del tiempo
+// ---------------------------------------------------------------- outside weather
+// 10 min awake with weather `pw`: same seed on each pass, so the
+// random poops come out the same and only the weather's effect changes
 static uint8_t tras10min(int16_t dex, uint8_t pw, bool energia) {
   Pet p;
   makePet(p, dex);
   p.setWeather(pw);
   setStats(p, 90, 60, 60, 90);
-  p.ageMinutes = 100;  // pasa por 105 y 110 (cada 5 min)
+  p.ageMinutes = 100;  // goes through 105 and 110 (every 5 min)
   randomSeed(1234);
   advance(p, 10);
   return energia ? p.energy : p.joy;
@@ -2490,11 +2491,11 @@ static uint8_t tras10min(int16_t dex, uint8_t pw, bool energia) {
 
 TEST(weather, la_lluvia_alegra_al_de_agua_y_disgusta_al_de_fuego) {
   Pet agua;
-  makePet(agua, 7);  // SQUIRTLE (playa)
+  makePet(agua, 7);  // SQUIRTLE (beach)
   agua.setWeather(PW_RAIN);
   CHECK_EQ(agua.weatherFeel(), (int8_t)1);
   Pet fuego;
-  makePet(fuego, 4);  // CHARMANDER (volcan)
+  makePet(fuego, 4);  // CHARMANDER (volcano)
   fuego.setWeather(PW_RAIN);
   CHECK_EQ(fuego.weatherFeel(), (int8_t)-1);
   CHECK_EQ(tras10min(7, PW_RAIN, false), (uint8_t)(tras10min(7, PW_NONE, false) + 2));
@@ -2508,7 +2509,7 @@ TEST(weather, la_nieve_da_frio_salvo_a_los_de_hielo) {
   CHECK(p.feelsCold());
   CHECK_EQ(tras10min(1, PW_SNOW, true), (uint8_t)(tras10min(1, PW_NONE, true) - 2));
   Pet hielo;
-  makePet(hielo, 144);  // ARTICUNO (nieve)
+  makePet(hielo, 144);  // ARTICUNO (snow)
   hielo.setWeather(PW_SNOW);
   CHECK(!hielo.feelsCold());
   CHECK_EQ(hielo.weatherFeel(), (int8_t)1);
@@ -2527,7 +2528,7 @@ TEST(weather, el_sol_anima_a_los_de_planta_y_sin_dato_no_pasa_nada) {
   CHECK_EQ(q.weatherFeel(), (int8_t)0);
 }
 
-// ---------------------------------------------------------------- pasos
+// ---------------------------------------------------------------- steps
 TEST(steps, un_punto_cada_mil_hasta_cinco_al_dia) {
   Pet p;
   makePet(p, 4);
@@ -2540,9 +2541,9 @@ TEST(steps, un_punto_cada_mil_hasta_cinco_al_dia) {
   p.addSteps(8999);
   CHECK_EQ(p.stepsToday, (uint32_t)9999);
   CHECK_EQ(p.points, base + STEP_PTS_MAX);
-  p.addSteps(1);  // 10000: el premio de los diez mil, ademas
+  p.addSteps(1);  // 10000: the ten thousand reward, as well
   CHECK_EQ(p.points, base + STEP_PTS_MAX + STEP_BONUS_PTS);
-  // dia nuevo: vuelve a contar
+  // new day: counts again
   p.lastSeenEpoch += 86400;
   p.addSteps(1500);
   CHECK_EQ(p.stepsToday, (uint32_t)1500);
@@ -2558,10 +2559,10 @@ TEST(steps, el_premio_de_diez_mil_es_una_vez_al_dia_y_se_avisa_una_vez) {
   CHECK_EQ(p.points, base + STEP_PTS_MAX + STEP_BONUS_PTS);
   CHECK(p.takeStepBonus());
   CHECK(!p.takeStepBonus());
-  p.addSteps(20000);  // mas pasos el mismo dia: nada mas
+  p.addSteps(20000);  // more steps the same day: nothing more
   CHECK_EQ(p.points, base + STEP_PTS_MAX + STEP_BONUS_PTS);
   CHECK(!p.takeStepBonus());
-  p.lastSeenEpoch += 86400;  // otro dia, otro premio
+  p.lastSeenEpoch += 86400;  // another day, another reward
   p.addSteps(STEP_BONUS_AT);
   CHECK_EQ(p.points, base + 2 * (STEP_PTS_MAX + STEP_BONUS_PTS));
 }
@@ -2571,14 +2572,14 @@ TEST(steps, los_del_movil_solo_cuentan_lo_que_pasen_de_la_placa) {
   makePet(p, 4);
   p.lastSeenEpoch = 1000u * 86400 + 3600;
   int32_t base = p.points;
-  p.addSteps(4000);              // la placa contó 4000
-  p.phoneSteps(3000);            // el movil menos: no cambia nada
+  p.addSteps(4000);              // the board counted 4000
+  p.phoneSteps(3000);            // the phone fewer: nothing changes
   CHECK_EQ(p.stepsToday, (uint32_t)4000);
   CHECK_EQ(p.points, base + 4);
-  p.phoneSteps(10500);           // el movil mas: hoy son 10500, sin contar dos veces
+  p.phoneSteps(10500);           // the phone more: today it's 10500, without counting twice
   CHECK_EQ(p.stepsToday, (uint32_t)10500);
   CHECK_EQ(p.points, base + STEP_PTS_MAX + STEP_BONUS_PTS);
-  p.phoneSteps(10500);           // el mismo envio otra vez: nada
+  p.phoneSteps(10500);           // the same send again: nothing
   CHECK_EQ(p.points, base + STEP_PTS_MAX + STEP_BONUS_PTS);
 }
 
@@ -2607,10 +2608,10 @@ TEST(steps, se_guardan) {
   CHECK_EQ(b.stepPts, (uint8_t)2);
 }
 
-// ---------------------------------------------------------------- megaevolucion
+// ---------------------------------------------------------------- mega evolution
 TEST(mega, una_piedra_da_un_dia_de_megaevolucion) {
   Pet p;
-  makePet(p, 6);  // Charizard: tiene Mega X
+  makePet(p, 6);  // Charizard: has Mega X
   p.lastSeenEpoch = 1000u * 86400;
   p.bag[ITEM_MEGA_STONE] = 1;
   CHECK(!p.isMega());
@@ -2623,17 +2624,17 @@ TEST(mega, una_piedra_da_un_dia_de_megaevolucion) {
   CHECK(!p.takeMegaChange(on));
   p.lastSeenEpoch += MEGA_SECONDS - 60;
   advance(p, 1);
-  CHECK(p.isMega());  // aun le queda un minuto
+  CHECK(p.isMega());  // it still has a minute left
   p.lastSeenEpoch += 60;
   advance(p, 1);
-  CHECK(!p.isMega());  // pasado el dia vuelve a su forma
+  CHECK(!p.isMega());  // after the day it goes back to its form
   CHECK(p.takeMegaChange(on));
   CHECK(!on);
 }
 
 TEST(mega, sin_megaevolucion_o_ya_mega_o_sin_piedra_no_gasta_nada) {
   Pet p;
-  makePet(p, 4);  // Charmander: no tiene
+  makePet(p, 4);  // Charmander: doesn't have one
   p.lastSeenEpoch = 1000u * 86400;
   p.bag[ITEM_MEGA_STONE] = 2;
   CHECK_EQ((int)p.useMegaStone(), (int)MEGA_NO_FORM);
@@ -2647,7 +2648,7 @@ TEST(mega, sin_megaevolucion_o_ya_mega_o_sin_piedra_no_gasta_nada) {
   CHECK_EQ((int)q.useMegaStone(), (int)MEGA_OK);
   CHECK_EQ((int)q.useMegaStone(), (int)MEGA_ALREADY);
   CHECK_EQ(q.bag[ITEM_MEGA_STONE], (uint16_t)1);
-  q.toggleLight();  // dormido no
+  q.toggleLight();  // asleep, no
   q.megaUntil = 0;
   CHECK_EQ((int)q.useMegaStone(), (int)MEGA_BUSY);
   CHECK_EQ(q.bag[ITEM_MEGA_STONE], (uint16_t)1);
@@ -2655,9 +2656,9 @@ TEST(mega, sin_megaevolucion_o_ya_mega_o_sin_piedra_no_gasta_nada) {
 
 TEST(mega, la_piedra_solo_se_puede_tocar_si_tiene_megaevolucion) {
   Pet p;
-  makePet(p, 6);  // Charizard: si
+  makePet(p, 6);  // Charizard: yes
   CHECK(p.canMega());
-  p.vacant = true;  // sin compañero: no
+  p.vacant = true;  // no companion: no
   CHECK(!p.canMega());
   Pet q;
   makePet(q, 4);  // Charmander: no
@@ -2665,7 +2666,7 @@ TEST(mega, la_piedra_solo_se_puede_tocar_si_tiene_megaevolucion) {
   mockNvsReset();
   Pet h;
   h.begin();
-  h.chooseStarter(6);  // aun es huevo: no
+  h.chooseStarter(6);  // still an egg: no
   CHECK(h.isEgg());
   CHECK(!h.canMega());
 }
@@ -2689,7 +2690,7 @@ TEST(mega, la_megaevolucion_vuelve_con_el_mismo_individuo) {
   PetRec r;
   otro.exportRec(r);
   CHECK_EQ(r.megaUntil, (uint32_t)0);
-  p.importRec(r);  // sale otro de la granja
+  p.importRec(r);  // another one comes out of the farm
   CHECK(!p.isMega());
   p.lastSeenEpoch += 5 * 60;
   p.importRec(gengar);
@@ -2738,15 +2739,15 @@ TEST(mega, la_piedra_de_las_pruebas_es_una_al_dia_y_se_guarda) {
   makePet(p, 6);
   p.lastSeenEpoch = 1000u * 86400;
   CHECK(p.grantSportsStone());
-  CHECK(!p.grantSportsStone());  // ya gano una hoy
+  CHECK(!p.grantSportsStone());  // it already won one today
   CHECK_EQ(p.bag[ITEM_MEGA_STONE], (uint16_t)1);
   CHECK_EQ((int)p.useMegaStone(), (int)MEGA_OK);
   uint32_t hasta = p.megaUntil;
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   CHECK_EQ(b.megaUntil, hasta);
-  CHECK(!b.grantSportsStone());  // el dia de la piedra tambien se guarda
+  CHECK(!b.grantSportsStone());  // the stone day is saved too
   b.lastSeenEpoch += 86400;
   CHECK(b.grantSportsStone());
   CHECK_EQ(ITEM_PRICE[ITEM_MEGA_STONE], (uint16_t)150);
@@ -2764,8 +2765,8 @@ TEST(mega, una_prueba_deportiva_cansa_y_alegra) {
   CHECK_EQ(p.joy, (uint8_t)67);
 }
 
-// ---------------------------------------------------------------- premios en la hierba
-// 2026-11-14 (sabado) a mediodia, en dias desde 1970
+// ---------------------------------------------------------------- prizes in the grass
+// 2026-11-14 (Saturday) at midday, in days since 1970
 static const uint32_t SAB = 20771;
 
 static uint16_t bagTotal(const Pet &p) {
@@ -2789,12 +2790,12 @@ TEST(grass, primero_el_del_mes_luego_la_semana_luego_el_dia) {
   CHECK_EQ((int)p.collectGrass(g), (int)GRASS_DAY);
   CHECK(g.item == ITEM_CANDY || g.item == ITEM_MEDICINE || g.item == ITEM_POTION_STR ||
         g.item == ITEM_POTION_SPD || g.item == ITEM_POTION_END || g.item == ITEM_EGG_COMMON);
-  CHECK_EQ((int)p.grassReady(), (int)GRASS_NONE);  // hoy ya no hay mas
+  CHECK_EQ((int)p.grassReady(), (int)GRASS_NONE);  // no more today
   CHECK_EQ((int)p.collectGrass(g), (int)GRASS_NONE);
 }
 
-// la pocion de resistencia no se vende: sale en la hierba (la del dia, y la de la semana con
-// otra pocion) y en las expediciones del ocio
+// the endurance potion isn't sold: it comes in the grass (the daily one, and the weekly one with
+// another potion) and in the leisure expeditions
 TEST(grass, la_pocion_de_resistencia_sale_en_la_hierba) {
   Pet p;
   makePet(p, 4);
@@ -2831,13 +2832,13 @@ TEST(grass, cada_dia_uno_cada_lunes_otro_y_cada_mes_otro) {
   p.lastSeenEpoch = SAB * 86400 + 43200;
   GrassPrize g;
   while (p.collectGrass(g)) {}
-  p.lastSeenEpoch += 86400;  // domingo: solo el del dia
+  p.lastSeenEpoch += 86400;  // Sunday: only the daily one
   CHECK_EQ((int)p.grassReady(), (int)GRASS_DAY);
   p.collectGrass(g);
-  p.lastSeenEpoch += 86400;  // lunes: semana nueva
+  p.lastSeenEpoch += 86400;  // Monday: new week
   CHECK_EQ((int)p.grassReady(), (int)GRASS_WEEK);
   while (p.collectGrass(g)) {}
-  p.lastSeenEpoch += 17 * 86400;  // 3 de diciembre (jueves): mes nuevo
+  p.lastSeenEpoch += 17 * 86400;  // December 3 (Thursday): new month
   CHECK_EQ((int)p.grassReady(), (int)GRASS_MONTH);
 }
 
@@ -2854,33 +2855,33 @@ TEST(grass, los_premios_van_a_la_mochila_y_se_guarda_lo_cogido) {
   }
   CHECK_EQ(cogidos, 3);
   CHECK(bagTotal(p) >= antes + 3);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = SAB * 86400 + 50000;
-  CHECK_EQ((int)b.grassReady(), (int)GRASS_NONE);  // lo de hoy ya se cogio
+  CHECK_EQ((int)b.grassReady(), (int)GRASS_NONE);  // today's was already taken
   Pet c;
-  makePet(c, 4);  // sin hora no hay premios
+  makePet(c, 4);  // without the time there are no prizes
   c.lastSeenEpoch = 0;
   CHECK_EQ((int)c.grassReady(), (int)GRASS_NONE);
 }
 
-// ---------------------------------------------------------------- gimnasios
+// ---------------------------------------------------------------- gyms
 TEST(gyms, en_orden_y_solo_en_regiones_abiertas) {
   Pet p;
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   CHECK(p.gymOpen(0, 0));
-  CHECK(!p.gymOpen(0, 1));    // el 2º, tras la medalla del 1º
-  CHECK(!p.gymOpen(1, 0));    // Johto aun cerrada (solo Kanto abierta)
+  CHECK(!p.gymOpen(0, 1));    // the 2nd, after the 1st's badge
+  CHECK(!p.gymOpen(1, 0));    // Johto still closed (only Kanto open)
   CHECK(p.startGym(0, 0));
-  CHECK(!p.startGym(0, 0));   // una vez al dia
+  CHECK(!p.startGym(0, 0));   // once a day
   uint8_t item = 0xFF;
   CHECK(p.winGym(0, 0, item));
   CHECK(p.hasBadge(0, 0));
-  CHECK_EQ(item, (uint8_t)0xFF);  // la 1ª medalla no trae regalo
+  CHECK_EQ(item, (uint8_t)0xFF);  // the 1st badge brings no gift
   CHECK(p.gymOpen(0, 1));
-  p.lastSeenEpoch += 86400;   // otro dia: se puede volver a intentar
+  p.lastSeenEpoch += 86400;   // another day: it can be tried again
   CHECK(p.startGym(0, 0));
 }
 
@@ -2890,24 +2891,24 @@ TEST(gyms, regalos_con_las_medallas_y_la_liga) {
   p.lastSeenEpoch = SAB * 86400 + 43200;
   uint16_t raros = p.bag[ITEM_EGG_RARE], legend = p.bag[ITEM_EGG_LEGEND];
   uint8_t item;
-  for (int k = 0; k < 8; k++) {  // los 8 de Kanto
+  for (int k = 0; k < 8; k++) {  // Kanto's 8
     CHECK(p.startGym(0, k));
     CHECK(p.winGym(0, k, item));
   }
   CHECK_EQ((int)p.badgeCount(0), 8);
-  CHECK_EQ(p.bag[ITEM_EGG_RARE], (uint16_t)(raros + 3));    // con la 2ª, 4ª y 6ª
-  CHECK_EQ(p.bag[ITEM_EGG_LEGEND], (uint16_t)(legend + 1)); // y la 8ª
-  CHECK(!p.winGym(0, 3, item));  // repetir uno ganado: sin nada
+  CHECK_EQ(p.bag[ITEM_EGG_RARE], (uint16_t)(raros + 3));    // with the 2nd, 4th and 6th
+  CHECK_EQ(p.bag[ITEM_EGG_LEGEND], (uint16_t)(legend + 1)); // and the 8th
+  CHECK(!p.winGym(0, 3, item));  // repeating one already won: nothing
   CHECK(p.leagueOpen(0));
   CHECK(!p.leagueOpen(1));
   CHECK(p.startLeague(0));
-  CHECK(!p.startLeague(0));      // una vez al dia
+  CHECK(!p.startLeague(0));      // once a day
   uint16_t charm = p.bag[ITEM_SHINY_CHARM];
   CHECK(p.winLeague(0));
   CHECK(p.leagueChampion(0));
   CHECK_EQ(p.bag[ITEM_EGG_LEGEND], (uint16_t)(legend + 2));
   CHECK_EQ(p.bag[ITEM_SHINY_CHARM], (uint16_t)(charm + 1));
-  CHECK(!p.winLeague(0));        // campeon otra vez: ya no regala
+  CHECK(!p.winLeague(0));        // champion again: no more gifts
 }
 
 TEST(gyms, se_guardan) {
@@ -2918,17 +2919,17 @@ TEST(gyms, se_guardan) {
   p.startGym(0, 0);
   p.winGym(0, 0, item);
   p.startGym(0, 1);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = SAB * 86400 + 50000;
   CHECK(b.hasBadge(0, 0));
   CHECK(!b.hasBadge(0, 1));
-  CHECK(!b.startGym(0, 1));  // el intento de hoy tambien se guardo
+  CHECK(!b.startGym(0, 1));  // today's attempt was saved too
   CHECK_EQ((int)b.totalBadges(), 1);
 }
 
-// ---------------------------------------------------------------- ocio
+// ---------------------------------------------------------------- leisure
 TEST(fun, frutas_tres_al_dia_y_luego_solo_llenan) {
   Pet p;
   makePet(p, 4);
@@ -2937,14 +2938,14 @@ TEST(fun, frutas_tres_al_dia_y_luego_solo_llenan) {
   uint8_t a = p.trAtk;
   for (int i = 0; i < 3; i++) CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_STA), (int)FRUIT_UP);
   CHECK_EQ((int)p.trAtk, a + 3 * FRUIT_GAIN);
-  CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_STA), (int)FRUIT_FULL);  // la 4ª: solo llena
+  CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_STA), (int)FRUIT_FULL);  // the 4th: only fills
   CHECK_EQ((int)p.trAtk, a + 3 * FRUIT_GAIN);
   CHECK_EQ(p.bag[ITEM_FRUIT_STA], (uint16_t)1);
-  p.lastSeenEpoch += 86400;  // otro dia
+  p.lastSeenEpoch += 86400;  // another day
   CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_STA), (int)FRUIT_UP);
   p.trDef = 100;
   p.give(ITEM_FRUIT_RES, 1);
-  CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_RES), (int)FRUIT_MAXED);  // al maximo: no se gasta
+  CHECK_EQ((int)p.eatFruit(ITEM_FRUIT_RES), (int)FRUIT_MAXED);  // at the max: not used up
   CHECK_EQ(p.bag[ITEM_FRUIT_RES], (uint16_t)1);
 }
 
@@ -2957,7 +2958,7 @@ TEST(fun, los_fragmentos_se_juntan_en_piedras) {
   p.give(ITEM_MEGA_SHARD, 5);
   CHECK_EQ(p.bag[ITEM_MEGA_SHARD], (uint16_t)2);
   CHECK_EQ(p.bag[ITEM_MEGA_STONE], (uint16_t)(piedras + 1));
-  CHECK(!p.buy(ITEM_FRUIT_GOLD));  // lo del ocio no se vende
+  CHECK(!p.buy(ITEM_FRUIT_GOLD));  // the leisure stuff isn't sold
 }
 
 TEST(fun, la_suerte_del_ajedrez_es_de_hoy) {
@@ -2965,15 +2966,15 @@ TEST(fun, la_suerte_del_ajedrez_es_de_hoy) {
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_NONE);
-  p.chessMedals(0, false);  // sincroniza sin partidas nuevas: nada
+  p.chessMedals(0, false);  // syncs without new games: nothing
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_NONE);
-  p.chessPtsTotal += 1;     // una partida
+  p.chessPtsTotal += 1;     // one game
   p.chessMedals(0, false);
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_PLAYED);
   p.chessPtsTotal += 11;
-  p.chessMedals(1, false);  // y una ganada
+  p.chessMedals(1, false);  // and one won
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_WON);
-  p.lastSeenEpoch += 86400;  // mañana ya no
+  p.lastSeenEpoch += 86400;  // not tomorrow any more
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_NONE);
 }
 
@@ -2983,7 +2984,7 @@ TEST(fun, huevos_de_agua_y_fosil) {
   for (int i = 0; i < 30; i++) {
     int16_t d = p.pickEggSpecies(EGG_WATER);
     CHECK_EQ((int)typeOf(d), (int)TY_WATER);
-    CHECK(d <= 151);  // solo Kanto abierta
+    CHECK(d <= 151);  // only Kanto open
     int16_t f = p.pickEggSpecies(EGG_FOSSIL);
     CHECK(f == 138 || f == 140 || f == 142);
   }
@@ -3007,7 +3008,7 @@ TEST(fun, de_expedicion_no_bajan_sus_necesidades) {
   CHECK_EQ((int)p.fullness, 60);
   CHECK_EQ((int)p.joy, 60);
   CHECK_EQ((int)p.hygiene, 60);
-  p.lastSeenEpoch = p.questEnd;  // ya volvio: vuelve a bajar
+  p.lastSeenEpoch = p.questEnd;  // already back: goes down again
   advance(p, 30);
   CHECK(p.fullness < 60);
 }
@@ -3023,7 +3024,7 @@ TEST(fun, se_guarda_el_ocio) {
   p.chessPtsTotal += 3;
   p.chessMedals(1, false);
   p.give(ITEM_PEARL, 2);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = SAB * 86400 + 43300;
@@ -3032,22 +3033,22 @@ TEST(fun, se_guarda_el_ocio) {
   CHECK(b.questAway());
   CHECK_EQ((int)b.chessLuck(), (int)LUCK_WON);
   CHECK_EQ(b.bag[ITEM_PEARL], (uint16_t)2);
-  b.lastSeenEpoch = p.questEnd;  // ya volvio
+  b.lastSeenEpoch = p.questEnd;  // already back
   CHECK(!b.questAway());
 }
 
-// ---------------------------------------------------------------- libro de puntos
+// ---------------------------------------------------------------- points book
 TEST(points, el_libro_apunta_de_donde_vienen_y_en_que_se_gastan) {
   Pet p;
   makePet(p, 4);
-  p.lastSeenEpoch = SAB * 86400 + 43200;  // sabado (5: lunes es 0)
+  p.lastSeenEpoch = SAB * 86400 + 43200;  // Saturday (5: Monday is 0)
   p.points = 0;
   p.earn(11, PT_CHESS);
   p.earn(5, PT_STEPS);
-  p.addPoints(3);              // consola, region, granja...: "otros"
+  p.addPoints(3);              // console, region, farm...: "other"
   CHECK_EQ((int)p.points, 19);
   CHECK(p.buy(ITEM_CANDY));    // 2
-  CHECK(p.spend(5));           // ocio
+  CHECK(p.spend(5));           // leisure
   CHECK_EQ((int)p.ptNow.cat[PT_CHESS], 11);
   CHECK_EQ((int)p.ptNow.cat[PT_STEPS], 5);
   CHECK_EQ((int)p.ptNow.cat[PT_OTHER], 3);
@@ -3066,56 +3067,181 @@ TEST(points, hockey_un_punto_cada_5_minutos_y_tope_diario) {
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.points = 0;
-  CHECK_EQ((int)p.hockey(4), 0);    // aun no llega a 5
-  CHECK_EQ((int)p.hockey(8), 2);    // 12 minutos: 2
-  CHECK_EQ((int)p.hockey(20), 4);   // 32: 6, el tope
-  CHECK_EQ((int)p.hockey(30), 0);   // ya tiene los 6 de hoy
+  CHECK_EQ((int)p.hockey(4), 0);    // doesn't reach 5 yet
+  CHECK_EQ((int)p.hockey(8), 2);    // 12 minutes: 2
+  CHECK_EQ((int)p.hockey(20), 4);   // 32: 6, the cap
+  CHECK_EQ((int)p.hockey(30), 0);   // it already has today's 6
   CHECK_EQ((int)p.points, 6);
   CHECK_EQ((int)p.ptNow.cat[PT_HOCKEY], 6);
   CHECK_EQ((int)p.ptNow.cat[PT_OTHER], 0);
-  p.lastSeenEpoch += 86400;         // otro dia: vuelve a contar
+  p.lastSeenEpoch += 86400;         // another day: counts again
   CHECK_EQ((int)p.hockey(10), 2);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = p.lastSeenEpoch;
   CHECK_EQ((int)b.hockeyMin, 10);
-  CHECK_EQ((int)b.hockey(10), 2);   // sigue sumando desde los 10 guardados
+  CHECK_EQ((int)b.hockey(10), 2);   // keeps adding from the 10 saved
 }
 
-// premio de casa: un Atajo del movil de un padre (phonesteps.h) da puntos; sin tope al dia
-// (issue #13: antes 20 como mucho)
+// home reward: a parent's phone Shortcut (phonesteps.h) gives points; no daily cap
+// (issue #13: before, at most 20)
 TEST(points, premio_de_casa_sin_tope_diario) {
   Pet p;
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.points = 0;
-  CHECK_EQ((int)p.reward(REWARD_PTS_REQ), REWARD_PTS_REQ);  // una vez, todo lo que deja el Atajo (100)
-  CHECK_EQ((int)p.reward(0), 0);                            // 0: nada
+  CHECK_EQ((int)p.reward(REWARD_PTS_REQ), REWARD_PTS_REQ);  // once, everything the Shortcut allows (100)
+  CHECK_EQ((int)p.reward(0), 0);                            // 0: nothing
   CHECK_EQ((int)p.reward(5), 5);
   CHECK_EQ((int)p.reward(10), 10);
   CHECK_EQ((int)p.reward(10), 10);
-  CHECK_EQ((int)p.reward(10), 10);  // pasados los 20 de antes
+  CHECK_EQ((int)p.reward(10), 10);  // past the old 20
   CHECK_EQ((int)p.points, 135);
   CHECK_EQ((int)p.rewardPts, 135);
-  CHECK_EQ((int)p.ptNow.cat[PT_REWARD], 135);  // su propia linea en el libro
+  CHECK_EQ((int)p.ptNow.cat[PT_REWARD], 135);  // its own line in the book
   CHECK_EQ((int)p.ptNow.cat[PT_OTHER], 0);
-  CHECK_EQ((int)p.ptNow.dayIn[5], 135);        // cuenta como ganado
-  p.lastSeenEpoch += 86400;  // otro dia: la cuenta de hoy vuelve a empezar
+  CHECK_EQ((int)p.ptNow.dayIn[5], 135);        // counts as earned
+  p.lastSeenEpoch += 86400;  // another day: today's count starts over
   CHECK_EQ((int)p.reward(4), 4);
   CHECK_EQ((int)p.rewardPts, 4);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = p.lastSeenEpoch;
   CHECK_EQ((int)b.rewardPts, 4);
   CHECK_EQ((int)b.reward(10), 10);
-  CHECK_EQ((int)b.rewardPts, 14);  // sigue desde los 4 guardados
+  CHECK_EQ((int)b.rewardPts, 14);  // continues from the 4 saved
   for (int i = 0; i < 30; i++) CHECK_EQ((int)b.reward(10), 10);
-  CHECK_EQ((int)b.rewardPts, 255);  // la cuenta de hoy (solo para el cartel) se queda en 255
+  CHECK_EQ((int)b.rewardPts, 255);  // today's count (only for the banner) stays at 255
 }
 
-// el libro guardado antes de los premios (6 apartados) se lee con cada numero en su sitio
+// Pokemon GO Plus: catches and spins give a point every 5, with a daily cap; flees don't
+TEST(points, pokemon_go_plus_un_punto_cada_5_y_tope_diario) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  p.points = 0;
+  uint8_t item;
+  int pts = 0;
+  for (int i = 0; i < 4; i++) pts += p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ(pts, 0);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);  // the fifth: a point
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_FLED, item), 0);  // fleeing doesn't count
+  CHECK_EQ((int)p.pgoFled, 1);
+  for (int i = 0; i < 100; i++) pts += p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)p.points, PGO_PTS_MAX);  // today's cap
+  CHECK_EQ((int)p.ptNow.cat[PT_PGO], PGO_PTS_MAX);  // its line in the book
+  CHECK_EQ((int)p.ptNow.cat[PT_OTHER], 0);
+  CHECK_EQ((int)p.ptNow.dayIn[5], PGO_PTS_MAX);   // counts as earned
+  CHECK_EQ((int)p.pgoCatch, 104);
+  // another kind of event (pokemon nearby, bag full...) does nothing
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_MON_NEAR, item), 0);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_BAG_FULL, item), 0);
+  CHECK_EQ((int)item, 0xFF);
+  p.lastSeenEpoch += 86400;  // another day: counts again
+  for (int i = 0; i < 4; i++) p.pgoEvent(PGP_EV_SPUN, item);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);
+  CHECK_EQ((int)p.pgoSpin, 5);
+  p.rename("X");  // saves
+  Pet b;
+  b.begin();
+  b.lastSeenEpoch = p.lastSeenEpoch;
+  CHECK_EQ((int)b.pgoSpin, 5);
+  CHECK_EQ((int)b.pgoPts, 1);
+  for (int i = 0; i < 4; i++) b.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)b.pgoEvent(PGP_EV_CAUGHT, item), 1);  // continues from what was saved
+}
+
+// turning Go Plus on or off zeroes caught/spun/fled, but today's points and cap carry on
+TEST(points, pokemon_go_plus_toggle_resets_counts_not_the_cap) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  p.points = 0;
+  uint8_t item;
+  for (int i = 0; i < 3; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  p.pgoEvent(PGP_EV_FLED, item);
+  p.pgoResetCounts();
+  CHECK_EQ((int)p.pgoCatch, 0);
+  CHECK_EQ((int)p.pgoSpin, 0);
+  CHECK_EQ((int)p.pgoFled, 0);
+  CHECK(p.savePending());
+  p.pgoEvent(PGP_EV_SPUN, item);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);  // 3 before + 2 now: the fifth still gives the point
+  CHECK_EQ((int)p.pgoSpin, 2);
+  for (int i = 0; i < 100; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)p.points, PGO_PTS_MAX);
+  p.pgoResetCounts();  // toggling doesn't reopen today's cap
+  for (int i = 0; i < 20; i++) CHECK_EQ((int)p.pgoEvent(PGP_EV_CAUGHT, item), 0);
+  CHECK_EQ((int)p.points, PGO_PTS_MAX);
+  p.rename("X");  // saves
+  Pet b;
+  b.begin();
+  b.lastSeenEpoch = p.lastSeenEpoch;
+  CHECK_EQ((int)b.pgoCatch, 20);
+  CHECK_EQ((int)b.pgoActs, p.pgoActs);
+}
+
+TEST(points, pokemon_go_plus_alegra_y_trae_objetos_con_tope) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  p.joy = 50;
+  uint8_t item;
+  p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)p.joy, 52);
+  p.pgoEvent(PGP_EV_FLED, item);
+  CHECK_EQ((int)p.joy, 51);
+  uint16_t bag[ITEM_COUNT];
+  memcpy(bag, p.bag, sizeof(bag));
+  int traidos = 0;
+  for (int i = 0; i < 400; i++) {
+    p.pgoEvent(PGP_EV_SPUN, item);
+    if (item != 0xFF) {
+      traidos++;
+      CHECK(item == ITEM_CANDY || item == ITEM_MEDICINE || item == ITEM_POTION_STR || item == ITEM_POTION_SPD);
+    }
+  }
+  CHECK_EQ(traidos, PGO_ITEMS_MAX);  // 400 spins: surely reaches the cap, and doesn't go past it
+  int mas = 0;
+  for (int k = 0; k < ITEM_COUNT; k++) mas += p.bag[k] - bag[k];
+  CHECK_EQ(mas, PGO_ITEMS_MAX);
+}
+
+// the book saved before Pokemon GO Plus (7 sections) is read with each number in its place
+TEST(points, el_libro_de_antes_del_go_plus_se_lee_bien) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  p.rename("X");
+  struct {
+    uint16_t week, dayIn[7], dayOut[7], cat[7], wins;
+  } viejo = {};
+  viejo.week = ptWeekOf(SAB);
+  viejo.dayIn[5] = 30;
+  const uint16_t cats[7] = { 11, 5, 6, 4, 3, 2, 7 };  // chess, steps, hockey, reward, other, shop, leisure
+  memcpy(viejo.cat, cats, sizeof(cats));
+  viejo.wins = 1;
+  Preferences pr;
+  pr.begin("tamapoke", false);
+  pr.putBytes("ptwk", &viejo, sizeof(viejo));
+  pr.end();
+  Pet b;
+  b.begin();
+  CHECK_EQ((int)b.ptNow.dayIn[5], 30);
+  CHECK_EQ((int)b.ptNow.cat[PT_CHESS], 11);
+  CHECK_EQ((int)b.ptNow.cat[PT_STEPS], 5);
+  CHECK_EQ((int)b.ptNow.cat[PT_HOCKEY], 6);
+  CHECK_EQ((int)b.ptNow.cat[PT_REWARD], 4);
+  CHECK_EQ((int)b.ptNow.cat[PT_PGO], 0);
+  CHECK_EQ((int)b.ptNow.cat[PT_OTHER], 3);
+  CHECK_EQ((int)b.ptNow.cat[PT_SHOP], 2);
+  CHECK_EQ((int)b.ptNow.cat[PT_FUN], 7);
+  CHECK_EQ((int)b.ptNow.wins, 1);
+}
+
+// the book saved before the rewards (6 sections) is read with each number in its place
 TEST(points, el_libro_de_antes_de_los_premios_se_lee_bien) {
   Pet p;
   makePet(p, 4);
@@ -3127,7 +3253,7 @@ TEST(points, el_libro_de_antes_de_los_premios_se_lee_bien) {
   viejo.week = ptWeekOf(SAB);
   viejo.dayIn[5] = 25;
   viejo.dayOut[5] = 9;
-  const uint16_t cats[6] = { 11, 5, 6, 3, 2, 7 };  // ajedrez, pasos, hockey, otros, tienda, ocio
+  const uint16_t cats[6] = { 11, 5, 6, 3, 2, 7 };  // chess, steps, hockey, other, shop, leisure
   memcpy(viejo.cat, cats, sizeof(cats));
   viejo.wins = 2;
   Preferences pr;
@@ -3155,24 +3281,24 @@ TEST(points, la_semana_siguiente_trae_el_resumen) {
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.earn(20, PT_CHESS);
   CHECK(!p.ptReport);
-  p.lastSeenEpoch += 86400;   // domingo: la misma semana
+  p.lastSeenEpoch += 86400;   // Sunday: the same week
   p.earn(5, PT_STEPS);
   CHECK_EQ((int)p.ptNow.cat[PT_CHESS], 20);
   CHECK(!p.ptReport);
-  p.lastSeenEpoch += 86400;   // lunes: semana nueva
+  p.lastSeenEpoch += 86400;   // Monday: new week
   p.ptRoll();
   CHECK(p.ptReport);
   CHECK_EQ((int)p.ptLast.cat[PT_CHESS], 20);
   CHECK_EQ((int)p.ptLast.cat[PT_STEPS], 5);
   CHECK_EQ((int)p.ptNow.cat[PT_CHESS], 0);
-  p.rename("X");  // guarda
+  p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = p.lastSeenEpoch;
   CHECK(b.ptReport);
   CHECK_EQ((int)b.ptLast.cat[PT_CHESS], 20);
   p.ptReport = false;
-  p.lastSeenEpoch += 15 * 86400;  // dos semanas sin nada: no hay resumen de una semana vacia
+  p.lastSeenEpoch += 15 * 86400;  // two weeks with nothing: no summary of an empty week
   p.ptRoll();
   CHECK(!p.ptReport);
   CHECK_EQ((int)p.ptLast.cat[PT_CHESS], 0);
@@ -3181,14 +3307,14 @@ TEST(points, la_semana_siguiente_trae_el_resumen) {
 TEST(points, la_hora_que_vuelve_a_la_semana_anterior_no_vacia_el_libro) {
   Pet p;
   makePet(p, 4);
-  p.lastSeenEpoch = (SAB + 2) * 86400 + 60;  // lunes 00:01 (reloj adelantado): semana nueva
+  p.lastSeenEpoch = (SAB + 2) * 86400 + 60;  // Monday 00:01 (clock fast): new week
   p.ptRoll();
   p.earn(9, PT_CHESS);
   uint16_t semana = p.ptNow.week;
-  p.lastSeenEpoch = (SAB + 2) * 86400 - 60;  // NTP: aun era domingo 23:59
+  p.lastSeenEpoch = (SAB + 2) * 86400 - 60;  // NTP: it was still Sunday 23:59
   p.ptRoll();
   CHECK_EQ((int)p.ptNow.week, (int)semana);
-  CHECK_MSG(p.ptNow.cat[PT_CHESS] == 9, "una semana atras no vacia lo de esta semana");
+  CHECK_MSG(p.ptNow.cat[PT_CHESS] == 9, "a week back doesn't empty this week's");
 }
 
 TEST(points, sin_reloj_no_vacia_el_libro) {
@@ -3197,16 +3323,16 @@ TEST(points, sin_reloj_no_vacia_el_libro) {
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.earn(9, PT_CHESS);
   uint16_t semana = p.ptNow.week;
-  p.lastSeenEpoch = 0;  // arranque sin hora valida (RTC sin pila) hasta que llega la del NTP
+  p.lastSeenEpoch = 0;  // boot without a valid time (RTC without a battery) until NTP's arrives
   p.earn(2, PT_STEPS);
   CHECK_EQ((int)p.ptNow.week, (int)semana);
-  CHECK_MSG(p.ptNow.cat[PT_CHESS] == 9, "sin reloj no se vacia el libro de la semana");
-  CHECK_MSG(p.ptLast.week != 65535, "ni se apunta una semana anterior imposible");
+  CHECK_MSG(p.ptNow.cat[PT_CHESS] == 9, "without a clock the week's book isn't emptied");
+  CHECK_MSG(p.ptLast.week != 65535, "nor is an impossible previous week recorded");
 }
 
 TEST(points, sin_reloj_no_hay_suerte_de_ajedrez) {
   Pet p;
-  makePet(p, 4);  // nunca jugo: chessDay y chessWinDay son 0, como "hoy" sin reloj
+  makePet(p, 4);  // never played: chessDay and chessWinDay are 0, like "today" without a clock
   p.lastSeenEpoch = 0;
   CHECK_EQ((int)p.chessLuck(), (int)LUCK_NONE);
   p.lastSeenEpoch = SAB * 86400;
@@ -3214,8 +3340,8 @@ TEST(points, sin_reloj_no_hay_suerte_de_ajedrez) {
 }
 
 TEST(save, guardar_deja_la_partida_marcada_como_iniciada) {
-  // Una restauracion que falla a medias puede haber borrado "init" (nvs_erase_all) antes de
-  // escribirlo; la partida de la RAM se vuelve a guardar, y al arrancar no tiene que salir un huevo
+  // A restore that fails halfway may have erased "init" (nvs_erase_all) before
+  // writing it; the game in RAM is saved again, and on boot an egg must not come out
   Pet p;
   makePet(p, 4);
   p.points = 123;
@@ -3239,7 +3365,7 @@ TEST(memoir, cada_final_deja_una_pagina) {
   MemRec r;
   CHECK(!p.takeMemoir(r));
   p.lastSeenEpoch = 1000u * 86400 + 600;
-  p.rename("FUEGO");
+  p.rename("FIRE");
   p.medals = MED_LV10 | MED_BOND;
   p.release();
   CHECK(p.takeMemoir(r));
@@ -3247,8 +3373,8 @@ TEST(memoir, cada_final_deja_una_pagina) {
   CHECK_EQ(r.speciesId, (int16_t)4);
   CHECK_EQ(r.endEpoch, (uint32_t)(1000u * 86400 + 600));
   CHECK_EQ(r.medals, (uint16_t)(MED_LV10 | MED_BOND));
-  CHECK_STREQ(r.nick, "FUEGO");
-  CHECK_MSG(!p.takeMemoir(r), "solo una vez");
+  CHECK_STREQ(r.nick, "FIRE");
+  CHECK_MSG(!p.takeMemoir(r), "only once");
 }
 
 TEST(memoir, la_fecha_de_nacimiento_viaja_con_la_granja) {
@@ -3267,12 +3393,12 @@ TEST(memoir, la_fecha_de_nacimiento_viaja_con_la_granja) {
   makePet(q, 7);
   q.importRec(r);
   CHECK_EQ(q.bornEpoch, (uint32_t)(1000u * 86400 + 7200));
-  r.ver = 1;  // ficha antigua: sin fecha
+  r.ver = 1;  // old card: no date
   q.importRec(r);
   CHECK_EQ(q.bornEpoch, (uint32_t)0);
 }
 
-// ---------------------------------------------------------------- caracter
+// ---------------------------------------------------------------- personality
 TEST(nature, cada_caracter_tiene_su_mania) {
   Pet p;
   makePet(p, 4);
@@ -3280,7 +3406,7 @@ TEST(nature, cada_caracter_tiene_su_mania) {
   p.nature = NAT_GLUTTON;
   p.fullness = 50;
   p.feed();
-  CHECK_EQ(p.fullness, (uint8_t)80);  // +30 en vez de +25
+  CHECK_EQ(p.fullness, (uint8_t)80);  // +30 instead of +25
   mockAdvanceMillis(EAT_ANIM_MS + 1);
   p.nature = NAT_PLAYFUL;
   p.joy = 50;
@@ -3300,7 +3426,7 @@ TEST(nature, al_gloton_le_baja_mas_la_comida) {
     setStats(p, 90, 90, 90, 90);
     p.ageMinutes = 100;
     randomSeed(77);
-    advance(p, 8);  // pasa por 104 y 108
+    advance(p, 8);  // goes through 104 and 108
     return p.fullness;
   };
   CHECK_EQ(comida(NAT_GLUTTON), (uint8_t)(comida(NAT_EASY) - 2));
@@ -3322,19 +3448,19 @@ TEST(nature, viaja_con_la_granja_y_se_guarda) {
   CHECK_EQ(c.nature, (uint8_t)NAT_LAZY);
 }
 
-// ---------------------------------------------------------------- complementos
+// ---------------------------------------------------------------- accessories
 TEST(accessory, se_compra_una_vez_y_se_pone_y_quita) {
   Pet p;
   makePet(p, 4);
   p.points = 20;
-  CHECK(!p.buyAccessory(ACC_CROWN));  // 80: no llega
+  CHECK(!p.buyAccessory(ACC_CROWN));  // 80: not enough
   CHECK(p.buyAccessory(ACC_BOW));
   CHECK_EQ(p.points, (int32_t)5);
   CHECK_EQ(p.accWorn, (uint8_t)(ACC_BOW + 1));
-  CHECK_MSG(!p.buyAccessory(ACC_BOW), "ya lo tiene");
+  CHECK_MSG(!p.buyAccessory(ACC_BOW), "it already has it");
   p.wearAccessory(ACC_BOW);
   CHECK_EQ(p.accWorn, (uint8_t)0);
-  p.wearAccessory(ACC_CAP);  // no lo tiene
+  p.wearAccessory(ACC_CAP);  // doesn't have it
   CHECK_EQ(p.accWorn, (uint8_t)0);
   p.rename("Q");
   Pet q;
@@ -3342,13 +3468,13 @@ TEST(accessory, se_compra_una_vez_y_se_pone_y_quita) {
   CHECK_EQ(q.accOwned, (uint8_t)(1 << ACC_BOW));
 }
 
-// ---------------------------------------------------------------- noche
+// ---------------------------------------------------------------- night
 TEST(night, se_duerme_solo_tarde_y_se_levanta_por_la_manana) {
   Pet p;
   makePet(p, 4);
   p.nightCheck(22 * 60, true);
   CHECK(!p.sleeping);
-  p.nightCheck(23 * 60 + 5, false);  // aun la estan usando
+  p.nightCheck(23 * 60 + 5, false);  // they're still using it
   CHECK(!p.sleeping);
   p.nightCheck(23 * 60 + 5, true);
   CHECK(p.sleeping);
@@ -3365,13 +3491,13 @@ TEST(night, si_lo_duerme_el_jugador_no_lo_despierta) {
   makePet(p, 4);
   p.toggleLight();
   p.nightCheck(8 * 60, true);
-  CHECK_MSG(p.sleeping, "lo durmio el jugador: sigue durmiendo");
+  CHECK_MSG(p.sleeping, "the player put it to sleep: it keeps sleeping");
 }
 
 TEST(night, de_noche_encender_la_pantalla_no_lo_despierta) {
   Pet p;
   makePet(p, 4);
-  p.lastSeenEpoch = 1000u * 86400 + 2 * 3600;  // las 2 de la madrugada
+  p.lastSeenEpoch = 1000u * 86400 + 2 * 3600;  // 2 in the morning
   p.screenNap(true);
   p.screenNap(false);
   CHECK(p.sleeping);
@@ -3380,7 +3506,7 @@ TEST(night, de_noche_encender_la_pantalla_no_lo_despierta) {
   CHECK(!p.sleeping);
 }
 
-// ---------------------------------------------------------------- crecer en la granja
+// ---------------------------------------------------------------- growing on the farm
 TEST(farm, en_la_granja_crece_a_un_decimo_y_vuelve_sano) {
   Pet a;
   makePet(a, 4);
@@ -3393,7 +3519,7 @@ TEST(farm, en_la_granja_crece_a_un_decimo_y_vuelve_sano) {
   a.exportRec(r);
   CHECK_EQ(r.farmEpoch, (uint32_t)(1000u * 86400));
   CHECK_EQ(r.ver, (uint8_t)PET_REC_VER);
-  // 3 dias despues: 72 h / 10 = 7,2 h mas de edad
+  // 3 days later: 72 h / 10 = 7.2 h more age
   Pet b;
   makePet(b, 7);
   b.lastSeenEpoch = 1000u * 86400 + 3 * 86400;
@@ -3403,13 +3529,13 @@ TEST(farm, en_la_granja_crece_a_un_decimo_y_vuelve_sano) {
   CHECK(!b.sick);
   CHECK(b.fullness >= 80);
   CHECK_EQ(b.poops, (uint8_t)0);
-  CHECK_EQ(b.speciesId, (int16_t)4);  // sin evolucionar (CHARMANDER evoluciona al 16)
+  CHECK_EQ(b.speciesId, (int16_t)4);  // not evolved (CHARMANDER evolves at 16)
 }
 
 TEST(farm, el_nivel_de_la_granja_se_calcula_con_la_hora) {
-  CHECK_EQ(farmAge(600, 0, 2000000), (uint32_t)600);  // sin fecha de entrada: no crece
+  CHECK_EQ(farmAge(600, 0, 2000000), (uint32_t)600);  // no entry date: doesn't grow
   CHECK_EQ(farmAge(600, 1000000, 1000000 + 36000), (uint32_t)(600 + 60));  // 10 h -> 1 h
-  CHECK_EQ(levelOf(150, 0, farmAge(0, 1000000, 1000000 + 10 * 3600 * 8)), (uint16_t)3);  // 80 h en la granja = 8 h de edad
+  CHECK_EQ(levelOf(150, 0, farmAge(0, 1000000, 1000000 + 10 * 3600 * 8)), (uint16_t)3);  // 80 h on the farm = 8 h of age
 }
 
 TEST(farm, sacarlo_enseguida_no_lo_cambia) {
@@ -3422,13 +3548,13 @@ TEST(farm, sacarlo_enseguida_no_lo_cambia) {
   a.exportRec(r);
   Pet b;
   makePet(b, 7);
-  b.lastSeenEpoch = 1000u * 86400 + 600;  // 10 min: ni crece ni se cura
+  b.lastSeenEpoch = 1000u * 86400 + 600;  // 10 min: neither grows nor heals
   b.importRec(r);
   CHECK_EQ(b.fullness, (uint8_t)30);
   CHECK(b.sick);
 }
 
-// ---------------------------------------------------------------- caricia
+// ---------------------------------------------------------------- stroking
 TEST(stroke, acariciar_alegra_mas_que_tocar) {
   Pet p;
   makePet(p, 4);
@@ -3440,25 +3566,25 @@ TEST(stroke, acariciar_alegra_mas_que_tocar) {
   CHECK(p.showHeart());
   p.toggleLight();
   p.stroke();
-  CHECK_EQ(p.joy, (uint8_t)63);  // dormido no
+  CHECK_EQ(p.joy, (uint8_t)63);  // asleep, no
 }
 
-// ---------------------------------------------------------------- cosecha
+// ---------------------------------------------------------------- harvest
 TEST(harvest, una_vez_al_dia_desde_las_7_y_poco) {
   Pet p;
   makePet(p, 4);
   uint8_t pts, item;
   int32_t base = p.points;
-  p.lastSeenEpoch = 1000u * 86400 + 6 * 3600;  // 6:00: aun no
+  p.lastSeenEpoch = 1000u * 86400 + 6 * 3600;  // 6:00: not yet
   CHECK(!p.farmHarvest(12, pts, item));
   p.lastSeenEpoch = 1000u * 86400 + 7 * 3600;
-  mockForceRandom(99);  // sin chuche ni medicina
+  mockForceRandom(99);  // no candy or medicine
   CHECK(p.farmHarvest(12, pts, item));
   mockClearForcedRandom();
   CHECK_EQ(pts, (uint8_t)2);  // 12 / 5
   CHECK_EQ(item, (uint8_t)0xFF);
   CHECK_EQ(p.points, base + 2);
-  CHECK_MSG(!p.farmHarvest(12, pts, item), "solo una vez al dia");
+  CHECK_MSG(!p.farmHarvest(12, pts, item), "only once a day");
   p.lastSeenEpoch += 86400;
   mockForceRandom(99);
   CHECK(p.farmHarvest(40, pts, item));
@@ -3471,14 +3597,14 @@ TEST(harvest, con_pocos_no_hay_puntos_pero_a_veces_algo) {
   makePet(p, 4);
   uint8_t pts, item;
   p.lastSeenEpoch = 1000u * 86400 + 8 * 3600;
-  mockForceRandom(3);  // < 15: una chuche
+  mockForceRandom(3);  // < 15: a candy
   CHECK(p.farmHarvest(4, pts, item));
   mockClearForcedRandom();
   CHECK_EQ(pts, (uint8_t)0);
   CHECK_EQ(item, (uint8_t)ITEM_CANDY);
   CHECK_EQ(p.bag[ITEM_CANDY], (uint16_t)1);
   p.lastSeenEpoch += 86400;
-  CHECK(!p.farmHarvest(0, pts, item));  // granja vacia: nada
+  CHECK(!p.farmHarvest(0, pts, item));  // empty farm: nothing
 }
 
 TEST(gestures, demasiadas_cosquillas_agobian) {
@@ -3489,10 +3615,10 @@ TEST(gestures, demasiadas_cosquillas_agobian) {
   CHECK_EQ(p.joy, (uint8_t)44);
   p.toggleLight();
   p.pester();
-  CHECK_EQ(p.joy, (uint8_t)44);  // dormido no se entera
+  CHECK_EQ(p.joy, (uint8_t)44);  // asleep it doesn't notice
 }
 
-// ---------------------------------------------------------------- se cura solo
+// ---------------------------------------------------------------- heals by itself
 TEST(selfmed, con_medicina_en_la_mochila_se_la_toma_solo) {
   Pet p;
   makePet(p, 4);
@@ -3502,11 +3628,11 @@ TEST(selfmed, con_medicina_en_la_mochila_se_la_toma_solo) {
   p.bag[ITEM_MEDICINE] = 1;
   p.points = 50;
   advance(p, SELF_MED_MIN - 1);
-  CHECK(p.sick);  // aun no
+  CHECK(p.sick);  // not yet
   advance(p, 2);
   CHECK(!p.sick);
   CHECK_EQ(p.bag[ITEM_MEDICINE], (uint16_t)0);
-  CHECK_EQ(p.points, (int32_t)50);  // no gasto puntos
+  CHECK_EQ(p.points, (int32_t)50);  // spent no points
   CHECK(p.hasMedal(MED_CURED));
   CHECK(p.takeSelfMed());
   CHECK(!p.takeSelfMed());
@@ -3548,7 +3674,7 @@ TEST(selfcare, siesta_y_juego_solo) {
   CHECK_EQ(p.energy, (uint8_t)53);
 }
 
-// ---------------------------------------------------------------- se cuida solo
+// ---------------------------------------------------------------- self-care
 TEST(guardian, sin_corriente_o_atendido_no_hace_nada) {
   Pet p;
   makePet(p, 4);
@@ -3567,22 +3693,22 @@ TEST(guardian, se_cuida_hasta_la_mitad_de_una_en_una) {
   setStats(p, 20, 20, 20, 20);
   p.poops = 0;
   uint16_t racha = p.streak;
-  mockForceRandom(99);  // sin cacas nuevas
+  mockForceRandom(99);  // no new poops
   advance(p, 1);
-  CHECK_EQ(p.fullness, (uint8_t)AUTO_CARE_LEVEL);  // lo primero: comer
-  CHECK(p.hygiene < AUTO_CARE_LEVEL);              // lo demas, en los minutos siguientes
+  CHECK_EQ(p.fullness, (uint8_t)AUTO_CARE_LEVEL);  // first thing: eating
+  CHECK(p.hygiene < AUTO_CARE_LEVEL);              // the rest, in the following minutes
   advance(p, 1);
   CHECK(p.hygiene >= AUTO_CARE_LEVEL - 1);
   advance(p, 2);
   mockClearForcedRandom();
   CHECK(p.energy >= AUTO_CARE_LEVEL - 2);
   CHECK(p.joy >= AUTO_CARE_LEVEL - 2);
-  CHECK(p.fullness < 100);  // nunca lo llena del todo
-  CHECK_EQ(p.streak, racha);  // no es cuidado del jugador
+  CHECK(p.fullness < 100);  // never fills it completely
+  CHECK_EQ(p.streak, racha);  // it isn't the player's care
 }
 
-// cuidarse solo no se ve ni se oye: ni come con animacion, ni corazones, ni juego (eso
-// encendia la pantalla, que con USB esta en el reloj de espera, y el amplificador)
+// self-care isn't seen or heard: no eating animation, no hearts, no game (that
+// turned on the screen, which with USB is on the standby clock, and the amplifier)
 TEST(guardian, se_cuida_en_silencio) {
   Pet p;
   makePet(p, 4);
@@ -3591,14 +3717,14 @@ TEST(guardian, se_cuida_en_silencio) {
   p.poops = 2;
   uint16_t jugadas = p.playSeq;
   mockForceRandom(99);
-  for (int i = 0; i < 4; i++) {  // comer, lavarse, descansar y jugar: uno por minuto
+  for (int i = 0; i < 4; i++) {  // eating, washing, resting and playing: one per minute
     advance(p, 1);
     CHECK(!p.eating());
     CHECK(!p.showHeart());
     CHECK_EQ(p.playSeq, jugadas);
   }
   mockClearForcedRandom();
-  CHECK(p.fullness >= AUTO_CARE_FROM);  // y aun asi se ha cuidado
+  CHECK(p.fullness >= AUTO_CARE_FROM);  // and even so it has cared for itself
   CHECK(p.joy >= AUTO_CARE_FROM);
   CHECK_EQ(p.poops, (uint8_t)0);
 }
@@ -3613,25 +3739,25 @@ TEST(guardian, dos_cacas_las_limpia_aunque_este_limpio) {
   advance(p, 1);
   mockClearForcedRandom();
   CHECK_EQ(p.poops, (uint8_t)0);
-  CHECK(p.hygiene > AUTO_CARE_LEVEL);  // no lo baja a la mitad
+  CHECK(p.hygiene > AUTO_CARE_LEVEL);  // doesn't lower it to half
 }
 
-// lo mismo que en sick.con_cacas_acaba_enfermando, pero cuidandose solo: nunca
+// the same as in sick.con_cacas_acaba_enfermando, but with self-care: never
 TEST(guardian, cuidandose_solo_no_enferma) {
   Pet p;
   makePet(p, 4);
   p.setGuardian(true);
-  p.weight = 200;  // sobrepeso: eso no lo arregla el solo
+  p.weight = 200;  // overweight: it doesn't fix that by itself
   randomSeed(12);
   for (int i = 0; i < 3000; i++) {
     setStats(p, 15, 15, 15, 15);
     p.poops = 3;
     advance(p, 1);
-    CHECK_MSG(!p.sick, "enfermo cuidandose solo");
+    CHECK_MSG(!p.sick, "sick while caring for itself");
   }
 }
 
-// ---------------------------------------------------------------- regiones en orden
+// ---------------------------------------------------------------- regions in order
 static void registrarHuevosDe(Pet &p, int r) {
   for (int d = REGIONS[r].first; d <= REGIONS[r].last; d++)
     if (DEX_TBL[d].rarity == R_COMUN || DEX_TBL[d].rarity == R_RARO)
@@ -3645,7 +3771,7 @@ TEST(unlock, al_principio_solo_kanto) {
   for (int i = 0; i < 300; i++) {
     randomSeed(i * 31 + 5);
     int16_t d = p.pickEggSpecies(i % 3 == 0 ? EGG_LEGEND : EGG_RARE);
-    CHECK_MSG(d >= 1 && d <= 151, "un huevo trajo una especie de una region cerrada");
+    CHECK_MSG(d >= 1 && d <= 151, "an egg brought a species from a closed region");
   }
 }
 
@@ -3662,23 +3788,23 @@ TEST(unlock, las_de_huevo_de_kanto_abren_johto) {
     CHECK(d <= 251);
     johto = d >= 152;
   }
-  CHECK_MSG(johto, "con Johto abierta ya salen de alli");
-  // sin las de evolucion ni legendarios no esta completa (sin premio)
+  CHECK_MSG(johto, "with Johto open they come from there now");
+  // without the evolution ones and legendaries it isn't complete (no reward)
   CHECK_EQ(p.regionDone, (uint16_t)0);
 }
 
 TEST(unlock, en_orden_aunque_se_registre_algo_de_mas_adelante) {
   Pet p;
   makePet(p, 4);
-  registrarHuevosDe(p, 2);  // Hoenn entera, sin Kanto: sigue cerrada
+  registrarHuevosDe(p, 2);  // all of Hoenn, without Kanto: stays closed
   CHECK_EQ(p.unlockedRegions(), (uint8_t)1);
   registrarHuevosDe(p, 0);
   registrarHuevosDe(p, 1);
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)4);  // Kanto, Johto, Hoenn hechas: abre Sinnoh
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)4);  // Kanto, Johto, Hoenn done: Sinnoh opens
 }
 
-// regiones faciles (issue #13, casilla del portal Wi-Fi): con 10 registradas de una region,
-// de cualquier rareza, se abre la siguiente; al quitarlas no se cierra nada
+// easy regions (issue #13, Wi-Fi portal checkbox): with 10 registered from a region,
+// of any rarity, the next one opens; turning it off closes nothing
 static void registrarN(Pet &p, int16_t desde, int n) {
   for (int16_t d = desde; d < desde + n; d++) p.dexReg[(d - 1) >> 3] |= (1 << ((d - 1) & 7));
 }
@@ -3686,14 +3812,14 @@ static void registrarN(Pet &p, int16_t desde, int n) {
 TEST(unlock, regiones_faciles_abren_con_diez) {
   Pet p;
   makePet(p, 4);
-  registrarN(p, 1, 10);  // 10 de Kanto (con la de makePet)
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)1);  // sin la casilla: faltan comunes y raras
+  registrarN(p, 1, 10);  // 10 from Kanto (with the one from makePet)
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)1);  // without the checkbox: common and rare ones missing
   p.setEasyRegions(true);
   CHECK(p.easyRegions);
   CHECK_EQ(p.unlockedRegions(), (uint8_t)2);
   registrarN(p, 152, 9);
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)2);  // 9 de Johto: aun no
-  registrarN(p, 243, 1);                      // la decima, un legendario: tambien cuenta
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)2);  // 9 from Johto: not yet
+  registrarN(p, 243, 1);                      // the tenth, a legendary: counts too
   CHECK_EQ(p.unlockedRegions(), (uint8_t)3);
   bool hoenn = false;
   for (int i = 0; i < 400; i++) {
@@ -3702,7 +3828,7 @@ TEST(unlock, regiones_faciles_abren_con_diez) {
     CHECK(d <= REGIONS[2].last);
     hoenn |= d >= REGIONS[2].first;
   }
-  CHECK_MSG(hoenn, "con Hoenn abierta, ningun huevo trajo una de Hoenn");
+  CHECK_MSG(hoenn, "with Hoenn open, no egg brought one from Hoenn");
 }
 
 TEST(unlock, al_quitar_las_faciles_lo_abierto_sigue_abierto) {
@@ -3712,25 +3838,25 @@ TEST(unlock, al_quitar_las_faciles_lo_abierto_sigue_abierto) {
   registrarN(p, 152, 10);
   p.setEasyRegions(true);
   CHECK_EQ(p.unlockedRegions(), (uint8_t)3);
-  Pet b;  // se guarda al cambiarla
+  Pet b;  // saved when changed
   b.begin();
   CHECK(b.easyRegions);
   CHECK_EQ(b.unlockedRegions(), (uint8_t)3);
   p.setEasyRegions(false);
   CHECK(!p.easyRegions);
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)3);  // Johto y Hoenn siguen abiertas
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)3);  // Johto and Hoenn stay open
   registrarN(p, 252, 10);
-  CHECK_EQ(p.unlockedRegions(), (uint8_t)3);  // pero la siguiente ya va por la regla normal
+  CHECK_EQ(p.unlockedRegions(), (uint8_t)3);  // but the next one now goes by the normal rule
   Pet c;
   c.begin();
   CHECK(!c.easyRegions);
-  CHECK_EQ(c.unlockedRegions(), (uint8_t)3);  // y tras reiniciar
+  CHECK_EQ(c.unlockedRegions(), (uint8_t)3);  // and after rebooting
   registrarHuevosDe(c, 2);
-  CHECK_EQ(c.unlockedRegions(), (uint8_t)4);  // Hoenn completa (comunes y raras): abre Sinnoh
+  CHECK_EQ(c.unlockedRegions(), (uint8_t)4);  // Hoenn complete (common and rare): Sinnoh opens
 }
 
-// ---------------------------------------------------------------- capacidades
-// la misma mascota con y sin una capacidad, con la misma semilla
+// ---------------------------------------------------------------- abilities
+// the same pet with and without an ability, with the same seed
 static uint8_t trasMinutos(uint8_t tra, uint8_t trs, bool energia, int min) {
   Pet p;
   makePet(p, 4);
@@ -3739,16 +3865,16 @@ static uint8_t trasMinutos(uint8_t tra, uint8_t trs, bool energia, int min) {
   setStats(p, 95, 95, 95, 95);
   p.ageMinutes = 0;
   randomSeed(99);
-  mockForceRandom(99);  // sin cacas ni enfermedad
+  mockForceRandom(99);  // no poops or illness
   advance(p, min);
   mockClearForcedRandom();
   return energia ? p.energy : p.joy;
 }
 
 TEST(ability, el_aguante_frena_la_energia) {
-  // 100 minutos: sin aguante baja 100; con 100 de aguante (50%) baja 50
+  // 100 minutes: without stamina it drops 100; with 100 stamina (50%) it drops 50
   CHECK_EQ(trasMinutos(0, 0, true, 60), (uint8_t)35);
-  // con 100 de aguante, de los minutos 1..60 no baja en 1..49: baja 11
+  // with 100 stamina, in minutes 1..60 it doesn't drop in 1..49: it drops 11
   CHECK_EQ(trasMinutos(100, 0, true, 60), (uint8_t)(95 - 11));
   Pet p;
   makePet(p, 4);
@@ -3769,11 +3895,11 @@ TEST(ability, la_resistencia_rebaja_enfermar) {
   makePet(p, 4);
   p.trDef = 100;
   CHECK_EQ(p.resistPct(), (uint8_t)60);
-  // con riesgo maximo (11 por mil) y la tirada justo en el limite rebajado, no enferma
+  // with maximum risk (11 per thousand) and the roll right at the lowered limit, it doesn't get sick
   setStats(p, 15, 15, 15, 15);
   p.poops = 2;
   p.weight = 60;
-  mockForceRandom(11 * 40 / 10);  // 11*(100-60)/10 = 44: no es < 44
+  mockForceRandom(11 * 40 / 10);  // 11*(100-60)/10 = 44: isn't < 44
   advance(p, 1);
   mockClearForcedRandom();
   CHECK(!p.sick);
@@ -3785,7 +3911,7 @@ TEST(stats, cuentan_los_nacidos_y_los_pasos_de_siempre) {
   CHECK_EQ(p.raisedCount, (uint16_t)1);
   p.lastSeenEpoch = 1000u * 86400;
   p.addSteps(1200);
-  p.lastSeenEpoch += 86400;  // otro dia: los de hoy empiezan de cero, los de siempre no
+  p.lastSeenEpoch += 86400;  // another day: today's start from zero, the all-time ones don't
   p.addSteps(300);
   CHECK_EQ(p.stepsToday, (uint32_t)300);
   CHECK_EQ(p.stepsTotal, (uint32_t)1500);
@@ -3803,13 +3929,13 @@ TEST(stats, cuentan_los_nacidos_y_los_pasos_de_siempre) {
   CHECK_EQ(q.stepsTotal, (uint32_t)1500);
 }
 
-// ---------- caramelo shiny: el compañero sale shiny ya ----------
+// ---------- shiny candy: the companion becomes shiny right away ----------
 
 TEST(shinycandy, cuesta_500) {
   Pet p;
   makePet(p, 4);
   p.points = 499;
-  CHECK_MSG(!p.buy(ITEM_SHINY_CANDY), "con 499 no llega");
+  CHECK_MSG(!p.buy(ITEM_SHINY_CANDY), "499 isn't enough");
   CHECK_EQ(p.bag[ITEM_SHINY_CANDY], (uint16_t)0);
   p.points = 500;
   CHECK(p.buy(ITEM_SHINY_CANDY));
@@ -3827,9 +3953,9 @@ TEST(shinycandy, lo_vuelve_shiny_y_lo_apunta_en_la_pokedex_shiny) {
   CHECK(p.shiny);
   CHECK(p.isShinyRegistered(4));
   CHECK_EQ(p.bag[ITEM_SHINY_CANDY], (uint16_t)1);
-  CHECK_MSG(!p.useShinyCandy(), "ya es shiny: no se gasta otro");
+  CHECK_MSG(!p.useShinyCandy(), "already shiny: another isn't used");
   CHECK_EQ(p.bag[ITEM_SHINY_CANDY], (uint16_t)1);
-  Pet q;  // se guarda
+  Pet q;  // saved
   q.begin();
   CHECK(q.shiny);
   CHECK_EQ(q.bag[ITEM_SHINY_CANDY], (uint16_t)1);
@@ -3839,11 +3965,11 @@ TEST(shinycandy, sin_caramelo_con_huevo_sin_compañero_o_en_la_despedida_no_se_g
   Pet p;
   makePet(p, 4);
   p.shiny = false;
-  CHECK(!p.useShinyCandy());  // sin caramelo
+  CHECK(!p.useShinyCandy());  // no candy
   CHECK(!p.shiny);
   mockNvsReset();
   Pet e;
-  e.begin();  // el huevo del principio
+  e.begin();  // the egg from the start
   CHECK(e.isEgg());
   e.bag[ITEM_SHINY_CANDY] = 1;
   CHECK(!e.useShinyCandy());

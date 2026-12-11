@@ -1,13 +1,13 @@
-// Galeria de la Pokedex: una portada por region (paisaje y nombre) y, al tocarla, sus pokemon.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Pokedex gallery: a cover per region (landscape and name) and, on tapping it, its pokemon.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- galeria pokedex ----------
+// ---------- pokedex gallery ----------
 
 #define GAL_X 73
 #define GAL_Y 84
 #define GAL_CELL 80
 
-// marca de "lo crio un amigo" ("见面"): un corazoncito rosa en la esquina de la casilla
+// "a friend raised it" mark ("见面"): a little pink heart in the corner of the cell
 void drawFriendMark(int cx, int cy) {
   const uint16_t c = C565(0xf0, 0x70, 0x98);
   gfx->fillCircle(cx - 4, cy - 2, 5, c);
@@ -15,10 +15,10 @@ void drawFriendMark(int cx, int cy) {
   gfx->fillTriangle(cx - 9, cy, cx + 9, cy, cx, cy + 10, c);
 }
 
-// dibuja una miniatura centrada en su celda; sil=true la pinta en tinta
+// draws a thumbnail centred in its cell; sil=true paints it in ink
 void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) { drawThumbIn(b, x, y, s, sil, GAL_CELL); }
 
-// centrada en una casilla de `cell` px
+// centred in a cell of `cell` px
 void drawThumbIn(const uint8_t *b, int x, int y, int s, bool sil, int cell) {
   uint8_t w = b[0], h = b[1], n = b[2];
   const uint8_t *pal = b + 3;
@@ -36,7 +36,7 @@ void drawThumbIn(const uint8_t *b, int x, int y, int s, bool sil, int cell) {
 }
 
 void renderGallery() {
-  if (galleryDetail) {  // vista detalle: se redibuja siempre (animada)
+  if (galleryDetail) {  // detail view: always redrawn (animated)
     gfx->fillScreen(RGB565_BLACK);
     gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
     const DexEntry &d = DEX_TBL[galleryDetail];
@@ -45,21 +45,21 @@ void renderGallery() {
     snprintf(head, sizeof(head), "N.%03d %s%s", galleryDetail,
              pet.isShinyRegistered(galleryDetail) ? "*" : "", reg ? dexName(galleryDetail) : "???");
     gfx->setTextColor(reg ? d.accent : UI_INK);
-    // auto-encoge nombres largos (no caben a t3), midiendo en vez de contar
-    // bytes; 13 caracteres a tamano 3 son los 234 px de antes.
+    // auto-shrinks long names (they don't fit at t3), measuring instead of counting
+    // bytes; 13 characters at size 3 are the 234 px from before.
     setSize(3);
     int gts = (textW(head, 3) <= 234) ? 3 : 2;
     setSize(gts);
     setCur(centerX(head, gts), gts == 3 ? 56 : 60);
     printT(head);
     if (galleryPmd.loaded) {
-      // animado y a color si esta registrado; silueta estatica si no (estilo "?")
+      // animated and in colour if registered; static silhouette if not ("?" style)
       drawPmdActM(galleryPmd, PMD_IDLE, CX, 300, reg ? millis() : 0, true, !reg, 6);
     } else {
       const uint8_t *t = thumbs.get(galleryDetail);
       if (t) drawThumb(t, CX - GAL_CELL, 135, 4, !reg);
     }
-    if (reg) {  // su tipo, sus stats de especie y en que pruebas del torneo destaca
+    if (reg) {  // its type, its species stats and which tournament events it shines in
       uint8_t ty = typeOf(galleryDetail);
       gfx->setTextColor(TYPE_COL[ty]);
       setSize(2);
@@ -71,7 +71,7 @@ void renderGallery() {
       setCur(centerX(l, 2), 316);
       printT(l);
       Athlete a = athleteOf(galleryDetail);
-      uint8_t e1 = 0, e2 = 1;  // las dos mejores
+      uint8_t e1 = 0, e2 = 1;  // the two best
       for (uint8_t e = 0; e < EV_COUNT; e++) {
         float r = athleteRating(a, e);
         if (r > athleteRating(a, e1)) { e2 = e1; e1 = e; }
@@ -90,7 +90,7 @@ void renderGallery() {
     return;
   }
 
-  if (!galleryDirty) return;  // la rejilla es estatica
+  if (!galleryDirty) return;  // the grid is static
   galleryDirty = false;
 
   gfx->fillScreen(RGB565_BLACK);
@@ -138,7 +138,7 @@ void renderGallery() {
     }
   }
   if (pet.regionDone & (1 << galleryRegion)) drawCrown(CX + textW(head, hs) / 2 + 16, 30);
-  // pagina dentro de la region (arriba/abajo), con flechas si hay mas
+  // page inside the region (up/down), with arrows if there are more
   char pg[8];
   snprintf(pg, sizeof(pg), "%d/%d", galleryPage + 1, regionPages(galleryRegion));
   gfx->setTextColor(UI_INK);
@@ -152,8 +152,8 @@ void renderGallery() {
   gfx->flush();
 }
 
-// nueve puntos abajo: en que region se esta (relleno), las abiertas en tinta,
-// las cerradas en gris
+// nine dots at the bottom: which region you're in (filled), the open ones in ink,
+// the closed ones in grey
 void drawRegionDots() {
   uint8_t abiertas = pet.unlockedRegions();
   for (int r = 0; r < REGION_COUNT; r++) {
@@ -164,10 +164,10 @@ void drawRegionDots() {
   }
 }
 
-// las de huevo (comunes y raras) de una region: cuantas hay y cuantas registradas
+// the egg ones (common and rare) of a region: how many there are and how many registered
 static void regionHatchCount(int r, unsigned &got, unsigned &total) {
   got = total = 0;
-  if (pet.easyRegions) {  // regiones faciles: unas cuantas de cualquier rareza
+  if (pet.easyRegions) {  // easy regions: a few of any rarity
     for (int d = REGIONS[r].first; d <= REGIONS[r].last; d++)
       if (pet.isRegistered(d)) got++;
     total = EASY_REGION_REG;
@@ -182,7 +182,7 @@ static void regionHatchCount(int r, unsigned &got, unsigned &total) {
   }
 }
 
-static void drawLock(int x, int y) {  // candado
+static void drawLock(int x, int y) {  // padlock
   gfx->fillRoundRect(x - 12, y - 22, 24, 26, 12, UI_INK);
   gfx->fillRoundRect(x - 7, y - 17, 14, 22, 7, UI_BG_DAY);
   gfx->fillRoundRect(x - 18, y, 36, 28, 6, UI_INK);
@@ -190,16 +190,16 @@ static void drawLock(int x, int y) {  // candado
   gfx->fillRect(x - 1, y + 14, 3, 7, UI_BG_DAY);
 }
 
-// paisaje apagado (region cerrada): a la mitad y algo gris
+// dimmed landscape (closed region): at half and somewhat grey
 static uint16_t dimRegionPx(uint16_t v) {
   return (uint16_t)((((v >> 11) & 31) / 2 + 6) << 11 | (((v >> 5) & 63) / 2 + 12) << 5 | ((v & 31) / 2 + 6));
 }
 
-// portada de una region (una pagina por region): su paisaje grande y su nombre.
-// Abierta: cuantas hay registradas y "tocar para ver"; cerrada: apagada, con
-// candado y lo que falta de la anterior; completa: corona
-#define COVER_W 418  // paisaje a x3.6, centrado en la pantalla: lo mas grande
-#define COVER_H 166  // que cabe entero en el circulo (209^2 + 83^2 < 231^2)
+// cover of a region (one page per region): its big landscape and its name.
+// Open: how many are registered and "tap to see"; closed: dimmed, with a
+// padlock and what's missing from the previous one; complete: crown
+#define COVER_W 418  // landscape at x3.6, centred on the screen: the biggest
+#define COVER_H 166  // that fits whole in the circle (209^2 + 83^2 < 231^2)
 #define COVER_Y (CY - COVER_H / 2)
 void renderRegionCover() {
   bool abierta = galleryShowAll || galleryRegion < pet.unlockedRegions();
@@ -209,7 +209,7 @@ void renderRegionCover() {
   setCur(centerX(nm, 4), 96);
   printT(nm);
   if (pet.regionDone & (1 << galleryRegion)) drawCrown(CX + textW(nm, 4) / 2 + 18, 100);
-  // escalado al vecino mas proximo: cada fila de origen se calcula una vez
+  // nearest-neighbour scaling: each source row is computed once
   const uint16_t *img = REGION_IMG[galleryRegion];
   uint16_t fila[COVER_W];
   int sy = -1;
@@ -246,7 +246,7 @@ void renderRegionCover() {
   printT(T(S_REGION_LOCKED));
   const char *pista = T(pet.easyRegions ? S_UNLOCK_EASY_HINT : S_UNLOCK_HINT);
   setSize(2);
-  int ps = textW(pista, 2) <= 330 ? 2 : 1;  // mas abajo el circulo se estrecha
+  int ps = textW(pista, 2) <= 330 ? 2 : 1;  // further down the circle narrows
   setSize(ps);
   setCur(centerX(pista, ps), bajo + 50);
   printT(pista);
@@ -260,7 +260,7 @@ void renderRegionCover() {
   printT(l);
 }
 
-// ---------- pokedex por regiones ----------
+// ---------- pokedex by regions ----------
 
 int regionPages(int r) { return (REGIONS[r].last - REGIONS[r].first + 1 + 15) / 16; }
 
@@ -272,29 +272,29 @@ unsigned regionRegistered(int r) {
 }
 
 void galleryTap(int16_t x, int16_t y) {
-  if (galleryDetail) {  // volver a la rejilla
+  if (galleryDetail) {  // back to the grid
     galleryDetail = 0;
     galleryPmd.unload();
     galleryDirty = true;
     return;
   }
-  if (!galleryGrid) {  // portada de la region
-    if (y < 72) {       // cabecera = salir de la pokedex
+  if (!galleryGrid) {  // region cover
+    if (y < 72) {       // header = leave the pokedex
       galleryOpen = false;
       return;
     }
-    if (!galleryShowAll && galleryRegion >= pet.unlockedRegions()) return;  // cerrada
-    galleryGrid = true;  // tocar = ver sus pokemon
+    if (!galleryShowAll && galleryRegion >= pet.unlockedRegions()) return;  // closed
+    galleryGrid = true;  // tap = see its pokemon
     galleryPage = 0;
     galleryDirty = true;
     return;
   }
-  if (y < 72) {  // cabecera de la rejilla = volver a la portada
+  if (y < 72) {  // grid header = back to the cover
     galleryGrid = false;
     galleryDirty = true;
     return;
   }
-  // mismo motivo que en el teclado: filtrar antes de dividir
+  // same reason as in the keyboard: filter before dividing
   if (x < GAL_X || y < GAL_Y) return;
   int c = (x - GAL_X) / GAL_CELL, r = (y - GAL_Y) / GAL_CELL;
   if (c > 3 || r > 3) return;

@@ -3,7 +3,7 @@
 A page that flashes this fork from the browser (Chrome or Edge on a computer),
 with no Arduino and no drivers. It uses
 [ESP Web Tools](https://esphome.github.io/esp-web-tools/). Live at
-<https://mu-muu.github.io/TamaPoke/web/>.
+<https://kriogenic.github.io/TamaPoke/web/>.
 
 ## Contents
 

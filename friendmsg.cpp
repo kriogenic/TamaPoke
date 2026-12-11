@@ -133,7 +133,7 @@ bool HiFive::check() {
   int32_t d = (int32_t)(mine - theirs);
   if (d < 0) d = -d;
   if ((uint32_t)d >= FRIEND_TAP_MS) return false;
-  reset();  // esta pareja ya choco
+  reset();  // this pair already high-fived
   return true;
 }
 
@@ -162,7 +162,7 @@ void GiftSeen::add(uint32_t t) {
   if (n < GIFT_SEEN) n++;
 }
 
-// ---------- intercambio ----------
+// ---------- trade ----------
 
 size_t fPutTrade(uint8_t *b, uint32_t tx, uint8_t answer, int16_t dex, const uint8_t *rec, uint8_t len) {
   if (len > F_TRADE_REC_MAX) len = F_TRADE_REC_MAX;
@@ -192,7 +192,7 @@ void Trade::reset() {
 }
 
 bool Trade::isBlocked(int16_t dex) const {
-  if (dex == theirs) return true;  // el mismo que me ofrece: no
+  if (dex == theirs) return true;  // the same one they're offering me: no
   for (int16_t b : blocked)
     if (b && b == dex) return true;
   return false;
@@ -253,12 +253,12 @@ bool Trade::confirm(TradeIO &io, uint32_t now) {
   iOk = true;
   sendOk(io);
   resendAt = now + FRIEND_TRADE_RESEND_MS;
-  until = now + FRIEND_TRADE_MS;  // desde mi si, un rato para el suyo
+  until = now + FRIEND_TRADE_MS;  // from my yes, a while for theirs
   return true;
 }
 
 void Trade::cancel(TradeIO &io, uint8_t reason) {
-  if (!active() || stored) return;  // guardado el suyo ya no se echa atras (a lo sumo, una copia)
+  if (!active() || stored) return;  // once theirs is saved there's no backing out (at worst, a copy)
   sendNo(io, tx, reason);
   why = reason;
   st = TR_END;
@@ -267,7 +267,7 @@ void Trade::cancel(TradeIO &io, uint8_t reason) {
 uint8_t Trade::commit(TradeIO &io, uint32_t now) {
   if (st != TR_PAIR) return TE_NONE;
   if (iOk && theyOk && !stored) {
-    // uno por especie: si ya hay uno de esa especie (o la SD falla) no se guarda ni se quita nada
+    // one per species: if there's already one of that species (or the SD fails) nothing is saved or removed
     if (io.farmHas(theirs) || !io.store(theirRec, theirLen)) {
       why = io.farmHas(theirs) ? FT_HAVE : FT_NONE;
       sendNo(io, tx, why);
@@ -281,7 +281,7 @@ uint8_t Trade::commit(TradeIO &io, uint32_t now) {
   }
   if (stored && gotDone && !removed) {
     removed = true;
-    io.remove(mine);  // si fallara, el mio se queda: una copia, nada perdido
+    io.remove(mine);  // if it failed, mine stays: a copy, nothing lost
     st = TR_END;
     return TE_DONE;
   }
@@ -324,14 +324,14 @@ uint8_t Trade::rx(TradeIO &io, uint8_t type, const uint8_t *b, uint16_t n, uint3
         until = now + FRIEND_TRADE_PICK_MS;
         return TE_OFFER_IN;
       }
-      // contesta a lo mio con el suyo
+      // answers mine with theirs
       if (t != tx) {
         sendNo(io, t, FT_GONE);
         return TE_NONE;
       }
-      if (st != TR_ASKED) return TE_NONE;  // repetido
+      if (st != TR_ASKED) return TE_NONE;  // repeated
       if (dex == mine || io.farmHas(dex)) {
-        sendNo(io, t, dex == mine ? FT_SAME : FT_HAVE);  // que elija otro; yo sigo esperando
+        sendNo(io, t, dex == mine ? FT_SAME : FT_HAVE);  // let them choose another; I keep waiting
         return TE_NONE;
       }
       theirs = dex;
@@ -347,10 +347,10 @@ uint8_t Trade::rx(TradeIO &io, uint8_t type, const uint8_t *b, uint16_t n, uint3
       if (active() && t == tx) {
         if (st != TR_PAIR || suyo != theirs || mio != mine) return TE_NONE;
         theyOk = true;
-        if (stored) sendDone(io, t);  // ya lo guarde: mi DONE se pudo perder
+        if (stored) sendDone(io, t);  // already saved it: my DONE may have been lost
         return commit(io, now);
       }
-      if (done.seen(t)) sendDone(io, t);  // acabado aqui; el otro aun no lo sabe
+      if (done.seen(t)) sendDone(io, t);  // finished here; the other doesn't know yet
       return TE_NONE;
     }
     case FM_TRADE_DONE:
@@ -360,7 +360,7 @@ uint8_t Trade::rx(TradeIO &io, uint8_t type, const uint8_t *b, uint16_t n, uint3
     case FM_TRADE_NO: {
       if (n < 5 || !active() || t != tx || stored) return TE_NONE;
       why = b[4];
-      if (!host && st == TR_PAIR && !iOk && (why == FT_HAVE || why == FT_SAME)) {  // a elegir otro
+      if (!host && st == TR_PAIR && !iOk && (why == FT_HAVE || why == FT_SAME)) {  // choose another
         int k = 0;
         while (k < 3 && blocked[k]) k++;
         blocked[k] = mine;
@@ -381,11 +381,11 @@ uint8_t Trade::loop(TradeIO &io, uint32_t now) {
   uint8_t e = commit(io, now);
   if (e != TE_NONE) return e;
   if (st == TR_PAIR && iOk && !gotDone && (int32_t)(now - resendAt) >= 0) {
-    sendOk(io);  // hasta su DONE: lo que se pierda se repite
+    sendOk(io);  // until their DONE: whatever is lost is repeated
     resendAt = now + FRIEND_TRADE_RESEND_MS;
   }
   if ((int32_t)(now - until) < 0) return TE_NONE;
-  if (stored) {  // el suyo ya esta en mi granja; sin su DONE el mio se queda (una copia, nada perdido)
+  if (stored) {  // theirs is already on my farm; without their DONE mine stays (a copy, nothing lost)
     st = TR_END;
     return TE_DONE;
   }

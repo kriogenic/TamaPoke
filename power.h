@@ -1,32 +1,33 @@
 #pragma once
 #include <stdint.h>
 
-// Politica de consumo. Todo lo que decide cuanto trabaja la placa vive aqui como
-// funciones puras (sin hardware), para poder probarlas en el PC (test/test_power.cpp).
+// Power policy. Everything that decides how hard the board works lives here as
+// pure functions (no hardware), so they can be tested on the PC (test/test_power.cpp).
 //
-// Donde se gasta la bateria: la pantalla AMOLED (brillo y contenido), la CPU mientras
-// dibuja y vuelca el lienzo por QSPI (~70 ms de cada 100 a 10 fps), el amplificador del
-// altavoz si esta encendido sin sonar, y los despertares del bucle principal.
+// Where the battery goes: the AMOLED display (brightness and content), the CPU while
+// it draws and pushes the canvas over QSPI (~70 ms of every 100 at 10 fps), the speaker
+// amplifier if it's on without playing, and the main loop's wake-ups.
 
-// Escalones de inactividad (ms desde el ultimo toque o evento visible)
-#define POWER_CALM_MS 60000UL   // pasado este tiempo, se dibuja algo menos
-#define POWER_DIM1_MS 90000UL   // pantalla atenuada
-#define POWER_DIM2_MS 300000UL  // pantalla casi apagada
+// Inactivity steps (ms since the last touch or visible event)
+#define POWER_CALM_MS 60000UL   // after this time, a bit less is drawn
+#define POWER_DIM1_MS 90000UL   // display dimmed
+#define POWER_DIM2_MS 300000UL  // display nearly off
 
 enum DimStage : uint8_t { DIM_AWAKE = 0, DIM_LOW = 1, DIM_OFF = 2 };
 
 struct PowerCtx {
-  uint32_t idleMs;    // ms sin interaccion
-  bool screenOff;     // apagada con el boton PWR
-  bool sleeping;      // el bicho duerme
-  bool usb;           // alimentacion externa
+  uint32_t idleMs;    // ms without interaction
+  bool screenOff;     // turned off with the PWR button
+  bool sleeping;      // the pet is asleep
+  bool usb;           // external power
   bool charging;
-  int batPct;         // 0-100, -1 si no hay bateria
-  uint8_t userDim;    // nivel de brillo elegido en ajustes: 0 = alto (el de siempre), 1 = medio, 2 = bajo
+  int batPct;         // 0-100, -1 if there's no battery
+  uint8_t userDim;    // brightness level chosen in settings: 0 = high (the usual one), 1 = medium, 2 = low
+  bool radioHold;     // a connection that can't be dropped (Pokemon GO Plus, pgp.h)
 };
 
-// niveles de brillo de ajustes (portado de socquique#34): el porcentaje se
-// aplica a todos los brillos de abajo, incluido el reloj de espera
+// settings brightness levels (ported from socquique#34): the percentage is
+// applied to all the brightness values below, including the standby clock
 #define BRIGHT_LEVELS 3
 inline uint8_t userBrightPct(uint8_t userDim) { return userDim == 1 ? 60 : userDim >= 2 ? 30 : 100; }
 
@@ -44,23 +45,23 @@ inline uint8_t dimStageFor(uint32_t idleMs) {
   return idleMs > POWER_DIM2_MS ? DIM_OFF : idleMs > POWER_DIM1_MS ? DIM_LOW : DIM_AWAKE;
 }
 
-// bateria baja: se ahorra mas (solo si de verdad depende de la bateria)
+// low battery: save more (only if it really runs on the battery)
 inline bool batteryLow(const PowerCtx &c) { return c.batPct >= 0 && c.batPct < 20 && !c.charging && !c.usb; }
 inline bool batteryCritical(const PowerCtx &c) { return c.batPct >= 0 && c.batPct < 10 && !c.charging && !c.usb; }
 
-// reloj de espera: enchufado y sin tocar (90 s), la pantalla pasa a un reloj
-// grande en vez de atenuarse hasta casi apagarse
+// standby clock: plugged in and untouched (90 s), the screen switches to a big
+// clock instead of dimming until nearly off
 inline bool standbyClock(const PowerCtx &c) {
   return c.usb && !c.screenOff && dimStageFor(c.idleMs) >= DIM_LOW;
 }
 
-// brillo del panel (0-255): el de siempre, con un tope cuando queda poca bateria
-// y escalado por el nivel elegido en ajustes
+// panel brightness (0-255): the usual, capped when the battery is low
+// and scaled by the level chosen in settings
 inline uint8_t brightnessFor(const PowerCtx &c) {
   if (c.screenOff) return 0;
   uint8_t t;
   if (standbyClock(c)) {
-    t = c.sleeping ? 12 : 45;  // reloj: legible, y de noche muy suave
+    t = c.sleeping ? 12 : 45;  // clock: readable, and very soft at night
   } else {
     uint8_t stage = dimStageFor(c.idleMs);
     t = c.sleeping ? 25 : (c.usb ? 180 : 145);
@@ -69,67 +70,72 @@ inline uint8_t brightnessFor(const PowerCtx &c) {
     if (batteryCritical(c) && t > 60) t = 60;
     else if (batteryLow(c) && t > 100) t = 100;
   }
-  if (c.userDim) {  // el nivel elegido escala todo, sin bajar de 2 (0 seria pantalla apagada)
+  if (c.userDim) {  // the chosen level scales everything, never below 2 (0 would be screen off)
     t = (uint8_t)((uint16_t)t * userBrightPct(c.userDim) / 100);
     if (t < 2) t = 2;
   }
   return t;
 }
 
-// ms entre frames; 0 = no se dibuja (pantalla apagada). Cada frame cuesta un render
-// completo y el volcado del lienzo por QSPI, y el panel solo cambia si se redibuja.
+// ms between frames; 0 = nothing is drawn (screen off). Each frame costs a full render
+// and pushing the canvas over QSPI, and the panel only changes if redrawn.
 inline uint32_t frameIntervalMs(const PowerCtx &c) {
   if (c.screenOff) return 0;
   uint32_t ms;
   uint8_t stage = dimStageFor(c.idleMs);
   if (stage == DIM_OFF) ms = 1000;
-  else if (c.sleeping && c.idleMs > POWER_CALM_MS) ms = 500;  // dormido y sin tocar: casi nada se mueve
+  else if (c.sleeping && c.idleMs > POWER_CALM_MS) ms = 500;  // asleep and untouched: almost nothing moves
   else if (stage == DIM_LOW) ms = 250;
   else ms = c.idleMs > POWER_CALM_MS ? 150 : 100;
   if (batteryLow(c)) ms *= 2;
   return ms;
 }
 
-// el amplificador del altavoz consume en reposo: solo se tiene encendido mientras
-// alguien puede estar jugando
+// the speaker amplifier draws power when idle: it's only kept on while
+// someone might be playing
 inline bool amplifierWanted(const PowerCtx &c) {
   return !c.screenOff && !c.sleeping && dimStageFor(c.idleMs) == DIM_AWAKE;
 }
 
-// pausa del bucle principal en un pase que no dibuja
+// main loop pause on a pass that doesn't draw
 inline uint32_t idleDelayMs(const PowerCtx &c) { return c.screenOff ? 20 : 1; }
 
-// con la pantalla apagada, o casi apagada (5 min sin tocar), y sin USB se duerme la CPU (light
-// sleep) entre frames y sondeos; con USB no: se perderia el puerto serie de la tarjeta SD
+// with the screen off, or nearly off (5 min untouched), and without USB the CPU sleeps (light
+// sleep) between frames and polls; with USB it doesn't: the SD card's serial port would be lost
 inline bool lightSleepAllowed(const PowerCtx &c) {
   return !c.usb && (c.screenOff || dimStageFor(c.idleMs) == DIM_OFF);
 }
-#define POWER_SLEEP_MS 200  // duracion de cada sueno; el toque despierta antes
+#define POWER_SLEEP_MS 200  // length of each sleep; a touch wakes it earlier
 
-// la red se queda conectada (el movil da puntos y pasos, Stack-chan habla con ella): con USB siempre;
-// con bateria mientras la placa este despierta, es decir, justo cuando no puede hacer light sleep.
-// En cuanto puede dormir (casi apagada o apagada con PWR) la radio se apaga: nunca las dos cosas
+// the CPU really sleeps if it can and nothing prevents it: with the Pokemon GO Plus on, a light
+// sleep would cut the Bluetooth link to the phone. Only that: the screen still turns off and Wi-Fi follows
+// the netStayOnline rule (on battery with the screen off, off), which costs much more
+inline bool cpuSleepAllowed(const PowerCtx &c) { return lightSleepAllowed(c) && !c.radioHold; }
+
+// the network stays connected (the phone gives points and steps, Stack-chan talks to it): always with USB;
+// on battery while the board is awake, that is, exactly when it can't light sleep.
+// As soon as it can sleep (nearly off or off with PWR) the radio turns off: never both at once
 inline bool netStayOnline(const PowerCtx &c) { return !lightSleepAllowed(c); }
 
-// el tactil despierta la CPU y enciende la pantalla, salvo si se apago con el boton PWR (o boca
-// abajo): en el bolsillo se encendia sola y gastaba bateria. Entonces solo el boton la enciende
+// touch wakes the CPU and turns on the screen, unless it was turned off with the PWR button (or face
+// down): in a pocket it turned itself on and wasted battery. Then only the button turns it on
 inline bool touchWakes(const PowerCtx &c) { return !c.screenOff; }
 
-// con bateria y 5 min sin tocarla (ya casi apagada) la pantalla se apaga sola, igual que con el
-// boton PWR: el bicho se duerme (dormido casi no pierde estado) y solo el boton la vuelve a
-// encender. Enchufada no: se queda el reloj de espera. `noUsbMs` = cuanto lleva sin USB seguido:
-// un "sin USB" suelto puede ser una lectura fallida del PMU
+// on battery and 5 min untouched (already nearly off) the screen turns itself off, just like with the
+// PWR button: the pet goes to sleep (asleep it barely loses stats) and only the button turns it back
+// on. Plugged in it doesn't: the standby clock stays. `noUsbMs` = how long it has been without USB continuously:
+// a single "no USB" may be a failed PMU reading
 #define POWER_AUTO_OFF_BAT_MS 30000UL
 inline bool autoScreenOff(const PowerCtx &c, uint32_t noUsbMs) {
   return !c.usb && !c.screenOff && noUsbMs >= POWER_AUTO_OFF_BAT_MS && dimStageFor(c.idleMs) == DIM_OFF;
 }
 
-// boton PWR: `reg` es el registro de avisos del PMU donde va la pulsacion corta (-1 si la lectura
-// por I2C fallo) y `mask` su bit. Una lectura fallida no es una pulsacion: la libreria la guardaba
-// como 0xFF, todos los avisos a la vez, y la pantalla se encendia (o se apagaba) sola
+// PWR button: `reg` is the PMU alert register holding the short press (-1 if the I2C read
+// failed) and `mask` its bit. A failed read isn't a press: the library stored it
+// as 0xFF, every alert at once, and the screen turned itself on (or off)
 inline bool pwrShortFromIrq(int reg, uint8_t mask) { return reg >= 0 && (reg & mask); }
 
-// cada cuanto se lee la bateria por I2C
+// how often the battery is read over I2C
 inline uint32_t powerCacheMs(const PowerCtx &c) {
   return (c.screenOff || dimStageFor(c.idleMs) == DIM_OFF) ? 10000 : 2000;
 }

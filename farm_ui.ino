@@ -1,9 +1,9 @@
-// Pantallas de la granja y del album de recuerdos.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Farm and memory album screens.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
-// ---------- granja: compañeros guardados en la SD ----------
+// ---------- farm: companions stored on the SD card ----------
 
-// aviso breve arriba (lo usan la pantalla principal y la granja)
+// short notice at the top (used by the main screen and the farm)
 void drawToast() {
   if (!toastMsg || !timeLeft(toastUntil)) return;
   setSize(2);
@@ -14,8 +14,8 @@ void drawToast() {
   printT(toastMsg);
 }
 
-// Confirmar antes de gastar puntos (tienda, ocio): que (l1) y cuanto (l2), SI / NO. Como el
-// de restaurar la copia. askTap: 1 = SI, 0 = NO o fuera (se cancela)
+// Confirm before spending points (shop, leisure): what (l1) and how much (l2), YES / NO. Like the
+// backup restore one. askTap: 1 = YES, 0 = NO or outside (cancels)
 void drawAskBox(const char *l1, const char *l2) {
   gfx->fillRoundRect(64, 160, 338, 160, 16, UI_WHITE);
   gfx->drawRoundRect(64, 160, 338, 160, 16, UI_INK);
@@ -35,30 +35,30 @@ void drawAskBox(const char *l1, const char *l2) {
 }
 int askTap(int16_t x, int16_t y) { return (x >= 118 && x <= 218 && y >= 252 && y <= 304) ? 1 : 0; }
 
-// ---------- favoritos (issue #17) ----------
+// ---------- favourites (issue #17) ----------
 
-// corazon de medio ancho r en (cx, cy): dos lobulos y un triangulo; in > 0, el mismo in px
-// mas adentro (para dejar solo el contorno)
+// half-width-r heart at (cx, cy): two lobes and a triangle; in > 0, the same in px
+// further inside (to leave only the outline)
 static void heartFill(int cx, int cy, int r, int in, uint16_t c) {
-  int a = (r * 5 + 4) / 9, d = r * 4 / 9, ly = cy - r * 7 / 18;  // lobulos: radio, separacion y altura
-  int w = d + a - in, by = ly + a / 3 - in;                        // base del triangulo
+  int a = (r * 5 + 4) / 9, d = r * 4 / 9, ly = cy - r * 7 / 18;  // lobes: radius, spacing and height
+  int w = d + a - in, by = ly + a / 3 - in;                        // triangle base
   gfx->fillCircle(cx - d, ly, a - in, c);
   gfx->fillCircle(cx + d, ly, a - in, c);
   gfx->fillTriangle(cx - w, by, cx + w, by, cx, cy + r * 17 / 18 - in * 3 / 2, c);
 }
 
-// el corazon de los favoritos: grande en la ficha de la granja (lleno o solo el contorno, sobre
-// el fondo de dia) y chico (r 6) arriba a la izquierda de las casillas de elegir (a la derecha
-// ya van el shiny y la estrella del gimnasio). El rosa de los corazones de los gestos
+// the favourites heart: big on the farm card (filled or outline only, over the
+// daytime background) and small (r 6) at the top left of the picker cells (on the right
+// go the shiny and the gym star). The pink of the gesture hearts
 void drawFavHeart(int cx, int cy, int r, bool on) {
   heartFill(cx, cy, r, 0, C565(0xe8, 0x40, 0x68));
   if (!on) heartFill(cx, cy, r, 3, UI_BG_DAY);
 }
 
-// las listas de elegir de la granja (gimnasios, ocio): en order (sitio para PET_DEX_MAX) sus
-// indices en la granja, los favoritos primero; devuelve cuantos (0: sin memoria)
+// the farm pick lists (gyms, leisure): into order (room for PET_DEX_MAX) their
+// indices in the farm, favourites first; returns how many (0: no memory)
 int farmFavOrder(int *order) {
-  static int16_t *dex = nullptr;  // en PSRAM, como la granja
+  static int16_t *dex = nullptr;  // in PSRAM, like the farm
   if (!dex) dex = (int16_t *)ps_malloc(PET_DEX_MAX * sizeof(int16_t));
   if (!dex) return 0;
   int n = farmCount();
@@ -70,46 +70,52 @@ int farmFavOrder(int *order) {
   return home;
 }
 
-// despedida (al final de su ciclo): se va a vivir a la granja, no desaparece. Antes se iba del
-// todo y un toque sin querer a "despedirse" lo perdia. Si no se puede guardar, no se despide
+// farewell (at the end of its cycle): it goes to live on the farm, it doesn't disappear. It used to leave
+// for good and an accidental tap on "farewell" lost it. If it can't be saved, it doesn't say goodbye
 void farewellToFarm() {
   if (pet.isEgg() || pet.ceremony) return;
   if (!farmReady()) { toast(T(S_NEED_SD)); return; }
-  // uno por especie (issue #20): farmPut pisaria al de alli. Se queda; se puede soltar
+  // one per species (issue #20): farmPut would overwrite the one there. It stays; it can be released
   if (pet.inFarm(pet.speciesId)) { toast(T(S_FARM_HAS_ONE)); return; }
   PetRec r;
   pet.exportRec(r);
-  r.farDeclinedAge = r.ageMinutes + 1440;  // si vuelve a salir, no lo pide enseguida
+  r.farDeclinedAge = r.ageMinutes + 1440;  // if it comes up again, don't ask right away
   if (!farmPut(pet, r)) { toast(T(S_NEED_SD)); return; }
   pet.startFarewell();
 }
 
-// RECOGER: guarda al compañero tal cual en la granja y se despide hacia alla
+// COLLECT: stores the companion as is on the farm and says goodbye towards it
 void collectCurrent() {
   if (pet.isEgg() || pet.ceremony) return;
   if (!farmReady()) { toast(T(S_NEED_SD)); return; }
-  if (pet.inFarm(pet.speciesId)) { toast(T(S_FARM_HAS_ONE)); return; }  // como en la despedida
+  if (pet.inFarm(pet.speciesId)) { toast(T(S_FARM_HAS_ONE)); return; }  // as in the farewell
   PetRec r;
   pet.exportRec(r);
   if (farmPut(pet, r)) pet.startCollect();
 }
 
-// ---------- actividades: la pagina a la izquierda de la principal ----------
-// cinco filas: granja, torneo, gimnasios, ocio y "见面" (la quinta acaba en y=384, aun dentro
-// del circulo: alli se puede dibujar de x=54 a 412)
+// ---------- activities: the page left of the main one ----------
+// five-row pages (the friends one, mail_ui.ino): the fifth ends at y=384, still inside
+// the circle: there you can draw from x=54 to 412
 #define HUB_ROW_X 63
 #define HUB_ROW_W 340
 #define HUB_ROW_H 56
 #define HUB_ROW_Y0 80
 #define HUB_ROW_STEP 62
-enum { HUB_FARM, HUB_SPORTS, HUB_GYMS, HUB_FUN, HUB_LINK, HUB_ROWS };
+#define HUB_ROWS 5
+// activities has six: farm, tournament, gyms, leisure, "见面" and Pokemon GO Plus, closer
+// together (like the friend menu, friend_play.ino): the sixth ends at y=390
+#define HUB_MENU_Y0 76
+#define HUB_MENU_STEP 53
+#define HUB_MENU_H 49
+enum { HUB_FARM, HUB_SPORTS, HUB_GYMS, HUB_FUN, HUB_LINK, HUB_PGO, HUB_MENU_ROWS };
 
 void openHub() {
   if (pet.ceremony) return;
   hubOpen = true;
 }
 
-// por que no se puede competir ahora (nullptr = si se puede)
+// why you can't compete now (nullptr = you can)
 const char *sportsBlocked() {
   if (pet.vacant || pet.isEgg()) return T(S_NO_PARTNER);
   if (pet.sleeping) return T(S_ASLEEP);
@@ -120,12 +126,12 @@ const char *sportsBlocked() {
   return nullptr;
 }
 
-// una fila de alto h en y (la pagina del amigo tiene una fila mas y las pone mas juntas)
+// a row of height h at y (the friend page has one more row and packs them closer)
 static void hubRowAt(int y, int h, uint16_t fill, const char *const *icon, bool on, const char *title, const char *sub) {
   gfx->fillRoundRect(HUB_ROW_X, y, HUB_ROW_W, h, 18, on ? fill : UI_TRACK);
   gfx->drawRoundRect(HUB_ROW_X, y, HUB_ROW_W, h, 18, UI_INK);
   drawMap(icon, 16, HUB_ROW_X + 14, y + (h - 48) / 2, 3, !on);
-  int dy = (h - HUB_ROW_H) / 2;  // una fila mas baja: el texto, centrado igual
+  int dy = (h - HUB_ROW_H) / 2;  // a shorter row: the text, centred the same
   gfx->setTextColor(UI_INK);
   setSize(3);
   setCur(HUB_ROW_X + 76, y + 5 + dy);
@@ -138,6 +144,9 @@ static void hubRowAt(int y, int h, uint16_t fill, const char *const *icon, bool 
 static void hubRow(int row, uint16_t fill, const char *const *icon, bool on, const char *title, const char *sub) {
   hubRowAt(HUB_ROW_Y0 + row * HUB_ROW_STEP, HUB_ROW_H, fill, icon, on, title, sub);
 }
+static void hubMenuRow(int row, uint16_t fill, const char *const *icon, bool on, const char *title, const char *sub) {
+  hubRowAt(HUB_MENU_Y0 + row * HUB_MENU_STEP, HUB_MENU_H, fill, icon, on, title, sub);
+}
 
 void renderHub() {
   gfx->fillScreen(RGB565_BLACK);
@@ -148,14 +157,16 @@ void renderHub() {
   printT(T(S_HUB_TITLE));
   char n[24];
   snprintf(n, sizeof(n), T(S_FARM_SUB_FMT), (unsigned)farmCount());
-  hubRow(HUB_FARM, 0xB6F2, SPR_ICON_FARM, true, T(S_HUB_FARM), farmReady() ? n : T(S_NEED_SD));
+  hubMenuRow(HUB_FARM, 0xB6F2, SPR_ICON_FARM, true, T(S_HUB_FARM), farmReady() ? n : T(S_NEED_SD));
   const char *why = sportsBlocked();
-  hubRow(HUB_SPORTS, 0xFF2E, SPR_ICON_TROPHY, !why, T(S_HUB_SPORTS), why ? why : T(S_HUB_SPORTS_HINT));
+  hubMenuRow(HUB_SPORTS, 0xFF2E, SPR_ICON_TROPHY, !why, T(S_HUB_SPORTS), why ? why : T(S_HUB_SPORTS_HINT));
   char b[32];
   snprintf(b, sizeof(b), T(S_BADGES_TOTAL_FMT), (unsigned)pet.totalBadges());
-  hubRow(HUB_GYMS, 0xAEFF, SPR_ICON_GYM, true, T(S_GYMS), b);  // la lista sirve tambien de vitrina
-  hubRow(HUB_FUN, C565(0xf8, 0xd0, 0xc8), SPR_ICON_FUN, true, T(S_HUB_FUN), T(S_HUB_FUN_HINT));
-  hubRow(HUB_LINK, C565(0xd8, 0xd8, 0xf8), SPR_ICON_LINK, true, T(S_HUB_LINK), T(S_HUB_FRIENDS_SUB));
+  hubMenuRow(HUB_GYMS, 0xAEFF, SPR_ICON_GYM, true, T(S_GYMS), b);  // the list also serves as a showcase
+  hubMenuRow(HUB_FUN, C565(0xf8, 0xd0, 0xc8), SPR_ICON_FUN, true, T(S_HUB_FUN), T(S_HUB_FUN_HINT));
+  hubMenuRow(HUB_LINK, C565(0xd8, 0xd8, 0xf8), SPR_ICON_LINK, true, T(S_HUB_LINK), T(S_HUB_FRIENDS_SUB));
+  hubMenuRow(HUB_PGO, pgpState() == PGP_ST_CONNECTED ? C565(0xb8, 0xf0, 0xb8) : C565(0xf8, 0xd8, 0xd8), SPR_ICON_PGO, true,
+             T(S_HUB_PGO), pgpEnabled() ? T((StrId)(S_PGO_ST_OFF + (int)pgpState())) : T(S_HUB_PGO_HINT));
   gfx->setTextColor(UI_HINT);
   setSize(2);
   setCur(centerX(T(S_SWIPE_R_BACK), 2), 392);
@@ -165,9 +176,9 @@ void renderHub() {
 }
 
 void hubTap(int16_t x, int16_t y) {
-  if (x < HUB_ROW_X || x >= HUB_ROW_X + HUB_ROW_W || y < HUB_ROW_Y0) return;
-  int row = (y - HUB_ROW_Y0) / HUB_ROW_STEP;
-  if (row >= HUB_ROWS || y - HUB_ROW_Y0 - row * HUB_ROW_STEP > HUB_ROW_H) return;  // entre filas
+  if (x < HUB_ROW_X || x >= HUB_ROW_X + HUB_ROW_W || y < HUB_MENU_Y0) return;
+  int row = (y - HUB_MENU_Y0) / HUB_MENU_STEP;
+  if (row >= HUB_MENU_ROWS || y - HUB_MENU_Y0 - row * HUB_MENU_STEP > HUB_MENU_H) return;  // between rows
   if (row == HUB_FARM) {
     sfxPlay(SFX_TAP);
     openFarm();
@@ -182,14 +193,17 @@ void hubTap(int16_t x, int16_t y) {
   } else if (row == HUB_FUN) {
     sfxPlay(SFX_TAP);
     openFun();
+  } else if (row == HUB_PGO) {
+    sfxPlay(SFX_TAP);
+    openPgo();  // Pokemon GO Plus (pgo_ui.ino)
   } else {
     sfxPlay(SFX_TAP);
-    openFriends();  // "好友": "见面" con los de al lado y el correo con los de lejos (mail_ui.ino)
+    openFriends();  // "好友": "见面" with the ones nearby and mail with the faraway ones (mail_ui.ino)
   }
 }
 
 void hubSwipe(int dir) {
-  if (dir > 0) hubOpen = false;  // a la derecha: vuelta a la principal
+  if (dir > 0) hubOpen = false;  // to the right: back to the main screen
 }
 
 void openFarm() {
@@ -207,7 +221,7 @@ void closeFarm() {
   galleryPmd.unload();
 }
 
-// rejilla de la granja: 3 x 3 casillas grandes (miniaturas a x3)
+// farm grid: 3 x 3 big cells (thumbnails at x3)
 #define FARM_COLS 3
 #define FARM_PER_PAGE 9
 #define FARM_CELL 106
@@ -215,8 +229,8 @@ void closeFarm() {
 #define FARM_Y0 70
 static int farmPages() { return farmCount() > 0 ? (farmCount() + FARM_PER_PAGE - 1) / FARM_PER_PAGE : 1; }
 
-// ya ha entrado: a la principal, a verlo (issue #14: la granja se abre desde las actividades, y al
-// cerrarla sola se volvia a ellas; parecia que no habia funcionado y se repetia)
+// it has gone in: to the main screen, to see it (issue #14: the farm opens from activities, and on
+// closing it went back to them by itself; it looked like it hadn't worked and was repeated)
 static void swappedIn() {
   closeFarm();
   hubOpen = false;
@@ -251,7 +265,7 @@ bool farmSwapIn(int idx) {
     return false;
   }
   pet.importRec(sale);
-  if (cur.speciesId != dex) farmTake(pet, dex, sale);  // misma especie: su fichero ya es el del que entro
+  if (cur.speciesId != dex) farmTake(pet, dex, sale);  // same species: its file is already the one that went in
   swappedIn();
   return true;
 }
@@ -261,14 +275,14 @@ void farmSwipe(int dir) {
     albumSwipe(dir);
     return;
   }
-  if (farmDetail >= 0) {  // en detalle: volver a la rejilla
+  if (farmDetail >= 0) {  // in detail: back to the grid
     farmDetail = -1;
     galleryPmd.unload();
     farmDirty = true;
     return;
   }
-  int np = farmPage - dir;  // deslizar a la izquierda avanza pagina
-  if (np < 0) { closeFarm(); return; }  // retroceder desde la primera = salir
+  int np = farmPage - dir;  // swiping left goes to the next page
+  if (np < 0) { closeFarm(); return; }  // going back from the first = exit
   if (np > farmPages() - 1) np = farmPages() - 1;
   if (np != farmPage) {
     farmPage = np;
@@ -282,20 +296,20 @@ void farmSwipe(int dir) {
 #define FARM_BTN_H 48
 
 #define ALBUM_BTN_X 173
-#define ALBUM_BTN_Y 398  // mas abajo lo cortaba el circulo
+#define ALBUM_BTN_Y 398  // lower down the circle cut it off
 #define ALBUM_BTN_W 120
 #define ALBUM_BTN_H 32
 
-// frutas para los de la granja: la misma regla que el compañero (FRUITS_PER_DAY al dia,
-// en su ficha); alli no pasan hambre, asi que pasado el tope no se gasta
+// fruits for the farm ones: the same rule as the companion (FRUITS_PER_DAY a day,
+// on its card); there they don't get hungry, so past the cap nothing is spent
 #define FF_Y 128
-#define FAV_X (CX + 150)  // el corazon de favorito, a la derecha (entre las frutas y el boton)
+#define FAV_X (CX + 150)  // the favourite heart, on the right (between the fruits and the button)
 #define FAV_Y 200
-static PetRec farmRec;        // la ficha (SD) del que se esta viendo: tipo y capacidades
+static PetRec farmRec;        // the card (SD) of the one being viewed: type and abilities
 static bool farmRecOk = false;
-static PetRec farmUndo;       // la ficha de antes de la ultima fruta (consola FARMUNDO, pruebas)
+static PetRec farmUndo;       // the card before the last fruit (FARMUNDO console, tests)
 static bool farmUndoOk = false;
-// sigue megaevolucionado en la granja (issue #18: sus 24 h no se paran al entrar)
+// still mega evolved on the farm (issue #18: its 24 h don't stop on going in)
 static bool farmRecMega() { return farmRecOk && recIsMega(farmRec, pet.lastSeenEpoch); }
 static int fruitRowX(int k) { return CX - 96 + k * 64; }
 static bool hasStatFruit() {
@@ -313,7 +327,7 @@ static void feedFarmFruit(int idx, uint8_t item) {
   if (r.fruitDay8 != hoy) { r.fruitDay8 = hoy; r.fruitCnt = 0; }
   if (r.fruitCnt >= FRUITS_PER_DAY) { toast(T(S_FRUIT_FULL)); return; }
   if (!fruitRaise(item, r.trAtk, r.trDef, r.trSpe)) { toast(T(S_MAXED)); return; }
-  farmUndo = farmRec;  // como estaba (farmRec: leida al abrir la ficha)
+  farmUndo = farmRec;  // as it was (farmRec: read when opening the card)
   farmUndoOk = farmRecOk;
   r.fruitCnt++;
   if (!farmPut(pet, r)) return;
@@ -330,7 +344,7 @@ void farmTap(int16_t x, int16_t y) {
     return;
   }
   if (farmDetail < 0 && x >= ALBUM_BTN_X && x <= ALBUM_BTN_X + ALBUM_BTN_W && y >= ALBUM_BTN_Y - 6) {
-    albumOpen = true;  // boton del album, abajo
+    albumOpen = true;  // album button, at the bottom
     albumPage = 0;
     farmDirty = true;
     return;
@@ -340,7 +354,7 @@ void farmTap(int16_t x, int16_t y) {
       farmSwapIn(farmDetail);
       return;
     }
-    if (hasStatFruit() && abs(y - FF_Y) <= 26) {  // fila de frutas: darle una
+    if (hasStatFruit() && abs(y - FF_Y) <= 26) {  // fruit row: give it one
       for (int k = 0; k < 4; k++)
         if (abs(x - fruitRowX(k)) <= 28) {
           feedFarmFruit(farmDetail, ITEM_FRUIT_STA + k);
@@ -348,18 +362,18 @@ void farmTap(int16_t x, int16_t y) {
         }
     }
     int dx = x - FAV_X, dy = y - FAV_Y;
-    if (dx * dx + dy * dy <= 28 * 28 && farmDetail < farmCount()) {  // el corazon: favorito o no
+    if (dx * dx + dy * dy <= 28 * 28 && farmDetail < farmCount()) {  // the heart: favourite or not
       int16_t d = farmAt(farmDetail).speciesId;
       pet.setFav(d, !pet.isFav(d));
       sfxPlay(SFX_TAP);
       return;
     }
-    farmDetail = -1;  // fuera del boton: volver a la rejilla
+    farmDetail = -1;  // outside the button: back to the grid
     galleryPmd.unload();
     farmDirty = true;
     return;
   }
-  if (y < FARM_Y0) { closeFarm(); return; }  // tocar la cabecera = salir
+  if (y < FARM_Y0) { closeFarm(); return; }  // tapping the header = exit
   if (x < FARM_X0) return;
   int c = (x - FARM_X0) / FARM_CELL, r = (y - FARM_Y0) / FARM_CELL;
   if (c >= FARM_COLS || r >= FARM_COLS) return;
@@ -368,13 +382,13 @@ void farmTap(int16_t x, int16_t y) {
   farmDetail = idx;
   tapGuard(700);  // la ficha sale bajo el dedo: un doble toque en la rejilla pulsaba "换" (cambiaba el compañero)
   const FarmEntry &e = farmAt(idx);
-  farmRecOk = farmPeek(e.speciesId, farmRec);  // antes que el sprite: dice si sigue Mega
+  farmRecOk = farmPeek(e.speciesId, farmRec);  // before the sprite: says if it's still Mega
   bool mega = farmRecMega();
   galleryPmd.load(e.speciesId, e.shiny, mega);
-  if (mega && !galleryPmd.loaded) galleryPmd.load(e.speciesId, e.shiny);  // sin sprite Mega en la SD: el normal
+  if (mega && !galleryPmd.loaded) galleryPmd.load(e.speciesId, e.shiny);  // no Mega sprite on the SD: the normal one
 }
 
-// consola FARMUNDO: deja como estaba al ultimo de la granja al que se le dio una fruta
+// FARMUNDO console: restores the last farm one given a fruit to how it was
 bool farmUndoFruit() {
   if (!farmUndoOk || guestAbroad(farmUndo.speciesId)) return false;
   farmUndoOk = false;
@@ -388,7 +402,7 @@ void renderFarm() {
     renderAlbum();
     return;
   }
-  if (farmDetail >= 0 && farmDetail < farmCount()) {  // detalle: animado, se repinta siempre
+  if (farmDetail >= 0 && farmDetail < farmCount()) {  // detail: animated, always repainted
     const FarmEntry &e = farmAt(farmDetail);
     const DexEntry &d = DEX_TBL[e.speciesId];
     gfx->fillScreen(RGB565_BLACK);
@@ -396,7 +410,7 @@ void renderFarm() {
     char head[48], nb[40];
     const char *nm = e.nick[0] ? e.nick : dexName(e.speciesId);
     const MegaForm *m = farmRecMega() ? megaFor(e.speciesId) : nullptr;
-    if (m) {  // megaevolucionado: "MEGA ... X", como petName (render.ino)
+    if (m) {  // mega evolved: "MEGA ... X", like petName (render.ino)
       char tag[4] = "";
       if (m->tag[0]) snprintf(tag, sizeof(tag), " %s", m->tag);
       snprintf(nb, sizeof(nb), T(S_MEGA_NAME_FMT), nm, tag);
@@ -409,7 +423,7 @@ void renderFarm() {
     setSize(ts);
     setCur(centerX(head, ts), 52);
     printT(head);
-    // nivel y tipo en una linea; abajo, sus capacidades (lo que cuenta en gimnasios y torneo)
+    // level and type on one line; below, its abilities (what counts in gyms and tournament)
     char lv[16];
     snprintf(lv, sizeof(lv), T(S_LVL_FMT), farmLevel(e, pet.lastSeenEpoch));
     uint8_t ty = typeOf(e.speciesId);
@@ -430,8 +444,8 @@ void renderFarm() {
       printT(tr);
     }
     if (galleryPmd.loaded) drawPmdActM(galleryPmd, PMD_IDLE, CX, 320, millis(), true, false, 5);
-    drawFavHeart(FAV_X, FAV_Y, 16, pet.isFav(e.speciesId));  // encima del bicho: siempre se ve
-    if (hasStatFruit())  // las frutas de la mochila: tocar una se la da
+    drawFavHeart(FAV_X, FAV_Y, 16, pet.isFav(e.speciesId));  // on top of the creature: always visible
+    if (hasStatFruit())  // the fruits in the bag: tapping one gives it
       for (int k = 0; k < 4; k++) {
         uint8_t it = ITEM_FRUIT_STA + k;
         drawFruitIcon(it, fruitRowX(k) - 8, FF_Y, 13, pet.bag[it] == 0 || guestAbroad(e.speciesId));
@@ -452,10 +466,10 @@ void renderFarm() {
     return;
   }
 
-  // la rejilla es estatica, salvo mientras dura un aviso
+  // the grid is static, except while a notice lasts
   bool avisando = toastMsg && timeLeft(toastUntil);
   if (!farmDirty && !avisando) return;
-  farmDirty = avisando;  // repinta una vez mas al apagarse el aviso
+  farmDirty = avisando;  // repaint once more when the notice goes off
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   char head[24];
@@ -493,7 +507,7 @@ void renderFarm() {
     }
     if (pet.isFav(e.speciesId)) drawFavHeart(x + 12, y + 12, 6, true);
   }
-  if (farmPages() > 1) {  // pagina, a la izquierda del boton del album
+  if (farmPages() > 1) {  // page, left of the album button
     char pg[8];
     snprintf(pg, sizeof(pg), "%d/%d", farmPage + 1, farmPages());
     gfx->setTextColor(UI_INK);
@@ -501,7 +515,7 @@ void renderFarm() {
     setCur(ALBUM_BTN_X - 12 - textW(pg, 2), ALBUM_BTN_Y + 8);
     printT(pg);
   }
-  // boton del album de recuerdos
+  // memory album button
   gfx->fillRoundRect(ALBUM_BTN_X, ALBUM_BTN_Y, ALBUM_BTN_W, ALBUM_BTN_H, 10, 0x4C98);
   gfx->setTextColor(UI_WHITE);
   setSize(2);
@@ -511,7 +525,7 @@ void renderFarm() {
   gfx->flush();
 }
 
-// ---------- album de recuerdos: una fila por compañero que acabo ----------
+// ---------- memory album: one row per companion that finished ----------
 
 #define ALBUM_ROWS 4
 #define ALBUM_X 70
@@ -570,7 +584,7 @@ void renderAlbum() {
     setCur(ALBUM_X + 76, y + 28);
     printT(T((StrId)(S_END_FAREWELL + e - CER_FAREWELL)));
     int medals = __builtin_popcount(r.medals & ~MED_RETIRED);
-    if (medals) {  // estrella + numero de medallas
+    if (medals) {  // star + number of medals
       drawMap(SPR_ICON_STAR, 16, ALBUM_X + ALBUM_W - 64, y + 26, 1, false);
       char m[8];
       snprintf(m, sizeof(m), "%d", medals);
@@ -600,8 +614,8 @@ void renderAlbum() {
 }
 
 void albumSwipe(int dir) {
-  int np = albumPage - dir;  // izquierda avanza
-  if (np < 0) {              // retroceder desde la primera = volver a la granja
+  int np = albumPage - dir;  // left goes forward
+  if (np < 0) {              // going back from the first = back to the farm
     albumOpen = false;
     farmDirty = true;
     return;
@@ -614,7 +628,7 @@ void albumSwipe(int dir) {
 }
 
 void albumTap(int16_t x, int16_t y) {
-  if (y < 72) {  // la cabecera vuelve a la granja
+  if (y < 72) {  // the header goes back to the farm
     albumOpen = false;
     farmDirty = true;
   }

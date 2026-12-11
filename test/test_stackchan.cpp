@@ -1,4 +1,4 @@
-// Herramientas de Stack-chan (stackchan.cpp): hacen la accion y contestan.
+// Stack-chan tools (stackchan.cpp): they do the action and reply.
 #include "framework.h"
 #include "shim/Arduino.h"
 #include "../stackchan.h"
@@ -106,7 +106,7 @@ TEST(stackchan, comprar_solo_lo_barato_y_con_puntos) {
   CHECK_EQ(a, (uint8_t)ITEM_CANDY);
   CHECK_EQ(b, (uint8_t)5);
   std::string r = usar(p, MCP_BUY, nullptr, a, b);
-  CHECK_EQ(p.bag[ITEM_CANDY], (uint16_t)3);  // 7 puntos dan para 3
+  CHECK_EQ(p.bag[ITEM_CANDY], (uint16_t)3);  // 7 points are enough for 3
   CHECK_EQ(p.points, (int32_t)1);
   CHECK_MSG(empieza(r, "买了 3 个糖果"), r);
   CHECK_MSG(tiene(r, "积分只够"), r);
@@ -123,12 +123,12 @@ TEST(stackchan, pokedex_ajedrez_y_granja) {
   std::string r = usar(p, MCP_POKEDEX);
   CHECK_MSG(empieza(r, "图鉴登记了 1/1025 只"), r);
   CHECK_MSG(tiene(r, "关都 1/151"), r);
-  CHECK_MSG(empieza(usar(p, MCP_CHESS), "还没有同步过"), "sin sincronizar");
+  CHECK_MSG(empieza(usar(p, MCP_CHESS), "还没有同步过"), "not synced");
   ChessReport rep;
   rep.games = 2;
   rep.wins = 1;
   rep.gamePts = 11;
-  chessSaveReport(rep, 20763);  // 6 de noviembre de 2026
+  chessSaveReport(rep, 20763);  // November 6, 2026
   r = usar(p, MCP_CHESS);
   CHECK_MSG(empieza(r, "最近一次同步是 11月6日：下了 2 盘"), r);
   CHECK(empieza(usar(p, MCP_FARM), "没有插 SD 卡"));
@@ -140,7 +140,7 @@ TEST(stackchan, la_lista_de_herramientas) {
   JsonDocument d;
   JsonArray t = d["tools"].to<JsonArray>();
   stackchanToolList(t);
-  CHECK_EQ((int)t.size(), 4);  // pocas: xiaozhi corta la lista si el agente tiene demasiadas
+  CHECK_EQ((int)t.size(), 4);  // few: xiaozhi cuts the list if the agent has too many
   CHECK(d["tools"][3]["name"] == "tamapoke_buy");
   CHECK(d["tools"][3]["inputSchema"]["properties"]["item"]["enum"].size() == 4);
   CHECK(d["tools"][1]["inputSchema"]["properties"]["action"]["enum"].size() == 8);
@@ -150,13 +150,13 @@ TEST(stackchan, la_lista_de_herramientas) {
   JsonVariantConst nada = a.as<JsonVariantConst>();
   CHECK_EQ(stackchanFind("tamapoke_status", nada), (int)MCP_STATUS);
   CHECK_EQ(stackchanFind("tamapoke_buy", nada), (int)MCP_BUY);
-  CHECK_EQ(stackchanFind("nada", nada), -1);
+  CHECK_EQ(stackchanFind("nothing", nada), -1);
   CHECK_EQ(stackchanFind(nullptr, nada), -1);
   a["action"] = "feed";
   CHECK_EQ(stackchanFind("tamapoke_care", a.as<JsonVariantConst>()), (int)MCP_FEED);
   a["action"] = "medicine";
   CHECK_EQ(stackchanFind("tamapoke_care", a.as<JsonVariantConst>()), (int)MCP_MEDICINE);
-  a["action"] = "bailar";
+  a["action"] = "dance";
   CHECK_EQ(stackchanFind("tamapoke_care", a.as<JsonVariantConst>()), -1);
   CHECK_EQ(stackchanFind("tamapoke_care", nada), -1);
   JsonDocument k;
@@ -164,15 +164,15 @@ TEST(stackchan, la_lista_de_herramientas) {
   CHECK_EQ(stackchanFind("tamapoke_info", k.as<JsonVariantConst>()), (int)MCP_FARM);
   k["kind"] = "chess";
   CHECK_EQ(stackchanFind("tamapoke_info", k.as<JsonVariantConst>()), (int)MCP_CHESS);
-  // los nombres de antes siguen funcionando
+  // the old names still work
   CHECK_EQ(stackchanFind("tamapoke_feed", nada), (int)MCP_FEED);
   CHECK_EQ(stackchanFind("tamapoke_pokedex", nada), (int)MCP_POKEDEX);
 }
 
-// la mochila con objetos de todo tipo (frutas, pesca, mina, megapiedra...): cada uno con su nombre.
-// Faltaban los de despues de la piedra megaevolucion y el "%s" recibia un puntero nulo: en la placa
-// eso era un LoadProhibited en cuanto Stack-chan preguntaba como estaba el bicho
-// el texto entero es UTF-8 valido (ningun caracter cortado a medias)
+// the bag with items of every kind (fruits, fishing, mine, mega stone...): each with its name.
+// The ones after the mega stone were missing and "%s" received a null pointer: on the board
+// that was a LoadProhibited as soon as Stack-chan asked how the creature was
+// the whole text is valid UTF-8 (no character cut in half)
 static bool utf8Valido(const std::string &s) {
   for (size_t i = 0; i < s.size();) {
     uint8_t c = (uint8_t)s[i];
@@ -191,7 +191,7 @@ TEST(stackchan, con_la_mochila_llena_el_estado_sale_entero) {
   for (int i = 0; i < ITEM_COUNT; i++) p.bag[i] = 99;
   p.points = 12345;
   std::string r = usar(p, MCP_FEED);
-  CHECK_MSG(tiene(r, "今天走了"), r);  // el final: antes se cortaba a los 400 bytes
+  CHECK_MSG(tiene(r, "今天走了"), r);  // the end: it used to be cut at 400 bytes
   CHECK_MSG(utf8Valido(r), r);
 }
 

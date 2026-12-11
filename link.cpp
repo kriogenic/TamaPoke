@@ -1,4 +1,5 @@
 #include "link.h"
+#include "pgp.h"  // the Pokemon GO Plus lets go of the radio meanwhile
 #include "wifisync.h"
 #include "rtcbat.h"
 #include "config.h"
@@ -9,24 +10,24 @@
 #include <esp_mac.h>
 #include <Preferences.h>
 
-// Ver link.h. Los paquetes llegan en la tarea del Wi-Fi (onRecv): se copian a una cola y se
-// procesan en el bucle principal (linkLoop), que es quien toca el estado y la pantalla.
+// See link.h. Packets arrive in the Wi-Fi task (onRecv): they're copied to a queue and
+// processed in the main loop (linkLoop), which is what touches the state and the screen.
 
-#define LINK_HELLO_MS 300       // cada cuanto se dice "aqui estoy" (+ hasta 100 ms al azar)
-#define LINK_RETRY_MS 200       // sin ACK en este tiempo: se repite
-#define LINK_TRIES 3            // repeticiones (4 envios en total)
-#define LINK_CARD_TRIES 10      // el nombre ya cifrado: el otro puede tardar LINK_SETTLE_MS en cifrar
-// la peticion: si el otro aun nos tiene cifrados (perdimos su clave), no la oye hasta que ve que no
-// contestamos cifrado (~4,5 s, LINK_KEEP_MS x LINK_CHECKS): se repite mas tiempo que eso
+#define LINK_HELLO_MS 300       // how often "here I am" is said (+ up to 100 ms at random)
+#define LINK_RETRY_MS 200       // no ACK within this time: resend
+#define LINK_TRIES 3            // retries (4 sends in total)
+#define LINK_CARD_TRIES 10      // the name, already encrypted: the other may take LINK_SETTLE_MS to encrypt
+// the request: if the other still has us encrypted (we lost their key), it won't hear it until it sees we don't
+// answer encrypted (~4.5 s, LINK_KEEP_MS x LINK_CHECKS): it's repeated for longer than that
 #define LINK_REQ_TRIES 30
-#define LINK_CHECK_MS 600       // ping de comprobacion a un amigo
-#define LINK_CHECKS 3           // sin respuesta tras estos: no entiende nuestra clave
-#define LINK_KEEP_MS 1500       // a un amigo que ya contesto: un ping de vez en cuando (sigue ahi y con la clave)
+#define LINK_CHECK_MS 600       // check ping to a friend
+#define LINK_CHECKS 3           // no answer after these: it doesn't understand our key
+#define LINK_KEEP_MS 1500       // to a friend that already answered: a ping now and then (still there and with the key)
 #define LINK_RXQ 8
 #define LINK_OUTS 3
 #define LINK_REC_VER 2  // 2: + playDay/photoDay
 
-// misma en todas las placas: ESP-NOW cifra con ella las claves de cada pareja (16 bytes)
+// the same on every board: ESP-NOW uses it to encrypt each pair's keys (16 bytes)
 static const uint8_t PMK[16] = { 'T', 'a', 'm', 'a', 'P', 'o', 'k', 'e', 'L', 'i', 'n', 'k', 'P', 'M', 'K', '1' };
 static const uint8_t BCAST[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
@@ -36,7 +37,7 @@ struct RxItem {
   uint8_t len;
   uint8_t data[LINK_PKT_MAX];
 };
-struct Out {  // mensaje que espera ACK
+struct Out {  // message waiting for an ACK
   bool on;
   uint8_t mac[6];
   uint64_t to;
@@ -64,10 +65,10 @@ static Out outs[LINK_OUTS];
 static LinkPair pair;
 static uint8_t pairMac[6];
 static char pairName[LINK_NAME + 1];
-static bool pairRam = false;  // LINK PAIRTEST: el amigo nuevo solo en RAM
+static bool pairRam = false;  // LINK PAIRTEST: the new friend only in RAM
 static bool sameIdWarned = false;
 static LinkGameFn gameFn = nullptr;
-// prueba de pings (LINK PING)
+// ping test (LINK PING)
 static struct {
   uint16_t n = 0, len = 0, sent = 0, got = 0, bad = 0;
   uint16_t seq = 0;
@@ -76,7 +77,7 @@ static struct {
   int8_t fi = -1;
 } pt;
 
-// ---------- utilidades ----------
+// ---------- utilities ----------
 
 static void macStr(const uint8_t *m, char *s) {
   snprintf(s, 18, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
@@ -92,16 +93,16 @@ static void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len
   if (xQueueSend(rxQ, &it, 0) != pdTRUE) rxDrops = rxDrops + 1;
 }
 
-// el par de ESP-NOW de esa MAC, cifrado con key (nullptr = sin cifrar)
+// the ESP-NOW peer for that MAC, encrypted with key (nullptr = unencrypted)
 static bool setPeer(const uint8_t mac[6], const uint8_t *key) {
   esp_now_peer_info_t p = {};
   memcpy(p.peer_addr, mac, 6);
-  p.channel = 0;  // el canal en el que esta la radio (LINK_CHANNEL)
+  p.channel = 0;  // the channel the radio is on (LINK_CHANNEL)
   p.ifidx = WIFI_IF_STA;
   p.encrypt = key != nullptr;
   if (key) memcpy(p.lmk, key, LINK_KEY);
   esp_err_t e = esp_now_is_peer_exist(mac) ? esp_now_mod_peer(&p) : esp_now_add_peer(&p);
-  if (e != ESP_OK) Serial.printf("link: par %s fallo (%d)\n", key ? "cifrado" : "", (int)e);
+  if (e != ESP_OK) Serial.printf("link: peer %s failed (%d)\n", key ? "encrypted" : "", (int)e);
   return e == ESP_OK;
 }
 
@@ -124,12 +125,12 @@ static bool sendMsg(const uint8_t mac[6], uint8_t type, const uint8_t *body, uin
   size_t n = linkEncode(buf, sizeof(buf), h, body);
   if (!n) return false;
   if (seqOut) *seqOut = h.seq;
-  if (flags & LF_ACKREQ) {  // se guarda para repetirlo
+  if (flags & LF_ACKREQ) {  // stored so it can be resent
     Out *o = nullptr;
     for (auto &x : outs)
       if (!x.on) { o = &x; break; }
     if (!o) {
-      Serial.println("link: cola de envio llena");
+      Serial.println("link: send queue full");
       return false;
     }
     o->on = true;
@@ -167,7 +168,7 @@ static void sendNak(const uint8_t mac[6], uint16_t seq, uint8_t why) {
   sendMsg(mac, LT_NAK, b, 3);
 }
 
-static void newNonce(uint8_t n[LINK_NONCE]) {  // con la radio encendida esp_random es aleatorio de verdad
+static void newNonce(uint8_t n[LINK_NONCE]) {  // with the radio on, esp_random is truly random
   for (int i = 0; i < LINK_NONCE; i += 4) linkPut32(n + i, esp_random());
 }
 
@@ -188,7 +189,7 @@ static void dropNear(int i) {
   near[i] = near[--nearN];
 }
 
-// ---------- amigos en la NVS ----------
+// ---------- friends in NVS ----------
 
 static void frKey(uint8_t i, char *k) { snprintf(k, 4, "f%u", i); }
 
@@ -209,7 +210,7 @@ static void loadFriends() {
   p.end();
 }
 
-// reescribe todos (son 4 como mucho): asi un hueco borrado no deja nada atras
+// rewrites them all (4 at most): that way a deleted gap leaves nothing behind
 static void saveFriends() {
   Preferences p;
   p.begin("link", false);
@@ -235,38 +236,43 @@ static uint64_t loadSelf() {
   if (!id) {
     while (!id) id = ((uint64_t)esp_random() << 32) | esp_random();
     p.putULong64("pid", id);
-    Serial.println("link: numero de jugador nuevo");
+    Serial.println("link: new player number");
   }
   p.end();
   return id;
 }
 
-// ---------- arrancar / parar ----------
+// ---------- start / stop ----------
 
 bool linkStart(uint32_t idleMs) {
   idleMax = idleMs;
   lastTouch = millis();
   if (active) return true;
-  netRadioTake();  // se paran Stack-chan, el servidor del movil y la red de casa
-  WiFi.setSleep(false);  // sin ahorro: si no, la radio duerme y se pierden paquetes
+  // the Pokemon GO Plus lets go of the radio: ESP-NOW wants Wi-Fi without power saving, and with Bluetooth
+  // on, Wi-Fi won't start without it (linkStop takes it back)
+  pgpPause();
+  netRadioTake();  // Stack-chan, the phone server and the home network stop
+  WiFi.setSleep(false);  // no power saving: otherwise the radio sleeps and packets are lost
   WiFi.mode(WIFI_STA);
-  WiFi.disconnect(false, true);  // nada de conectarse a casa mientras tanto
-  if (esp_wifi_set_channel(LINK_CHANNEL, WIFI_SECOND_CHAN_NONE) != ESP_OK) Serial.println("link: no se pudo fijar el canal");
+  WiFi.disconnect(false, true);  // no connecting to home meanwhile
+  if (esp_wifi_set_channel(LINK_CHANNEL, WIFI_SECOND_CHAN_NONE) != ESP_OK) Serial.println("link: could not set the channel");
   if (esp_now_init() != ESP_OK) {
-    Serial.println("link: esp_now_init fallo");
+    Serial.println("link: esp_now_init failed");
     WiFi.setSleep(true);
     WiFi.mode(WIFI_OFF);
     netRadioGive();
+    pgpResume();
     return false;
   }
   esp_now_set_pmk(PMK);
   rxQ = xQueueCreate(LINK_RXQ, sizeof(RxItem));
   if (!rxQ) {
-    Serial.println("link: sin memoria para la cola");
+    Serial.println("link: no memory for the queue");
     esp_now_deinit();
     WiFi.setSleep(true);
     WiFi.mode(WIFI_OFF);
     netRadioGive();
+    pgpResume();
     return false;
   }
   esp_now_register_recv_cb(onRecv);
@@ -286,7 +292,7 @@ bool linkStart(uint32_t idleMs) {
   WiFi.macAddress(mac);
   char ms[18];
   macStr(mac, ms);
-  Serial.printf("link: activo en el canal %u, %s, version %u.%u, %u amigos\n", LINK_CHANNEL, ms, myMajor, myMinor,
+  Serial.printf("link: active on channel %u, %s, version %u.%u, %u friends\n", LINK_CHANNEL, ms, myMajor, myMinor,
                 frN);
   return true;
 }
@@ -295,7 +301,7 @@ void linkStop() {
   if (!active) return;
   sendMsg(BCAST, LT_BYE, nullptr, 0);
   delay(20);
-  // los amigos vistos: su ultima MAC y cuando (una escritura, al salir: la NVS congela ~1 s)
+  // the friends seen: their last MAC and when (one write, on exit: NVS freezes ~1 s)
   bool cambio = false;
   uint32_t ahora = rtcEpoch();
   for (uint8_t i = 0; i < frN; i++)
@@ -306,18 +312,19 @@ void linkStop() {
   if (cambio) saveFriends();
   esp_now_unregister_recv_cb();
   esp_now_deinit();
-  if (rxQ) {  // ~2 KB de RAM interna: solo mientras esta abierta
+  if (rxQ) {  // ~2 KB of internal RAM: only while it's open
     QueueHandle_t q = rxQ;
     rxQ = nullptr;
     vQueueDelete(q);
   }
   active = false;
   nearN = 0;
-  WiFi.setSleep(true);  // lo de siempre para la red de casa
+  WiFi.setSleep(true);  // the usual for the home network
   WiFi.mode(WIFI_OFF);
   netRadioGive();
-  Serial.printf("link: parado (%lu paquetes perdidos en la cola)\n", (unsigned long)rxDrops);
+  Serial.printf("link: stopped (%lu packets dropped from the queue)\n", (unsigned long)rxDrops);
   rxDrops = 0;
+  pgpResume();  // the Pokemon GO Plus comes back, if it was on
 }
 
 bool linkActive() { return active; }
@@ -330,21 +337,21 @@ void linkSetSelf(int16_t species, bool shiny, uint16_t level) {
   me.level = level;
 }
 
-// ---------- emparejar ----------
+// ---------- pairing ----------
 
 static void pairFailed() {
   int i = nearOf(pair.peer);
-  if (i >= 0 && near[i].fr < 0) setPeer(near[i].mac, nullptr);  // vuelve a hablarle sin cifrar
+  if (i >= 0 && near[i].fr < 0) setPeer(near[i].mac, nullptr);  // talks to it unencrypted again
   for (auto &o : outs)
     if (o.on && o.to == pair.peer) o.on = false;
   pairRam = false;
-  Serial.println("link: emparejar fallo");
+  Serial.println("link: pairing failed");
 }
 
 static void pairDone() {
   int f = friendOf(pair.peer);
   if (f < 0) {
-    if (frN >= LINK_FRIENDS) {  // no deberia: se mira antes de empezar
+    if (frN >= LINK_FRIENDS) {  // shouldn't happen: checked before starting
       pair.fail();
       pairFailed();
       return;
@@ -366,10 +373,10 @@ static void pairDone() {
   if (i >= 0) {
     near[i].fr = (int8_t)f;
     near[i].fstate = LFS_OK;
-    near[i].pings = 0;  // los pings sin respuesta de la clave vieja ya no cuentan
+    near[i].pings = 0;  // unanswered pings with the old key no longer count
     near[i].pingAt = millis();
   }
-  Serial.printf("link: amigos con %s, codigo %04u%s\n", x.name, pair.code(), pairRam ? " (solo RAM)" : "");
+  Serial.printf("link: friends with %s, code %04u%s\n", x.name, pair.code(), pairRam ? " (RAM only)" : "");
   pairRam = false;
 }
 
@@ -384,10 +391,10 @@ static uint8_t pairAsk(uint64_t pid) {
   if (r == LPA_BUSY) return r;
   memcpy(pairMac, near[i].mac, 6);
   pairName[0] = 0;
-  setPeer(pairMac, nullptr);  // si era amigo y se perdio la clave, se empieza sin cifrar
+  setPeer(pairMac, nullptr);  // if it was a friend and the key was lost, start unencrypted
   if (near[i].fr >= 0) near[i].fstate = LFS_LOST;
   sendReliable(pairMac, pid, r == LPA_OK ? LT_PAIR_OK : LT_PAIR_REQ, pair.mine, LINK_NONCE);
-  Serial.printf("link: %s\n", r == LPA_OK ? "acepto" : "pido ser amigos");
+  Serial.printf("link: %s\n", r == LPA_OK ? "accepting" : "asking to be friends");
   return r;
 }
 
@@ -411,7 +418,7 @@ static bool pairAnswer(bool yes) {
   return true;  // false es solo "mi lista esta llena"
 }
 
-// desde la pagina: el amigo se guarda (LINK PAIRTEST usa pairAsk/pairAnswer con pairRam)
+// from the page: the friend is saved (LINK PAIRTEST uses pairAsk/pairAnswer with pairRam)
 uint8_t linkPairAsk(uint64_t pid) {
   pairRam = false;
   return pairAsk(pid);
@@ -429,7 +436,7 @@ void linkPairClear() {
   if (!pair.busy()) pair.reset();
 }
 
-// ---------- recibir ----------
+// ---------- receive ----------
 
 static void onAcked(Out &o) {
   o.on = false;
@@ -441,15 +448,15 @@ static void onAcked(Out &o) {
 static void handle(const RxItem &it, uint32_t now) {
   LinkHdr h;
   const uint8_t *b;
-  if (linkDecode(it.data, it.len, h, b) != LINK_OK) return;  // no es nuestro
+  if (linkDecode(it.data, it.len, h, b) != LINK_OK) return;  // not ours
   if (h.from == self) {
-    if (!sameIdWarned) Serial.println("link: OJO, otra placa con mi numero de jugador (¿partida clonada?)");
+    if (!sameIdWarned) Serial.println("link: WARNING, another board with my player number (cloned save?)");
     sameIdWarned = true;
     return;
   }
   int i = nearOf(h.from);
   if (i < 0) {
-    if (nearN >= LINK_NEARBY) {  // lleno: fuera el que hace mas que no se oye (no el que se empareja)
+    if (nearN >= LINK_NEARBY) {  // full: out goes the one not heard from the longest (not the one pairing)
       int viejo = -1;
       for (int k = 0; k < nearN; k++)
         if (near[k].pid != pair.peer && (viejo < 0 || near[k].heardAt < near[viejo].heardAt)) viejo = k;
@@ -465,10 +472,10 @@ static void handle(const RxItem &it, uint32_t now) {
     n.fstate = LFS_NONE;
   }
   LinkPeer &p = near[i];
-  if (memcmp(p.mac, it.mac, 6)) {  // MAC nueva (otra placa con la misma partida, o la primera vez)
+  if (memcmp(p.mac, it.mac, 6)) {  // new MAC (another board with the same save, or the first time)
     if (p.mac[0] | p.mac[1] | p.mac[2]) esp_now_del_peer(p.mac);
     memcpy(p.mac, it.mac, 6);
-    if (p.fstate != LFS_NONE) p.fstate = LFS_NONE;  // se vuelve a comprobar
+    if (p.fstate != LFS_NONE) p.fstate = LFS_NONE;  // checked again
   }
   p.rssi = (int8_t)((3 * p.rssi + it.rssi) / 4);
   p.heardAt = now;
@@ -495,18 +502,18 @@ static void handle(const RxItem &it, uint32_t now) {
     dropNear(i);
     return;
   }
-  if (h.major != myMajor) {  // no nos entendemos: solo se le dice
+  if (h.major != myMajor) {  // we don't understand each other: just tell them
     if (h.type != LT_ACK && h.type != LT_NAK) sendNak(p.mac, h.seq, LNAK_VERSION);
     return;
   }
-  // un amigo que pide emparejar ya no tiene nuestra clave: se le contesta sin cifrar (tambien el ACK)
+  // a friend asking to pair no longer has our key: it's answered unencrypted (the ACK too)
   if (h.type == LT_PAIR_REQ && p.fr >= 0 && p.fstate != LFS_LOST) {
     p.fstate = LFS_LOST;
     setPeer(p.mac, nullptr);
   }
-  // se confirma lo que se va a atender (tambien un repetido: su ACK se pudo perder). El nombre
-  // (ya cifrado) solo si se esta emparejando con el o ya es amigo: si no, que lo repita
-  bool juego = h.type >= LT_GAME0 && h.type <= LT_GAME1 && p.fr >= 0 && gameFn;  // de un amigo: cifrado
+  // what is going to be handled is confirmed (a repeat too: its ACK may have been lost). The name
+  // (already encrypted) only if pairing with them or already friends: otherwise let them repeat it
+  bool juego = h.type >= LT_GAME0 && h.type <= LT_GAME1 && p.fr >= 0 && gameFn;  // from a friend: encrypted
   bool conocido = h.type == LT_PAIR_REQ || h.type == LT_PAIR_OK || h.type == LT_PAIR_NO || juego ||
                   (h.type == LT_CARD && ((pair.peer == p.pid && (pair.st == LP_CARDS || pair.st == LP_DONE)) || p.fr >= 0));
   bool rep = false;
@@ -523,7 +530,7 @@ static void handle(const RxItem &it, uint32_t now) {
       break;
     case LT_NAK:
       if (h.len >= 3) {
-        Serial.printf("link: rechazado (%u)\n", b[2]);
+        Serial.printf("link: rejected (%u)\n", b[2]);
         for (auto &o : outs)
           if (o.on && o.to == p.pid && o.seq == linkGet16(b)) {
             o.on = false;
@@ -543,27 +550,27 @@ static void handle(const RxItem &it, uint32_t now) {
       } else if (r == LPQ_PROMPT) {
         memcpy(pairMac, p.mac, 6);
         pairName[0] = 0;
-        Serial.println("link: otra placa quiere ser amiga (pregunta en pantalla)");
+        Serial.println("link: another board wants to be friends (asking on screen)");
       }
       break;
     }
     case LT_PAIR_OK:
-      if (!rep && h.len >= LINK_NONCE && pair.onOk(p.pid, b, now)) Serial.println("link: el otro dijo que si");
+      if (!rep && h.len >= LINK_NONCE && pair.onOk(p.pid, b, now)) Serial.println("link: the other said yes");
       break;
     case LT_PAIR_NO:
-      if (!rep && pair.onNo(p.pid, h.len >= 1 ? b[0] : 0)) Serial.println("link: el otro dijo que no");
+      if (!rep && pair.onNo(p.pid, h.len >= 1 ? b[0] : 0)) Serial.println("link: the other said no");
       break;
     case LT_CARD:
       if (rep || pair.peer != p.pid || pair.st != LP_CARDS) break;
       {
         uint16_t n = h.len < LINK_NAME ? h.len : LINK_NAME, k = 0;
         for (uint16_t j = 0; j < n; j++)
-          if (b[j] >= 0x20 && b[j] < 0x7F) pairName[k++] = (char)b[j];  // solo ASCII imprimible
+          if (b[j] >= 0x20 && b[j] < 0x7F) pairName[k++] = (char)b[j];  // printable ASCII only
         pairName[k] = 0;
       }
       if (pair.onCard()) pairDone();
       break;
-    case LT_PING:  // solo a amigos (cifrado: si llega, tenemos la misma clave)
+    case LT_PING:  // friends only (encrypted: if it arrives, we have the same key)
       if (p.fr < 0 || h.len < LINK_PING_MIN) break;
       {
         uint8_t r[7];
@@ -575,11 +582,11 @@ static void handle(const RxItem &it, uint32_t now) {
       break;
     case LT_PONG:
       if (p.fr < 0 || h.len < 7) break;
-      if (p.fstate != LFS_OK) Serial.printf("link: %s contesta cifrado\n", fr[p.fr].name);
+      if (p.fstate != LFS_OK) Serial.printf("link: %s answers encrypted\n", fr[p.fr].name);
       p.fstate = LFS_OK;
       p.pings = 0;
       frSeen[p.fr] = true;
-      if (memcmp(fr[p.fr].mac, p.mac, 6)) memcpy(fr[p.fr].mac, p.mac, 6);  // se guarda al salir
+      if (memcmp(fr[p.fr].mac, p.mac, 6)) memcpy(fr[p.fr].mac, p.mac, 6);  // saved on exit
       if (pt.waiting && pt.fi == p.fr && linkGet32(b) == pt.at) {
         uint32_t rtt = millis() - pt.at;
         pt.waiting = false;
@@ -591,7 +598,7 @@ static void handle(const RxItem &it, uint32_t now) {
       }
       break;
     default:
-      if (juego) {  // a los juegos (friend_play.ino); un repetido ya tiene su ACK
+      if (juego) {  // to the games (friend_play.ino); a repeat already has its ACK
         if (!rep) gameFn((uint8_t)p.fr, h.type, b, h.len);
         break;
       }
@@ -604,13 +611,13 @@ static void handle(const RxItem &it, uint32_t now) {
   }
 }
 
-// ---------- el bucle ----------
+// ---------- the loop ----------
 
 static void sendPing(LinkPeer &p, uint16_t len) {
   uint8_t b[LINK_BODY_MAX];
   if (len < LINK_PING_MIN) len = LINK_PING_MIN;
   if (len > LINK_BODY_MAX) len = LINK_BODY_MAX;
-  uint16_t seq = seqNext;  // el que va a llevar (el relleno depende de el)
+  uint16_t seq = seqNext;  // the one it will carry (the padding depends on it)
   uint32_t t0 = millis();
   linkFillPing(b, len, seq, t0);
   sendMsg(p.mac, LT_PING, b, len);
@@ -627,7 +634,7 @@ static void pingTestTick(uint32_t now) {
     if (near[k].fr == pt.fi) i = k;
   if (pt.sent >= pt.n || i < 0) {
     uint16_t lost = pt.sent - pt.got;
-    Serial.printf("link: ping %u enviados, %u vuelven, %u perdidos (%u%%), %u mal; ida y vuelta %lu-%lu ms (media %lu); senal %d dBm\n",
+    Serial.printf("link: ping %u sent, %u returned, %u lost (%u%%), %u bad; round trip %lu-%lu ms (avg %lu); signal %d dBm\n",
                   pt.sent, pt.got, lost, pt.sent ? (unsigned)(lost * 100 / pt.sent) : 0, pt.bad,
                   (unsigned long)pt.rttMin, (unsigned long)pt.rttMax, (unsigned long)(pt.got ? pt.rttSum / pt.got : 0),
                   i >= 0 ? near[i].rssi : 0);
@@ -644,7 +651,7 @@ void linkLoop(uint32_t now) {
   if (!active) return;
   RxItem it;
   for (int k = 0; k < LINK_RXQ && xQueueReceive(rxQ, &it, 0) == pdTRUE; k++) handle(it, now);
-  // aqui estoy
+  // here I am
   if ((int32_t)(now - helloAt) >= 0) {
     uint8_t b[LINK_HELLO_LEN];
     me.caps = FRIEND_CAPS;
@@ -652,12 +659,12 @@ void linkLoop(uint32_t now) {
     sendMsg(BCAST, LT_HELLO, b, LINK_HELLO_LEN);
     helloAt = now + LINK_HELLO_MS + random(100);
   }
-  // repetir lo que no tiene ACK
+  // resend whatever has no ACK
   for (auto &o : outs) {
     if (!o.on || (int32_t)(now - o.next) < 0) continue;
     if (o.tries >= o.maxTries) {
       o.on = false;
-      Serial.printf("link: sin respuesta (tipo %02X)\n", o.type);
+      Serial.printf("link: no answer (type %02X)\n", o.type);
       if (o.to == pair.peer && pair.busy()) {
         pair.fail();
         pairFailed();
@@ -669,17 +676,17 @@ void linkLoop(uint32_t now) {
     rawSend(o.mac, o.buf, o.len);
     o.next = now + LINK_RETRY_MS;
   }
-  // emparejar: plazos y paso a cifrado
+  // pairing: deadlines and switching to encryption
   uint8_t was = pair.tick(now);
   if (was == LP_PROMPT) sendMsg(pairMac, LT_PAIR_NO, nullptr, 0);
   else if (was != LP_IDLE) pairFailed();
   if (pair.readyToEncrypt(now)) {
     setPeer(pairMac, pair.key);
-    const uint8_t n = sizeof(OWNER_NAME) - 1;  // config.h: 16 como mucho (LINK_NAME)
+    const uint8_t n = sizeof(OWNER_NAME) - 1;  // config.h: 16 at most (LINK_NAME)
     sendReliable(pairMac, pair.peer, LT_CARD, (const uint8_t *)OWNER_NAME, n);
-    Serial.printf("link: clave puesta, codigo %04u\n", pair.code());
+    Serial.printf("link: key set, code %04u\n", pair.code());
   }
-  // los que se fueron; los amigos que llegan se comprueban (¿tienen aun nuestra clave?)
+  // those that left; arriving friends are checked (do they still have our key?)
   for (int k = nearN - 1; k >= 0; k--) {
     LinkPeer &p = near[k];
     if ((int32_t)(now - p.heardAt) > (int32_t)LINK_GONE_MS && !(pair.busy() && pair.peer == p.pid)) {
@@ -694,17 +701,17 @@ void linkLoop(uint32_t now) {
       p.pings = 0;
       p.pingAt = now - LINK_CHECK_MS;
     }
-    // comprobando: cada LINK_CHECK_MS; ya OK: cada LINK_KEEP_MS (el PONG tambien cuenta como "sigue
-    // aqui", por si los HELLO de un par cifrado no llegaran)
+    // checking: every LINK_CHECK_MS; already OK: every LINK_KEEP_MS (the PONG also counts as "still
+    // here", in case the HELLOs of an encrypted pair don't arrive)
     if ((int32_t)(now - p.pingAt) >= (p.fstate == LFS_OK ? LINK_KEEP_MS : LINK_CHECK_MS)) {
-      if (p.pings >= LINK_CHECKS) {  // no entiende nuestra clave: hay que emparejar otra vez
+      if (p.pings >= LINK_CHECKS) {  // doesn't understand our key: must pair again
         p.fstate = LFS_LOST;
         setPeer(p.mac, nullptr);
-        Serial.printf("link: %s no contesta cifrado (emparejar otra vez)\n", fr[p.fr].name);
+        Serial.printf("link: %s not answering encrypted (pair again)\n", fr[p.fr].name);
         continue;
       }
       if (pt.n) {
-        p.pingAt = now;  // la prueba de pings ya pregunta
+        p.pingAt = now;  // the ping test already asks
       } else {
         sendPing(p, LINK_PING_MIN);
         p.pings++;
@@ -712,15 +719,15 @@ void linkLoop(uint32_t now) {
     }
   }
   pingTestTick(now);
-  // sin tocar la pagina un rato (y sin nada a medias): se cierra sola. Con signo: `now` se leyo al
-  // empezar la vuelta y linkStart/linkTouch pueden haber puesto lastTouch un poco despues
+  // the page untouched for a while (and nothing half done): it closes itself. Signed: `now` was read at
+  // the start of the pass and linkStart/linkTouch may have set lastTouch a little later
   if ((int32_t)(now - lastTouch) > (int32_t)idleMax && !pair.busy() && !pt.n) {
-    Serial.println("link: se cierra (sin usar)");
+    Serial.println("link: closing (unused)");
     linkStop();
   }
 }
 
-// ---------- para la pagina ----------
+// ---------- for the page ----------
 
 uint8_t linkNearbyCount() { return nearN; }
 const LinkPeer &linkNearby(uint8_t i) { return near[i]; }
@@ -754,7 +761,7 @@ bool linkForget(uint8_t i) {
   return true;
 }
 
-// ---------- juegos con un amigo ----------
+// ---------- games with a friend ----------
 
 void linkSetGameHandler(LinkGameFn fn) { gameFn = fn; }
 
@@ -774,47 +781,47 @@ bool linkFriendTakeDay(uint8_t fi, uint8_t what) {
   if (fi >= frN) return false;
   uint32_t e = rtcEpoch();
   uint16_t hoy = (uint16_t)(e / 86400);
-  if (!e) return false;  // sin hora no se sabe que dia es
+  if (!e) return false;  // without the time we don't know what day it is
   uint16_t &d = what == LDAY_PLAY ? fr[fi].playDay : fr[fi].photoDay;
   if (d == hoy) return false;
   d = hoy;
-  frSeen[fi] = true;  // se guarda al salir (con su ultima vez)
+  frSeen[fi] = true;  // saved on exit (with its last time)
   return true;
 }
 
-// ---------- pruebas ----------
+// ---------- tests ----------
 
 void linkInfo() {
   uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);  // la de fabrica (WiFi.macAddress no vale con la radio apagada)
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);  // the factory one (WiFi.macAddress doesn't work with the radio off)
   char ms[18];
   macStr(mac, ms);
-  Serial.printf("link: %s, version %u.%u, canal %u, yo %08lX%08lX (%s), cola perdida %lu\n",
-                active ? "activo" : "parado", myMajor, myMinor, LINK_CHANNEL, (unsigned long)(self >> 32),
+  Serial.printf("link: %s, version %u.%u, channel %u, me %08lX%08lX (%s), queue dropped %lu\n",
+                active ? "active" : "stopped", myMajor, myMinor, LINK_CHANNEL, (unsigned long)(self >> 32),
                 (unsigned long)self, ms, (unsigned long)rxDrops);
   for (int k = 0; k < nearN; k++) {
     const LinkPeer &p = near[k];
-    static const char *const FS[] = { "-", "comprobando", "OK", "sin clave" };
+    static const char *const FS[] = { "-", "checking", "OK", "no key" };
     macStr(p.mac, ms);
-    Serial.printf("  cerca %08lX %s v%u.%u %d dBm%s hace %lu ms #%d%s %s%s\n", (unsigned long)(p.pid >> 32), ms,
-                  p.major, p.minor, p.rssi, linkPeerNear(p) ? "" : " (lejos)", (unsigned long)(millis() - p.heardAt),
-                  p.species, p.shiny ? "*" : "", p.fr >= 0 ? "amigo " : "", p.fr >= 0 ? FS[p.fstate] : "");
+    Serial.printf("  near %08lX %s v%u.%u %d dBm%s %lu ms ago #%d%s %s%s\n", (unsigned long)(p.pid >> 32), ms,
+                  p.major, p.minor, p.rssi, linkPeerNear(p) ? "" : " (far)", (unsigned long)(millis() - p.heardAt),
+                  p.species, p.shiny ? "*" : "", p.fr >= 0 ? "friend " : "", p.fr >= 0 ? FS[p.fstate] : "");
   }
   for (int k = 0; k < frN; k++) {
     macStr(fr[k].mac, ms);
-    Serial.printf("  amigo %d: %s %08lX %s%s\n", k, fr[k].name, (unsigned long)(fr[k].pid >> 32), ms,
-                  frRam[k] ? " (solo RAM)" : "");
+    Serial.printf("  friend %d: %s %08lX %s%s\n", k, fr[k].name, (unsigned long)(fr[k].pid >> 32), ms,
+                  frRam[k] ? " (RAM only)" : "");
   }
   if (pair.st != LP_IDLE) {
-    static const char *const ST[] = { "-", "pidiendo", "pregunta", "clave", "nombres", "hecho", "fallo", "dijo que no" };
-    Serial.printf("  emparejar: %s con %08lX, codigo %04u\n", ST[pair.st], (unsigned long)(pair.peer >> 32),
+    static const char *const ST[] = { "-", "requesting", "asking", "key", "names", "done", "failed", "said no" };
+    Serial.printf("  pairing: %s with %08lX, code %04u\n", ST[pair.st], (unsigned long)(pair.peer >> 32),
                   pair.st >= LP_KEYING ? pair.code() : 0);
   }
 }
 
 bool linkPairTest() {
   if (!active) return false;
-  if (pair.st == LP_PROMPT) {  // el otro ya lo pidio: se acepta
+  if (pair.st == LP_PROMPT) {  // the other already asked: accept
     pairRam = true;
     pairAnswer(true);
     return true;
@@ -845,5 +852,5 @@ bool linkPingTest(uint16_t n, uint16_t len) {
 void linkSetVersion(uint8_t major, uint8_t minor) {
   myMajor = major;
   myMinor = minor;
-  for (int k = 0; k < nearN; k++) near[k].fstate = LFS_NONE;  // se vuelve a comprobar con la version nueva
+  for (int k = 0; k < nearN; k++) near[k].fstate = LFS_NONE;  // checked again with the new version
 }

@@ -1,5 +1,5 @@
-// Tests de las reglas de puntos de ajedrez (chess.cpp) con JSON como el de
-// la API publica de chess.com.
+// Tests of the chess points rules (chess.cpp) with JSON like that of
+// chess.com's public API.
 #include "framework.h"
 #include "shim/Arduino.h"
 #include "shim/Preferences.h"
@@ -8,9 +8,9 @@
 #include <string.h>
 #include <string>
 
-// un archivo mensual en miniatura: lo justo de cada partida
-// el jugador es YO (la cuenta de las marcas, st.owner): @ME@ se cambia por el y
-// @ME_UP@ por el mismo en mayusculas (se compara sin mayusculas)
+// a miniature monthly archive: just what's needed from each game
+// the player is ME (the account of the marks, st.owner): @ME@ is replaced by it and
+// @ME_UP@ by the same in capitals (it's compared case-insensitively)
 static const char *const YO = "tp-tester_1";
 static const char *ARCHIVO_T = R"({"games":[
   {"end_time":1000,"time_control":"600","white":{"username":"@ME_UP@","result":"win"},
@@ -55,11 +55,11 @@ TEST(chess, que_partidas_cuentan) {
   CHECK(chessCountsTimeControl("600+5"));
   CHECK(chessCountsTimeControl("900+10"));
   CHECK(chessCountsTimeControl("1800"));
-  CHECK(chessCountsTimeControl("1/259200"));  // diaria
+  CHECK(chessCountsTimeControl("1/259200"));  // daily
   CHECK(!chessCountsTimeControl("300"));
   CHECK(!chessCountsTimeControl("180+2"));
   CHECK(!chessCountsTimeControl("599"));
-  CHECK(!chessCountsTimeControl("-"));        // sin reloj: bots
+  CHECK(!chessCountsTimeControl("-"));        // no clock: bots
   CHECK(!chessCountsTimeControl(""));
   CHECK(!chessCountsTimeControl(nullptr));
 }
@@ -70,8 +70,8 @@ TEST(chess, ganar_10_tablas_7_perder_5) {
   ChessState st = deYo();
   ChessReport rep;
   chessScoreArchive(doc.as<JsonVariantConst>(), st, rep);
-  // cuentan: 600 gana (10), 600 pierde (5), 900+10 tablas (7), diaria gana (10)
-  // no cuentan: la de 5 min ni la del bot
+  // they count: 600 win (10), 600 loss (5), 900+10 draw (7), daily win (10)
+  // they don't count: the 5 min one nor the bot one
   CHECK_EQ(rep.games, (uint16_t)4);
   CHECK_EQ(rep.wins, (uint16_t)2);
   CHECK_EQ(rep.gamePts, (int32_t)32);
@@ -80,21 +80,21 @@ TEST(chess, ganar_10_tablas_7_perder_5) {
 
 TEST(chess, cada_final_de_chess_com) {
   CHECK_EQ(chessGamePoints("win"), (int32_t)PTS_WIN);
-  // tablas
+  // draws
   CHECK_EQ(chessGamePoints("agreed"), (int32_t)PTS_DRAW);
   CHECK_EQ(chessGamePoints("repetition"), (int32_t)PTS_DRAW);
   CHECK_EQ(chessGamePoints("stalemate"), (int32_t)PTS_DRAW);
   CHECK_EQ(chessGamePoints("insufficient"), (int32_t)PTS_DRAW);
   CHECK_EQ(chessGamePoints("50move"), (int32_t)PTS_DRAW);
   CHECK_EQ(chessGamePoints("timevsinsufficient"), (int32_t)PTS_DRAW);
-  // derrotas, y lo que no se conoce cuenta como derrota
+  // losses, and what isn't known counts as a loss
   CHECK_EQ(chessGamePoints("checkmated"), (int32_t)PTS_LOSS);
   CHECK_EQ(chessGamePoints("resigned"), (int32_t)PTS_LOSS);
   CHECK_EQ(chessGamePoints("timeout"), (int32_t)PTS_LOSS);
   CHECK_EQ(chessGamePoints("abandoned"), (int32_t)PTS_LOSS);
   CHECK_EQ(chessGamePoints(""), (int32_t)PTS_LOSS);
   CHECK_EQ(chessGamePoints(nullptr), (int32_t)PTS_LOSS);
-  // perder nunca vale mas que empatar, ni empatar mas que ganar
+  // losing is never worth more than drawing, nor drawing more than winning
   CHECK(PTS_LOSS < PTS_DRAW && PTS_DRAW < PTS_WIN);
 }
 
@@ -110,31 +110,31 @@ TEST(chess, no_cuenta_dos_veces_la_misma_partida) {
   chessScoreArchive(doc.as<JsonVariantConst>(), st, b);
   CHECK_EQ(b.games, (uint16_t)0);
   CHECK_EQ(b.total(), (int32_t)0);
-  CHECK_EQ(st.watermark, (uint32_t)6000);  // sin partidas nuevas no retrocede
+  CHECK_EQ(st.watermark, (uint32_t)6000);  // without new games it doesn't go back
 }
 
 TEST(chess, un_mes_pasado_ya_bajado_avanza_la_marca_aunque_no_haya_partidas) {
   ChessState st = deYo();
-  st.watermark = 1000;  // la ultima partida, hace mucho: sin esto se bajaban siempre los mismos 3 meses
+  st.watermark = 1000;  // the last game, long ago: without this the same 3 months were always downloaded
   chessArchiveDone(st, 2026, 7, 2026, 11);
   CHECK_EQ(st.watermark, (uint32_t)1785542399);  // 2026-07-31 23:59:59 UTC
-  chessArchiveDone(st, 2026, 12, 2027, 1);       // diciembre: el mes siguiente es enero del otro año
+  chessArchiveDone(st, 2026, 12, 2027, 1);       // December: the next month is January of the next year
   CHECK_EQ(st.watermark, (uint32_t)1798761599);  // 2026-12-31 23:59:59 UTC
 }
 
 TEST(chess, el_mes_actual_no_mueve_la_marca) {
   ChessState st = deYo();
   st.watermark = 1000;
-  chessArchiveDone(st, 2026, 11, 2026, 11);  // aun puede traer partidas
+  chessArchiveDone(st, 2026, 11, 2026, 11);  // it can still bring games
   CHECK_EQ(st.watermark, (uint32_t)1000);
-  chessArchiveDone(st, 2027, 1, 2026, 11);  // reloj raro: un mes "futuro"
+  chessArchiveDone(st, 2027, 1, 2026, 11);  // odd clock: a "future" month
   CHECK_EQ(st.watermark, (uint32_t)1000);
 }
 
 TEST(chess, cerrar_un_mes_nunca_retrocede_la_marca) {
   ChessState st = deYo();
-  st.watermark = 1798761599;  // ya en enero de 2027
-  chessArchiveDone(st, 2024, 2, 2027, 1);  // febrero bisiesto de 2024, muy atras
+  st.watermark = 1798761599;  // already in January 2027
+  chessArchiveDone(st, 2024, 2, 2027, 1);  // leap February of 2024, far back
   CHECK_EQ(st.watermark, (uint32_t)1798761599);
   st.watermark = 0;
   chessArchiveDone(st, 2024, 2, 2027, 1);
@@ -145,11 +145,11 @@ TEST(chess, solo_cuenta_lo_posterior_a_la_marca) {
   JsonDocument doc;
   cargar(doc, ARCHIVO);
   ChessState st = deYo();
-  st.watermark = 2500;  // ya se contaron las dos primeras
+  st.watermark = 2500;  // the first two were already counted
   ChessReport rep;
   chessScoreArchive(doc.as<JsonVariantConst>(), st, rep);
-  CHECK_EQ(rep.games, (uint16_t)2);  // tablas 900+10 y la diaria
-  CHECK_EQ(rep.gamePts, (int32_t)17);  // tablas 7 + diaria ganada 10
+  CHECK_EQ(rep.games, (uint16_t)2);  // 900+10 draw and the daily one
+  CHECK_EQ(rep.gamePts, (int32_t)17);  // draw 7 + daily win 10
 }
 
 static void stats(JsonDocument &doc, int rapid, int daily, int tactics, int rush) {
@@ -181,7 +181,7 @@ TEST(chess, records_y_centenas_dan_puntos_una_vez) {
   chessScoreStats(doc.as<JsonVariantConst>(), st, base);
 
   JsonDocument doc2;
-  stats(doc2, 1012, 976, 1600, 28);  // pasa de 1000 en rapidas, record de tacticas y rush
+  stats(doc2, 1012, 976, 1600, 28);  // goes past 1000 in rapid, tactics and rush records
   ChessReport rep;
   chessScoreStats(doc2.as<JsonVariantConst>(), st, rep);
   CHECK(rep.newBestRapid);
@@ -191,7 +191,7 @@ TEST(chess, records_y_centenas_dan_puntos_una_vez) {
   CHECK_EQ(rep.hundreds, (uint16_t)1);
   CHECK_EQ(rep.bonusPts, (int32_t)(PTS_BEST_RATING + PTS_HUNDRED + PTS_TACTICS_BEST + PTS_RUSH_BEST));
 
-  ChessReport otra;  // mismas marcas: nada
+  ChessReport otra;  // same marks: nothing
   chessScoreStats(doc2.as<JsonVariantConst>(), st, otra);
   CHECK_EQ(otra.bonusPts, (int32_t)0);
 }
@@ -206,7 +206,7 @@ TEST(chess, saltar_dos_centenas_paga_las_dos) {
   stats(doc2, 1105, 0, 0, 0);
   ChessReport rep;
   chessScoreStats(doc2.as<JsonVariantConst>(), st, rep);
-  CHECK_EQ(rep.hundreds, (uint16_t)2);  // 1000 y 1100
+  CHECK_EQ(rep.hundreds, (uint16_t)2);  // 1000 and 1100
   CHECK_EQ(st.hundredRapid, (uint16_t)1100);
 }
 
@@ -262,7 +262,7 @@ TEST(chess, sin_cuenta_no_cuenta_ninguna_partida) {
   JsonDocument doc;
   cargar(doc, R"({"games":[{"end_time":1000,"time_control":"600","white":{"result":"win"},)"
               R"("black":{"username":"rival1","result":"checkmated"}}]})");
-  ChessState st;  // owner vacio (y la partida sin usuario blanco: "" no debe casar con "")
+  ChessState st;  // empty owner (and the game without a white user: "" must not match "")
   ChessReport rep;
   chessScoreArchive(doc.as<JsonVariantConst>(), st, rep);
   CHECK_EQ(rep.games, (uint16_t)0);
@@ -272,14 +272,14 @@ TEST(chess, solo_cuentan_las_partidas_de_la_cuenta_apuntada) {
   JsonDocument doc;
   cargar(doc, ARCHIVO);
   ChessState st;
-  strcpy(st.owner, "rival2");  // otra cuenta: solo su victoria de 600 (la 2a partida)
+  strcpy(st.owner, "rival2");  // another account: only its 600 win (the 2nd game)
   ChessReport rep;
   chessScoreArchive(doc.as<JsonVariantConst>(), st, rep);
   CHECK_EQ(rep.games, (uint16_t)1);
   CHECK_EQ(rep.wins, (uint16_t)1);
 }
 
-// ---- la cuenta de chess.com (portal Wi-Fi o CHESS_USER) ----
+// ---- the chess.com account (Wi-Fi portal or CHESS_USER) ----
 
 TEST(chess, el_usuario_se_pasa_a_minusculas_y_solo_admite_letras_numeros_y_guiones) {
   char u[CHESS_USER_MAX + 1];
@@ -287,12 +287,12 @@ TEST(chess, el_usuario_se_pasa_a_minusculas_y_solo_admite_letras_numeros_y_guion
   CHECK_STREQ(u, "magnus_fan-2015");
   CHECK(chessNormUser("abc", u, sizeof(u)));
   CHECK_STREQ(u, "abc");
-  const char *malos[] = { "", "ab", "con espacio", "a.b.c", "@alguien", "abc/def", "caf\xc3\xa9",
+  const char *malos[] = { "", "ab", "with space", "a.b.c", "@someone", "abc/def", "caf\xc3\xa9",
                           "https://www.chess.com/member/abc" };
   for (const char *m : malos) {
-    strcpy(u, "basura");
+    strcpy(u, "junk");
     CHECK_MSG(!chessNormUser(m, u, sizeof(u)), m);
-    CHECK_STREQ(u, "");  // nunca deja medio usuario
+    CHECK_STREQ(u, "");  // never leaves half a user
   }
   CHECK(!chessNormUser(nullptr, u, sizeof(u)));
   std::string largo(CHESS_USER_MAX, 'a');
@@ -301,7 +301,7 @@ TEST(chess, el_usuario_se_pasa_a_minusculas_y_solo_admite_letras_numeros_y_guion
   largo += 'a';
   CHECK(!chessNormUser(largo.c_str(), u, sizeof(u)));
   char corto[8];
-  CHECK(!chessNormUser("abc", corto, sizeof(corto)));  // buffer demasiado pequeño
+  CHECK(!chessNormUser("abc", corto, sizeof(corto)));  // buffer too small
 }
 
 TEST(chess, la_cuenta_del_portal_manda_sobre_la_compilada) {
@@ -309,14 +309,14 @@ TEST(chess, la_cuenta_del_portal_manda_sobre_la_compilada) {
   char compilada[CHESS_USER_MAX + 1];
   bool hay = chessNormUser(CHESS_USER, compilada, sizeof(compilada));
   char u[CHESS_USER_MAX + 1];
-  CHECK_EQ(chessAccount(u, sizeof(u)), hay);  // sin portal: la de config_private.h (o ninguna)
+  CHECK_EQ(chessAccount(u, sizeof(u)), hay);  // no portal: the one from config_private.h (or none)
   CHECK_EQ(chessHasAccount(), hay);
   if (hay) CHECK_STREQ(u, compilada);
-  chessSaveUser("otra_cuenta");
+  chessSaveUser("other_account");
   CHECK(chessAccount(u, sizeof(u)));
-  CHECK_STREQ(u, "otra_cuenta");
+  CHECK_STREQ(u, "other_account");
   CHECK(chessHasAccount());
-  chessSaveUser("");  // "-" en el portal: se borra y vuelve a valer la compilada
+  chessSaveUser("");  // "-" in the portal: it's deleted and the compiled one applies again
   CHECK_EQ(chessAccount(u, sizeof(u)), hay);
   CHECK_EQ(mockNvsKeyCount("chess"), (size_t)0);
 }
@@ -331,7 +331,7 @@ TEST(chess, la_cuenta_de_las_marcas_se_guarda) {
   CHECK_STREQ(q.owner, YO);
   mockNvsReset();
   ChessState vacio;
-  chessLoad(vacio);  // NVS de antes de este cambio: sin "own"
+  chessLoad(vacio);  // NVS from before this change: no "own"
   CHECK_STREQ(vacio.owner, "");
 }
 
@@ -360,19 +360,19 @@ TEST(chess, la_misma_cuenta_no_toca_nada) {
   ChessState st = conMarcas("abc", 1790000500u);
   CHECK(!chessPrepare(st, "abc", "", 1790086400u));
   CHECK(st.baseline);
-  CHECK_EQ(st.watermark, 1790000500u);  // con marcas tomadas sigue la marca de agua
+  CHECK_EQ(st.watermark, 1790000500u);  // with marks taken the watermark stays
   CHECK_EQ(st.bestRapid, (uint16_t)978);
 }
 
 TEST(chess, las_marcas_de_antes_de_apuntar_la_cuenta_son_de_chess_user) {
-  // firmware de antes: sin "own" en la NVS; con la misma cuenta compilada no se pierde nada
+  // older firmware: no "own" in NVS; with the same compiled account nothing is lost
   ChessState st = conMarcas("", 1790000500u);
   CHECK(!chessPrepare(st, "abc", "ABC", 1790086400u));
   CHECK_STREQ(st.owner, "abc");
   CHECK(st.baseline);
   CHECK_EQ(st.bestRapid, (uint16_t)978);
   CHECK_EQ(st.watermark, 1790000500u);
-  // y si en el portal se puso otra, esas marcas no eran suyas
+  // and if another one was set in the portal, those marks weren't theirs
   ChessState otra = conMarcas("", 1790000500u);
   CHECK(chessPrepare(otra, "xyz", "abc", 1790086400u));
   CHECK(!otra.baseline);
@@ -380,14 +380,14 @@ TEST(chess, las_marcas_de_antes_de_apuntar_la_cuenta_son_de_chess_user) {
 }
 
 TEST(chess, cambiar_de_cuenta_vuelve_a_la_primera_sincronizacion) {
-  ChessState st = conMarcas("abc", 1790000500u);  // sincronizada hace dias
+  ChessState st = conMarcas("abc", 1790000500u);  // synced days ago
   CHECK(chessPrepare(st, "xyz", "", 1790600000u));
   CHECK_STREQ(st.owner, "xyz");
   CHECK(!st.baseline);
   CHECK_EQ(st.bestRapid, (uint16_t)0);
   CHECK_EQ(st.hundredRapid, (uint16_t)0);
-  CHECK_EQ(st.watermark, 1790600000u);  // desde la medianoche de hoy: el pasado no se paga
-  // la primera sincronizacion de la cuenta nueva solo apunta sus marcas
+  CHECK_EQ(st.watermark, 1790600000u);  // from today's midnight: the past isn't paid
+  // the new account's first sync only records its marks
   JsonDocument doc;
   stats(doc, 1500, 1400, 2000, 40);
   ChessReport rep;
@@ -399,11 +399,11 @@ TEST(chess, cambiar_de_cuenta_vuelve_a_la_primera_sincronizacion) {
 }
 
 TEST(chess, cambiar_de_cuenta_y_volver_no_paga_dos_veces_lo_de_hoy) {
-  // hoy ya se contaron partidas hasta 1790003000; se cambia y se vuelve el mismo dia
+  // games up to 1790003000 were already counted today; it's switched and switched back the same day
   ChessState st = conMarcas("abc", 1790003000u);
   CHECK(chessPrepare(st, "xyz", "", 1790000000u));
-  CHECK_EQ(st.watermark, 1790003000u);  // no retrocede a la medianoche
-  st.baseline = true;  // (se sincronizo la otra)
+  CHECK_EQ(st.watermark, 1790003000u);  // doesn't go back to midnight
+  st.baseline = true;  // (the other one was synced)
   CHECK(chessPrepare(st, "abc", "", 1790000000u));
   CHECK_EQ(st.watermark, 1790003000u);
 }

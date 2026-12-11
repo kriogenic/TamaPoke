@@ -40,3 +40,40 @@ Huge thanks to that whole community for an enormous amount of work.
 | Step detection (`steps.h`) | adapted from `imu.cpp` in [ShadowEnemyx/TamaPoke](https://github.com/ShadowEnemyx/TamaPoke/tree/tamapoke-expanded-update) (MIT) |
 
 TamaPoke's own code (firmware and tools) is original work.
+
+## Pokémon GO Plus emulator
+
+The Pokémon GO Plus feature (`pgp_cert.*`, `pgp_proto.*`, `pgp_ble.*`, `pgp.*`) is a port of
+[pgpemu](https://github.com/spezifisch/pgpemu) by Yohanes Nugroho and spezifisch: the certificate
+handshake, the LED-pattern decoder and the GATT layout come from it, moved from Bluedroid to NimBLE.
+The host tests use the public-domain tiny-AES from the same project (`test/shim/tiny_aes.*`).
+No device keys are included; each user supplies their own `secrets.csv`.
+
+pgpemu is distributed under this licence:
+
+```
+Copyright (c) 2018, Yohanes Nugroho
+Copyright (c) 2023, spezifisch <spezifisch23@proton.me>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

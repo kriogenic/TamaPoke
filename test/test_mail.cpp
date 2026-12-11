@@ -1,4 +1,4 @@
-// Correo con amigos lejos (mail.h): mensajes, cifrado y firma, base64, reintentos y repetidos.
+// Mail with faraway friends (mail.h): messages, encryption and signature, base64, retries and repeats.
 #include "framework.h"
 #include "../mail.h"
 #include "../guest.h"
@@ -25,10 +25,10 @@ TEST(mail, el_mensaje_va_y_vuelve) {
   CHECK(r.shiny == 1 && r.level == 178 && r.phrase == 11 && r.sticker == 7 && r.item == 9 && r.qty == 2);
   CHECK(r.ackOf == 0x01020304u);
   b[0] = MAIL_VER + 1;
-  CHECK(!mailDecode(b, sizeof(b), r));  // otra version: no
+  CHECK(!mailDecode(b, sizeof(b), r));  // another version: no
   b[0] = MAIL_VER;
   b[1] = 9;
-  CHECK(!mailDecode(b, sizeof(b), r));  // tipo desconocido: no
+  CHECK(!mailDecode(b, sizeof(b), r));  // unknown type: no
   CHECK(!mailDecode(b, MAIL_MSG_LEN - 1, r));
 }
 
@@ -51,13 +51,13 @@ TEST(mail, sellado_se_abre_con_la_misma_clave) {
   uint8_t sealed[MAIL_SEALED_MAX];
   size_t n = mailSeal(key, nonce, msg, sizeof(msg), sealed);
   CHECK_EQ(n, (size_t)(MAIL_NONCE + MAIL_MSG_LEN + MAIL_TAG));
-  CHECK(memcmp(sealed + MAIL_NONCE, msg, sizeof(msg)) != 0);  // no va en claro
+  CHECK(memcmp(sealed + MAIL_NONCE, msg, sizeof(msg)) != 0);  // not sent in the clear
   uint8_t back[64];
   size_t bn = 0;
   CHECK(mailOpen(key, sealed, n, back, bn));
   CHECK_EQ(bn, (size_t)MAIL_MSG_LEN);
   CHECK(memcmp(back, msg, bn) == 0);
-  // cambiar un byte (del cifrado, del nonce o de la etiqueta): no abre
+  // changing a byte (of the ciphertext, the nonce or the tag): doesn't open
   for (size_t pos : { (size_t)0, (size_t)MAIL_NONCE + 3, n - 1 }) {
     uint8_t t[MAIL_SEALED_MAX];
     memcpy(t, sealed, n);
@@ -67,7 +67,7 @@ TEST(mail, sellado_se_abre_con_la_misma_clave) {
   uint8_t otra[16];
   memcpy(otra, key, 16);
   otra[5] ^= 1;
-  CHECK(!mailOpen(otra, sealed, n, back, bn));  // otra pareja: no
+  CHECK(!mailOpen(otra, sealed, n, back, bn));  // another pair: no
   CHECK(!mailOpen(key, sealed, MAIL_NONCE + MAIL_TAG - 1, back, bn));
 }
 
@@ -89,17 +89,17 @@ TEST(mail, base64_ida_y_vuelta) {
   uint8_t back[MAIL_SEALED_MAX];
   CHECK_EQ(b64Decode(txt, back, sizeof(back)), sizeof(bin));
   CHECK(memcmp(back, bin, sizeof(bin)) == 0);
-  CHECK_EQ(b64Decode("Zm9", back, sizeof(back)), (size_t)0);    // largo malo
-  CHECK_EQ(b64Decode("Zm!v", back, sizeof(back)), (size_t)0);   // caracter malo
+  CHECK_EQ(b64Decode("Zm9", back, sizeof(back)), (size_t)0);    // bad length
+  CHECK_EQ(b64Decode("Zm!v", back, sizeof(back)), (size_t)0);   // bad character
   char poco[4];
-  CHECK_EQ(b64Encode((const uint8_t *)"foo", 3, poco, sizeof(poco)), (size_t)0);  // no cabe
+  CHECK_EQ(b64Encode((const uint8_t *)"foo", 3, poco, sizeof(poco)), (size_t)0);  // doesn't fit
 }
 
 TEST(mail, nombres_de_buzon) {
   CHECK(mailBoxValid("tp3f9a01c2d4e5"));
   CHECK(mailBoxValid("ABC_def-123"));
   CHECK(!mailBoxValid("short"));
-  CHECK(!mailBoxValid("tiene espacio"));
+  CHECK(!mailBoxValid("has space"));
   CHECK(!mailBoxValid("a/b/../../etc"));
   CHECK(!mailBoxValid(nullptr));
 }
@@ -120,8 +120,8 @@ TEST(mail, se_repite_hasta_el_acuse_y_luego_se_deja) {
   CHECK(!mailOutAcked(o, 78));
   CHECK(mailOutAcked(o, 77));
   CHECK(!o.on);
-  CHECK(!mailOutAcked(o, 77));  // un acuse repetido no hace nada
-  MailOut v;  // una visita sale una vez y ya
+  CHECK(!mailOutAcked(o, 77));  // a repeated ack does nothing
+  MailOut v;  // a visit goes out once and that's it
   v.on = true;
   v.msg.type = MT_VISIT;
   mailOutSent(v, 5);
@@ -159,7 +159,7 @@ TEST(mail, un_repetido_se_reconoce) {
   s.add(5);
   CHECK(s.seen(5));
   for (uint32_t i = 100; i < 100 + MAIL_SEEN; i++) s.add(i);
-  CHECK(!s.seen(5));  // los mas viejos salen
+  CHECK(!s.seen(5));  // the oldest ones drop out
   CHECK(s.seen(100 + MAIL_SEEN - 1));
 }
 
@@ -171,11 +171,11 @@ TEST(mail, lineas_de_ntfy) {
   CHECK(std::string(m) == "Zm9v");
   CHECK(!mailParseLine("{\"id\":\"k\",\"time\":1,\"event\":\"keepalive\",\"topic\":\"tpx\"}", t, m, sizeof(m)));
   CHECK(!mailParseLine("{\"id\":\"o\",\"time\":1,\"event\":\"open\"}", t, m, sizeof(m)));
-  CHECK(!mailParseLine("no es json", t, m, sizeof(m)));
+  CHECK(!mailParseLine("not json", t, m, sizeof(m)));
 }
 
-// una visita (o un acuse) que no puede salir, a un amigo olvidado o con el buzon caido, ocupaba un
-// sitio de la cola para siempre: con 8 asi ya no salia nada mas ("信太多了")
+// a visit (or an ack) that can't go out, to a forgotten friend or with their mailbox down, took a
+// queue slot forever: with 8 like that nothing else went out ("信太多了")
 TEST(mail, lo_que_no_sale_tampoco_se_queda_para_siempre) {
   for (uint8_t tipo : { (uint8_t)MT_VISIT, (uint8_t)MT_ACK, (uint8_t)MT_CARD, (uint8_t)MT_GIFT }) {
     MailOut o;
@@ -187,44 +187,44 @@ TEST(mail, lo_que_no_sale_tampoco_se_queda_para_siempre) {
   }
 }
 
-// regalo mandado sin hora (RTC sin pila: la hora de pared es 0): cuando llega la hora, "now - 0"
-// eran 56 años y volvia a la mochila al momento mientras seguia saliendo (regalo repetido)
+// gift sent without a time (RTC without a battery: wall time is 0): when the time arrives, "now - 0"
+// was 56 years and it went back to the bag at once while it kept going out (repeated gift)
 TEST(mail, regalo_sin_hora_no_vuelve_al_momento) {
   MailOut o;
   o.on = true;
   o.msg.type = MT_GIFT;
   o.firstAt = o.nextAt = 0;
   const uint32_t ahora = 1800000000u;
-  CHECK(!mailOutExpired(o, ahora));  // sin hora de salida no se da por perdido
+  CHECK(!mailOutExpired(o, ahora));  // without a send time it isn't given up as lost
   CHECK(mailOutFixClock(o, ahora));
   CHECK_EQ(o.firstAt, ahora);
-  CHECK(mailOutDue(o, ahora));        // y sale ya
+  CHECK(mailOutDue(o, ahora));        // and it goes out now
   CHECK(!mailOutExpired(o, ahora + MAIL_GIVEUP_S - 1));
-  CHECK(mailOutExpired(o, ahora + MAIL_GIVEUP_S));  // los 14 dias, desde que se supo la hora
-  CHECK(!mailOutFixClock(o, ahora + 60));  // ya bien: no se toca
-  MailOut sinHora;  // sin hora todavia: nada
+  CHECK(mailOutExpired(o, ahora + MAIL_GIVEUP_S));  // the 14 days, from when the time became known
+  CHECK(!mailOutFixClock(o, ahora + 60));  // already fine: not touched
+  MailOut sinHora;  // no time yet: nothing
   sinHora.on = true;
   CHECK(!mailOutFixClock(sinHora, 0));
   CHECK(!mailOutExpired(sinHora, 0));
 }
 
-// el reloj hacia atras (el NTP corrige un RTC adelantado, o se cambia la ciudad a otro huso):
-// "now - firstAt" sin signo daba la vuelta y el regalo volvia a la mochila enseguida
+// the clock going backwards (NTP corrects a fast RTC, or the city is changed to another time zone):
+// unsigned "now - firstAt" wrapped around and the gift went back to the bag right away
 TEST(mail, reloj_hacia_atras_no_devuelve_el_regalo) {
   const uint32_t salio = 1800000000u;
   MailOut o;
   o.on = true;
   o.msg.type = MT_GIFT;
   o.firstAt = o.nextAt = salio;
-  mailOutSent(o, salio);  // proximo intento: salio + 4 h
-  const uint32_t ahora = salio - 13 * 3600;  // 13 h atras (de UTC+8 a UTC-5)
+  mailOutSent(o, salio);  // next attempt: salio + 4 h
+  const uint32_t ahora = salio - 13 * 3600;  // 13 h back (from UTC+8 to UTC-5)
   CHECK(!mailOutExpired(o, ahora));
   CHECK(mailOutFixClock(o, ahora));
   CHECK_EQ(o.firstAt, ahora);
-  CHECK_EQ(o.nextAt, ahora);  // no espera 17 h al siguiente intento
+  CHECK_EQ(o.nextAt, ahora);  // doesn't wait 17 h for the next attempt
   CHECK(!mailOutExpired(o, ahora + MAIL_GIVEUP_S - 1));
   CHECK(mailOutExpired(o, ahora + MAIL_GIVEUP_S));
-  // unos segundos atras con el reintento a menos de 4 h: el reintento se deja como esta
+  // a few seconds back with the retry less than 4 h away: the retry is left as is
   MailOut p;
   p.on = true;
   p.msg.type = MT_CARD;
@@ -234,8 +234,8 @@ TEST(mail, reloj_hacia_atras_no_devuelve_el_regalo) {
   CHECK_EQ(p.nextAt, salio + 3 * 3600);
 }
 
-// cada repeticion del amigo (cada 4 h) ponia otro acuse en la cola; si su buzon no contesta,
-// en un dia la llenaban y ya no salian ni postales ni regalos
+// each repeat from the friend (every 4 h) put another ack in the queue; if their mailbox doesn't answer,
+// in a day they filled it and neither postcards nor gifts went out any more
 TEST(mail, acuse_repetido_no_llena_la_cola) {
   MailOut q[8];
   CHECK_EQ(mailQueueAck(q, 8, 0xAAull, 0x11ull, 500, 1, 1000), 1);
@@ -245,17 +245,17 @@ TEST(mail, acuse_repetido_no_llena_la_cola) {
   CHECK_EQ(usados, 1);
   CHECK(q[0].msg.type == MT_ACK && q[0].msg.ackOf == 500 && q[0].to == 0xAAull && q[0].msg.from == 0x11ull);
   CHECK_EQ(q[0].msg.id, (uint32_t)1);
-  CHECK_EQ(mailQueueAck(q, 8, 0xBBull, 0x11ull, 500, 2, 1000), 1);  // el mismo id de otro amigo: otro acuse
-  CHECK_EQ(mailQueueAck(q, 8, 0xAAull, 0x11ull, 501, 3, 1000), 1);  // otro mensaje: otro acuse
+  CHECK_EQ(mailQueueAck(q, 8, 0xBBull, 0x11ull, 500, 2, 1000), 1);  // the same id from another friend: another ack
+  CHECK_EQ(mailQueueAck(q, 8, 0xAAull, 0x11ull, 501, 3, 1000), 1);  // another message: another ack
   CHECK(mailOutAcked(q[0], 0) == false);
-  q[0].on = false;  // ya salio: un repetido despues si vuelve a confirmar
+  q[0].on = false;  // already went out: a repeat afterwards does confirm again
   CHECK_EQ(mailQueueAck(q, 8, 0xAAull, 0x11ull, 500, 4, 2000), 1);
   for (auto &o : q) o.on = true;
-  CHECK_EQ(mailQueueAck(q, 8, 0xCCull, 0x11ull, 9, 5, 2000), -1);  // llena
+  CHECK_EQ(mailQueueAck(q, 8, 0xCCull, 0x11ull, 9, 5, 2000), -1);  // full
 }
 
-// la lista de vistos va tal cual a la NVS: con n o pos estropeados, seen() leia y add() escribia
-// fuera del array
+// the seen list goes as is to NVS: with a corrupt n or pos, seen() read and add() wrote
+// outside the array
 TEST(mail, vistos_estropeados_se_vacian) {
   MailSeen s;
   s.add(7);
@@ -268,13 +268,13 @@ TEST(mail, vistos_estropeados_se_vacian) {
   s.add(8);
   s.pos = MAIL_SEEN;
   CHECK(s.repair());
-  s.add(9);  // y sigue funcionando
+  s.add(9);  // and it keeps working
   CHECK(s.seen(9));
   CHECK_EQ(s.n, 1);
 }
 
-// algo que esta placa no tiene (un objeto o una frase nuevos de un amigo con firmware mas nuevo):
-// antes se confirmaba, se enseñaba el objeto 0 y no se daba nada; el regalo se perdia
+// something this board doesn't have (a new item or phrase from a friend with newer firmware):
+// before, it was confirmed, item 0 was shown and nothing was given; the gift was lost
 TEST(mail, lo_que_esta_placa_no_tiene_no_se_confirma) {
   MailMsg m;
   m.species = 25;
@@ -282,7 +282,7 @@ TEST(mail, lo_que_esta_placa_no_tiene_no_se_confirma) {
   m.item = 19;
   m.qty = 1;
   CHECK(mailMsgUsable(m, 20, 1025));
-  CHECK(!mailMsgUsable(m, 19, 1025));  // una placa con un objeto menos
+  CHECK(!mailMsgUsable(m, 19, 1025));  // a board with one item fewer
   m.type = MT_CARD;
   m.phrase = MAIL_PHRASES - 1;
   m.sticker = MAIL_STICKERS - 1;
@@ -298,7 +298,7 @@ TEST(mail, lo_que_esta_placa_no_tiene_no_se_confirma) {
   CHECK(!mailMsgUsable(m, 20, 1025));
   m.species = 1026;
   CHECK(!mailMsgUsable(m, 20, 1025));
-  m.type = MT_ACK;  // un acuse no lleva mensajero
+  m.type = MT_ACK;  // an ack carries no messenger
   CHECK(mailMsgUsable(m, 20, 1025));
 }
 

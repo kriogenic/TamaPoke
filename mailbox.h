@@ -2,12 +2,12 @@
 #include <Arduino.h>
 #include "mail.h"
 
-// Correo con amigos lejos (ver mail.h): el estado (mi buzon, el de cada amigo, lo que sale, lo que
-// ha llegado y aun no se ha visto) en la NVS "mail". La red la hace la tarea de red (mailNetSync,
-// con el Wi-Fi conectado); lo que se ve, el bucle principal (mail_ui.ino). Entre las dos, un cerrojo.
+// Mail with faraway friends (see mail.h): the state (my mailbox, each friend's, what's going out, what
+// has arrived and hasn't been seen yet) in NVS "mail". The network side is done by the network task (mailNetSync,
+// with Wi-Fi connected); what is shown, by the main loop (mail_ui.ino). Between the two, a lock.
 //
-// Cada cuanto: con USB cada MAIL_EVERY_USB_MS; con bateria cuando se conecta para el tiempo (cada 3 h)
-// o cuando se pide ("立即收发", mailSyncSoon).
+// How often: with USB every MAIL_EVERY_USB_MS; on battery when it connects for the weather (every 3 h)
+// or when asked ("Sync now", mailSyncSoon).
 
 #define MAIL_FRIENDS 4
 #define MAIL_OUTQ 8
@@ -17,17 +17,17 @@
 #define MAIL_BOX_MAX 28
 #define MAIL_AUTH_MAX 40
 
-struct MailBox {  // donde se le escribe a alguien
+struct MailBox {  // where to write to someone
   char url[MAIL_URL_MAX];
   char box[MAIL_BOX_MAX];
-  char auth[MAIL_AUTH_MAX];  // vacio = sin clave (ntfy.sh)
+  char auth[MAIL_AUTH_MAX];  // empty = no key (ntfy.sh)
 };
 
-void mailBegin();                                // en setup (despues de la NVS)
-void mailTick(uint32_t wallEpoch);               // el bucle principal: la hora de pared (sin I2C en la red)
-void mailRefreshFriends();                       // amigos y claves (link.h) para la tarea de red
-void mailMyBox(MailBox &b);                      // el mio, para decirselo a un amigo al verse
-bool mailBoxFromWire(const uint8_t *b, size_t n, MailBox &out);  // lo que llega por "见面"
+void mailBegin();                                // in setup (after NVS)
+void mailTick(uint32_t wallEpoch);               // the main loop: the wall time (no I2C from the network side)
+void mailRefreshFriends();                       // friends and keys (link.h) for the network task
+void mailMyBox(MailBox &b);                      // mine, to tell a friend when meeting
+bool mailBoxFromWire(const uint8_t *b, size_t n, MailBox &out);  // what arrives over Meet
 size_t mailBoxToWire(const MailBox &b, uint8_t *out, size_t cap);
 void mailSetFriendBox(uint64_t pid, const MailBox &b);
 bool mailFriendReady(uint64_t pid);              // ya sabemos su buzon
@@ -51,9 +51,9 @@ bool mailSyncDue(bool usb);                      // tarea de red: ¿toca?
 bool mailSyncWanted();                           // tarea de red con bateria: alguien pidio "ya"
 void mailNetSync();                              // tarea de red, con el Wi-Fi conectado
 uint64_t mailSelf();
-void mailInfo();                                 // consola MAIL INFO
+void mailInfo();                                 // console MAIL INFO
 
-// el cerrojo del correo, para leer su NVS ("mail") sin que la tarea de red la cambie a medias
-// (la copia de seguridad, backup.cpp)
+// the mail lock, to read its NVS ("mail") without the network task changing it halfway
+// (the backup, backup.cpp)
 void mailLock();
 void mailUnlock();

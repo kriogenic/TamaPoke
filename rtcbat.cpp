@@ -1,7 +1,7 @@
 #include "batcurve.h"
 #include "rtcbat.h"
 #include "power.h"
-#include "pin_config.h"  // define XPOWERS_CHIP_AXP2101
+#include "pin_config.h"  // defines XPOWERS_CHIP_AXP2101
 #include <Wire.h>
 #include <time.h>
 #include <SensorPCF85063.hpp>
@@ -16,14 +16,14 @@ static bool pmuOk = false;
 
 bool rtcBegin() {
   rtcOk = rtc.begin(Wire, IIC_SDA, IIC_SCL);
-  if (!rtcOk) Serial.println("PCF85063 no detectado");
+  if (!rtcOk) Serial.println("PCF85063 not detected");
   return rtcOk;
 }
 
 uint32_t rtcEpoch() {
   if (!rtcOk) return 0;
   RTC_DateTime t = rtc.getDateTime();
-  if (t.getYear() < 2025 || t.getYear() > 2120) return 0;  // sin hora valida
+  if (t.getYear() < 2025 || t.getYear() > 2120) return 0;  // no valid time
   struct tm tmv = {};
   tmv.tm_year = t.getYear() - 1900;
   tmv.tm_mon = t.getMonth() - 1;
@@ -31,7 +31,7 @@ uint32_t rtcEpoch() {
   tmv.tm_hour = t.getHour();
   tmv.tm_min = t.getMinute();
   tmv.tm_sec = t.getSecond();
-  time_t e = mktime(&tmv);  // TZ por defecto = UTC, consistente con gmtime_r
+  time_t e = mktime(&tmv);  // default TZ = UTC, consistent with gmtime_r
   return e > 0 ? (uint32_t)e : 0;
 }
 
@@ -46,28 +46,28 @@ void rtcSetEpoch(uint32_t e) {
 
 bool batBegin() {
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
-  if (!pmuOk) { Serial.println("AXP2101 no detectado"); return false; }
+  if (!pmuOk) { Serial.println("AXP2101 not detected"); return false; }
   pmu.enableBattVoltageMeasure();
-  pmu.enableVbusVoltageMeasure();  // POWER: un cargador flojo se ve en la tension de VBUS
-  pmu.setSysPowerDownVoltage(BAT_HW_CUTOFF_MV);  // respaldo: el PMU corta solo si el firmware no llega a tiempo
+  pmu.enableVbusVoltageMeasure();  // POWER: a weak charger shows up in the VBUS voltage
+  pmu.setSysPowerDownVoltage(BAT_HW_CUTOFF_MV);  // backup: the PMU cuts power if the firmware doesn't get there in time
   return true;
 }
 
-// Enciende la alimentacion de la AMOLED. En la Waveshare 1.75 el panel (OLED VDD)
-// cuelga del rail BLDO1 a 3.3V del AXP2101. El firmware daba por hecho que estaba
-// encendido; si el PMU se resetea (drenaje total), BLDO1 queda OFF y la pantalla
-// se ve negra aunque el resto funcione. Hay que llamarla ANTES de gfx->begin().
+// Turns on the AMOLED's power. On the Waveshare 1.75 the panel (OLED VDD)
+// hangs off the AXP2101's 3.3V BLDO1 rail. The firmware assumed it was
+// on; if the PMU resets (total drain), BLDO1 stays OFF and the screen
+// looks black even though everything else works. Call it BEFORE gfx->begin().
 void pmuEnablePanel() {
   if (!pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
-    Serial.println("AXP2101 no detectado (pmuEnablePanel)");
+    Serial.println("AXP2101 not detected (pmuEnablePanel)");
     return;
   }
   pmu.setBLDO1Voltage(3300);   // OLED VDD
   pmu.enableBLDO1();
 }
 
-// el estado de energia (I2C) se cachea ~2 s: leerlo en cada frame del loop
-// metia trafico I2C inutil y podia oscilar (parpadeo de brillo)
+// the power state (I2C) is cached ~2 s: reading it on every loop frame
+// added useless I2C traffic and could oscillate (brightness flicker)
 static uint32_t powerCacheT = 0;
 static int cachedPct = -1;
 static bool cachedCharging = false, cachedUsb = true;
@@ -85,17 +85,17 @@ static void refreshPower() {
   bool conn = pmu.isBatteryConnect();
   cachedCharging = pmu.isCharging();
   cachedUsb = pmu.isVbusIn();
-  // En descarga el porcentaje sale de la curva de una celda LiPo (batcurve.h); con USB o cargando
-  // la tension sube por la carga y no vale, y se usa la del PMU.
+  // While discharging, the percentage comes from a LiPo cell curve (batcurve.h); with USB or charging
+  // the voltage rises from the charge and is useless, so the PMU's is used.
   bool discharging = conn && !cachedUsb && !cachedCharging;
   if (discharging != monDischarging) {
     mon.reset();
-    mon.seed(cachedPct);  // al desenchufar el porcentaje no sube (la tension sigue inflada por la carga)
+    mon.seed(cachedPct);  // on unplugging the percentage doesn't go up (the voltage is still inflated by the charge)
     monDischarging = discharging;
   }
   if (discharging) cachedPct = mon.sample((int)pmu.getBattVoltage(), now);
   else cachedPct = conn ? pmu.getBatteryPercent() : -1;
-  if (cachedPct < 0 && conn) cachedPct = pmu.getBatteryPercent();  // sin lectura de tension
+  if (cachedPct < 0 && conn) cachedPct = pmu.getBatteryPercent();  // no voltage reading
 }
 
 int batPercent() { refreshPower(); return cachedPct; }
@@ -103,7 +103,7 @@ bool batCharging() { refreshPower(); return cachedCharging; }
 bool batShouldShutdown() { refreshPower(); return monDischarging && mon.shutdownNeeded(millis()); }
 void batPowerOff() {
   if (pmuOk) pmu.shutdown();
-  mon.reset();  // si sigue vivo (p. ej. se enchufo USB justo ahora) tiene que volver a cumplirse todo el tiempo
+  mon.reset();  // if it's still alive (e.g. USB was just plugged in) the whole time has to be met again
 }
 int batMillivolts() { return pmuOk ? (int)pmu.getBattVoltage() : 0; }
 bool usbPresent() { refreshPower(); return cachedUsb; }
@@ -119,17 +119,17 @@ void pwrSetup() {
 
 bool pwrShortPressed() {
   if (!pmuOk) return false;
-  // el registro se lee a mano, no con getIrqStatus(): ver pwrShortFromIrq (power.h)
+  // the register is read by hand, not with getIrqStatus(): see pwrShortFromIrq (power.h)
   bool hit = pwrShortFromIrq(pmu.readRegister(XPOWERS_AXP2101_INTSTS2), XPOWERS_AXP2101_PKEY_SHORT_IRQ >> 8);
   if (hit) pmu.clearIrqStatus();
   return hit;
 }
 
-// ---------- diagnostico: apagones y carga ----------
-// Por que arranco el ESP32 (esp_reset_reason) y por que se encendio y se apago el PMU la ultima vez
-// (registros 20h y 21h del AXP2101: guardan la causa hasta el siguiente encendido/apagado). Los
-// ultimos arranques se apuntan en la NVS ("diag"/"boots") para verlos con POWER cuando la placa
-// vuelve a casa; no cambian nada del juego.
+// ---------- diagnostics: shutdowns and charging ----------
+// Why the ESP32 booted (esp_reset_reason) and why the PMU powered on and off last time
+// (AXP2101 registers 20h and 21h: they keep the cause until the next power-on/off). The
+// last boots are recorded in NVS ("diag"/"boots") to view them with POWER when the board
+// gets back home; they don't change anything in the game.
 struct BootRec {
   uint32_t epoch;
   uint16_t mv;
@@ -148,15 +148,15 @@ void powerBootLog(uint32_t epoch) {
   Preferences p;
   p.begin("diag", false);
   p.getBytes("boots", v, sizeof(v));
-  memmove(&v[1], &v[0], sizeof(BootRec) * (BOOT_RECS - 1));  // el mas reciente, el primero
+  memmove(&v[1], &v[0], sizeof(BootRec) * (BOOT_RECS - 1));  // the most recent first
   v[0] = r;
   p.putBytes("boots", v, sizeof(v));
   p.end();
-  Serial.printf("arranque: reset %u, PMU encendido 0x%02x apagado 0x%02x, bateria %u mV, usb %u\n", r.rst,
+  Serial.printf("boot: reset %u, PMU on 0x%02x off 0x%02x, battery %u mV, usb %u\n", r.rst,
                 r.pwrOn, r.pwrOff, r.mv, r.usb);
 }
 
-// bits del registro, con nombre
+// register bits, by name
 static void bits(uint8_t v, const char *const *nom, int n) {
   bool alguno = false;
   for (int i = 0; i < n; i++)
@@ -168,21 +168,21 @@ static void bits(uint8_t v, const char *const *nom, int n) {
 }
 
 void powerReport() {
-  static const char *const RST[] = { "?",       "encendido", "externo", "software", "panico",
-                                     "wdt int", "wdt tarea", "wdt",     "sueño",    "caida de tension",
+  static const char *const RST[] = { "?",       "power-on", "external", "software", "panic",
+                                     "int wdt", "task wdt", "wdt",     "sleep",    "brownout",
                                      "sdio",    "usb",       "jtag",    "efuse",    "glitch",
                                      "cpu" };
-  static const char *const ON[] = { "PWR", "IRQ", "USB", "bat>3.3V", "bateria" };
-  static const char *const OFF[] = { "PWR largo", "software", "PWR fijo", "Vsys baja",
-                                     "VBUS alta", "DCDC baja", "DCDC alta", "temperatura" };
-  static const char *const CHG[] = { "goteo", "precarga", "corriente", "tension", "cargada", "parada" };
+  static const char *const ON[] = { "PWR", "IRQ", "USB", "bat>3.3V", "battery" };
+  static const char *const OFF[] = { "PWR long", "software", "PWR held", "Vsys low",
+                                     "VBUS high", "DCDC low", "DCDC high", "temperature" };
+  static const char *const CHG[] = { "trickle", "precharge", "constant current", "constant voltage", "charged", "stopped" };
   static const uint16_t LIM[] = { 100, 500, 900, 1000, 1500, 2000 };
-  if (!pmuOk) Serial.println("ahora: sin PMU");  // los arranques apuntados se ensenan igual
+  if (!pmuOk) Serial.println("now: no PMU");  // the recorded boots are shown anyway
   uint8_t st = pmuOk ? (uint8_t)pmu.getChargerStatus() : 0, icc = pmuOk ? pmu.getChargerConstantCurr() : 0,
           lim = pmuOk ? pmu.getVbusCurrentLimit() : 0;
   if (pmuOk)
-    Serial.printf("ahora: usb %d (%u mV), bateria %u mV %d%%, cargando %d (%s), corriente de carga %u mA, "
-                "limite USB %u mA\n",
+    Serial.printf("now: usb %d (%u mV), battery %u mV %d%%, charging %d (%s), charge current %u mA, "
+                "USB limit %u mA\n",
                 pmu.isVbusIn(), pmu.getVbusVoltage(), pmu.getBattVoltage(), pmu.getBatteryPercent(),
                 pmu.isCharging(), st < 6 ? CHG[st] : "?", icc <= 8 ? icc * 25 : 200 + (icc - 8) * 100,
                 lim < 6 ? LIM[lim] : 0);
@@ -191,20 +191,20 @@ void powerReport() {
   p.begin("diag", true);
   p.getBytes("boots", v, sizeof(v));
   p.end();
-  Serial.println("arranques (el ultimo primero):");
-  // un hueco vacio tiene todo a 0; un arranque sin RTC (epoch 0) si cuenta: tiene motivo de reinicio
+  Serial.println("boots (latest first):");
+  // an empty slot is all 0; a boot without an RTC (epoch 0) does count: it has a reset reason
   for (int i = 0; i < BOOT_RECS && (v[i].epoch || v[i].rst); i++) {
     time_t t = v[i].epoch;
     struct tm tm;
-    gmtime_r(&t, &tm);  // hora de pared (como el RTC)
+    gmtime_r(&t, &tm);  // wall time (like the RTC)
     if (v[i].epoch)
       Serial.printf("  %02d-%02d %02d:%02d", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
     else
-      Serial.print("  sin hora   ");
-    Serial.printf(" reset %s | PMU encendido ", v[i].rst < 16 ? RST[v[i].rst] : "?");
+      Serial.print("  no time    ");
+    Serial.printf(" reset %s | PMU on ", v[i].rst < 16 ? RST[v[i].rst] : "?");
     bits(v[i].pwrOn, ON, 5);
-    Serial.print(", apagado antes ");
+    Serial.print(", off before ");
     bits(v[i].pwrOff, OFF, 8);
-    Serial.printf(" | bateria %u mV, usb %u\n", v[i].mv, v[i].usb);
+    Serial.printf(" | battery %u mV, usb %u\n", v[i].mv, v[i].usb);
   }
 }

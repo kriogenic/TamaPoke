@@ -11,8 +11,8 @@ static WebServer *srv = nullptr;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t pendSteps = 0;
 static bool pendNew = false;
-static uint16_t pendHockey = 0;  // minutos de hockey que aun no ha recogido el bucle principal
-static uint8_t pendReward = 0;   // puntos del premio de casa que aun no ha recogido
+static uint16_t pendHockey = 0;  // hockey minutes the main loop hasn't collected yet
+static uint8_t pendReward = 0;   // home reward points not collected yet
 static uint16_t code = 0;
 
 uint16_t phoneStepsCode() {
@@ -28,7 +28,7 @@ uint16_t phoneStepsCode() {
   return code;
 }
 
-// GET /steps?n=8123&k=1234 (n puede venir con decimales: la suma de Salud)
+// GET /steps?n=8123&k=1234 (n may come with decimals: Health's sum)
 static void pasos() {
   if (!srv->hasArg("k") || srv->arg("k").toInt() != phoneStepsCode()) {
     srv->send(403, "application/json", "{\"ok\":false,\"error\":\"code\"}");
@@ -48,7 +48,7 @@ static void pasos() {
   srv->send(200, "application/json", r);
 }
 
-// GET /hockey?min=15&k=1234: minutos de practica de hockey (SuperDeker)
+// GET /hockey?min=15&k=1234: minutes of hockey practice (SuperDeker)
 static void hockey() {
   if (!srv->hasArg("k") || srv->arg("k").toInt() != phoneStepsCode()) {
     srv->send(403, "application/json", "{\"ok\":false,\"error\":\"code\"}");
@@ -67,8 +67,8 @@ static void hockey() {
   srv->send(200, "application/json", r);
 }
 
-// GET /reward?pts=5&k=1234: premio de casa (un padre, por lo que quiera); el tope del dia lo
-// pone la mascota (Pet::reward)
+// GET /reward?pts=5&k=1234: home reward (a parent, for whatever they like); the daily cap is
+// set by the pet (Pet::reward)
 static void premio() {
   if (!srv->hasArg("k") || srv->arg("k").toInt() != phoneStepsCode()) {
     srv->send(403, "application/json", "{\"ok\":false,\"error\":\"code\"}");
@@ -79,9 +79,9 @@ static void premio() {
     srv->send(400, "application/json", "{\"ok\":false,\"error\":\"pts\"}");
     return;
   }
-  if (n > 0) {  // 0: bien, pero nada que dar
+  if (n > 0) {  // 0: fine, but nothing to give
     portENTER_CRITICAL(&mux);
-    pendReward = pendReward + n > 250 ? 250 : pendReward + n;  // uint8_t: dos de 100 seguidos caben
+    pendReward = pendReward + n > 250 ? 250 : pendReward + n;  // uint8_t: two 100s in a row fit
     portEXIT_CRITICAL(&mux);
   }
   char r[40];
@@ -100,7 +100,7 @@ void phoneStepsLoop() {
     srv->onNotFound([] { srv->send(200, "text/plain", "TamaPoke"); });
     srv->begin();
     if (MDNS.begin(MDNS_HOST)) MDNS.addService("http", "tcp", 80);
-    Serial.printf("pasos del movil: http://%s.local/steps (%s)\n", MDNS_HOST, WiFi.localIP().toString().c_str());
+    Serial.printf("phone steps: http://%s.local/steps (%s)\n", MDNS_HOST, WiFi.localIP().toString().c_str());
   }
   srv->handleClient();
 }

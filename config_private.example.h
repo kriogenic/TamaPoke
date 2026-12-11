@@ -1,10 +1,10 @@
 #pragma once
 
-// Copia este archivo como config_private.h (no se sube: esta en .gitignore) y
-// pon tus datos. Lo que no definas aqui toma el valor de ejemplo de config.h.
+// Copy this file to config_private.h (it isn't pushed: it's in .gitignore) and
+// put your details in. Anything you don't define here takes the example value from config.h.
 
 #define OWNER_NAME "Ash"
-#define CHESS_USER "your_chess_com_username"  // por defecto; el del portal Wi-Fi manda
+#define CHESS_USER "your_chess_com_username"  // default; the Wi-Fi portal's one wins
 
 #define WX_LAT "40.71"
 #define WX_LON "-74.01"
@@ -14,7 +14,7 @@
 #define TZ_STD_OFFSET_H (-5)
 #define TZ_DST_NA 1
 
-// correo con amigos lejos: por defecto ntfy.sh (publico, sin clave). Con tu propio Worker
-// (tools/mailbox-worker/README.md) pon su direccion y la clave; todos los amigos, la misma
+// mail with faraway friends: ntfy.sh by default (public, no key). With your own Worker
+// (tools/mailbox-worker/README.md) put its address and the key; all friends, the same one
 // #define MAILBOX_URL "https://tamapoke-mailbox.<your-subdomain>.workers.dev"
 // #define MAILBOX_KEY "the KEY secret you set with wrangler"

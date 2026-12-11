@@ -1,14 +1,14 @@
 #include "mailbox.h"
 #include "link.h"
 #include "config.h"
-#include "pet.h"  // ITEM_COUNT, PET_DEX_MAX: lo que llega tiene que existir en esta placa
+#include "pet.h"  // ITEM_COUNT, PET_DEX_MAX: whatever arrives has to exist on this board
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 
-// Ver mailbox.h. El cerrojo protege todo lo de abajo: la tarea de red (nucleo 0) y el bucle
-// principal (nucleo 1) lo tocan los dos.
+// See mailbox.h. The lock protects everything below: the network task (core 0) and the main
+// loop (core 1) both touch it.
 
 struct Friend {
   uint64_t pid;
@@ -25,7 +25,7 @@ static MailOut outq[MAIL_OUTQ];
 static MailMsg inq[MAIL_INQ];
 static uint8_t inN = 0;
 static MailSeen seen;
-static uint32_t cursor = 0;  // la hora (del buzon) del ultimo mensaje recogido
+static uint32_t cursor = 0;  // the (mailbox) time of the last collected message
 static char myBox[MAIL_BOX_MAX] = "";
 static uint64_t self = 0;
 static bool wantNow = false;
@@ -42,7 +42,7 @@ void mailTick(uint32_t wall) { lock(); wallNow = wall; unlock(); }
 void mailLock() { lock(); }
 void mailUnlock() { unlock(); }
 
-static void boxKey(uint64_t pid, char *k) {  // clave NVS (15 como mucho): "b" + 12 hex
+static void boxKey(uint64_t pid, char *k) {  // NVS key (15 at most): "b" + 12 hex
   snprintf(k, 15, "b%012llx", (unsigned long long)(pid & 0xFFFFFFFFFFFFull));
 }
 
@@ -82,8 +82,8 @@ void mailBegin() {
   inN = p.getUChar("inN", 0);
   if (inN > MAIL_INQ) inN = 0;
   if (p.getBytes("seen", &seen, sizeof(seen)) != sizeof(seen)) seen = MailSeen();
-  if (seen.repair()) Serial.println("correo: lista de vistos estropeada, vaciada");
-  if (!p.isKey("gk")) {  // el byte de estancia era relleno en las colas antiguas
+  if (seen.repair()) Serial.println("mail: seen list corrupted, emptied");
+  if (!p.isKey("gk")) {  // the stay byte was padding in the old queues
     for (auto &m : inq) m.gx = 0;
     for (auto &o : outq) o.msg.gx = 0;
     if (p.putBytes("in", inq, sizeof(inq)) == sizeof(inq) &&
@@ -107,7 +107,7 @@ void mailRefreshFriends() {
   Preferences p;
   p.begin("mail", true);
   for (uint8_t i = 0; i < linkFriendCount() && n < MAIL_FRIENDS; i++) {
-    if (linkFriendRam(i)) continue;  // de prueba (LINK PAIRTEST): sin correo
+    if (linkFriendRam(i)) continue;  // test only (LINK PAIRTEST): no mail
     const LinkFriend &f = linkFriendAt(i);
     Friend &d = tmp[n++];
     d.pid = f.pid;
@@ -170,7 +170,7 @@ void mailMyBox(MailBox &b) {
   unlock();
 }
 
-// por "见面": url\0box\0auth\0
+// over Meet: url\0box\0auth\0
 size_t mailBoxToWire(const MailBox &b, uint8_t *out, size_t cap) {
   size_t n = 0;
   for (const char *s : { b.url, b.box, b.auth }) {
@@ -190,7 +190,7 @@ bool mailBoxFromWire(const uint8_t *b, size_t n, MailBox &out) {
   for (int f = 0; f < 3; f++) {
     size_t l = 0;
     while (pos + l < n && b[pos + l]) l++;
-    if (pos + l >= n || l >= cap[f]) return false;  // sin el 0 final o demasiado largo
+    if (pos + l >= n || l >= cap[f]) return false;  // without the trailing 0 or too long
     memcpy(dst[f], b + pos, l);
     pos += l + 1;
   }
@@ -206,7 +206,7 @@ void mailSetFriendBox(uint64_t pid, const MailBox &b) {
   p.begin("mail", false);
   MailBox old;
   bool igual = p.getBytes(k, &old, sizeof(old)) == sizeof(old) && !memcmp(&old, &b, sizeof(b));
-  if (!igual) p.putBytes(k, &b, sizeof(b));  // solo si cambio (la NVS congela al escribir)
+  if (!igual) p.putBytes(k, &b, sizeof(b));  // only if it changed (NVS freezes while writing)
   p.end();
   for (uint8_t i = 0; i < frN; i++)
     if (fr[i].pid == pid) {
@@ -214,8 +214,8 @@ void mailSetFriendBox(uint64_t pid, const MailBox &b) {
       fr[i].hasBox = true;
     }
   unlock();
-  // sin la direccion: la de un Worker propio es de ese amigo (MAIL INFO la enseña si hace falta)
-  if (!igual) Serial.printf("correo: buzon de un amigo apuntado (%s)\n", strncmp(b.url, "https://ntfy.sh", 15) ? "propio" : "ntfy.sh");
+  // without the address: your own Worker's belongs to that friend (MAIL INFO shows it if needed)
+  if (!igual) Serial.printf("mail: a friend's mailbox noted (%s)\n", strncmp(b.url, "https://ntfy.sh", 15) ? "own" : "ntfy.sh");
 }
 
 bool mailFriendReady(uint64_t pid) {
@@ -355,13 +355,13 @@ bool mailPopArrivalId(uint32_t id) {
 bool mailFakeArrival(const MailMsg &m) {
   lock();
   bool ok = inN < MAIL_INQ;
-  if (ok) inq[inN++] = m;  // sin guardar: solo para verlo
+  if (ok) inq[inN++] = m;  // not saved: just to see it
   unlock();
   return ok;
 }
 
-// en el bucle principal: lo que lleva 14 dias sin acuse se deja; un regalo vuelve a la mochila.
-// Antes, los plazos de lo que salio sin hora (0) o con el reloj adelantado se recolocan a ahora
+// in the main loop: whatever has gone 14 days without an acknowledgement is dropped; a gift goes back to the bag.
+// First, deadlines of things sent with no time (0) or with the clock ahead are reset to now
 bool mailTakeRefund(uint8_t &item) {
   lock();
   uint32_t now = wallNow;
@@ -393,18 +393,18 @@ bool mailSyncDue(bool usb) {
 }
 bool mailSyncWanted() { return mailSyncDue(false); }
 
-// ---------- la red ----------
+// ---------- the network ----------
 
-// El cuerpo de la respuesta, leido a mano. HTTPClient::getString() espera los datos dando vueltas
-// sin soltar la CPU (delay(0)): en la tarea de red (CPU 0) el perro guardian salta a los 5 s y
-// reinicia la placa, y al encenderla vuelta a empezar. Aqui se espera de verdad, como mucho
-// MAIL_BODY_MS; si no llega entero se quedan solo las lineas completas (lo demas, la proxima vez).
+// The response body, read by hand. HTTPClient::getString() waits for the data spinning
+// without yielding the CPU (delay(0)): in the network task (CPU 0) the watchdog fires after 5 s and
+// reboots the board, and on power-up it starts all over. Here it really waits, at most
+// MAIL_BODY_MS; if it doesn't arrive whole only the complete lines are kept (the rest, next time).
 #define MAIL_BODY_MS 8000
 #define MAIL_BODY_MAX 16384
 #define MAIL_LOOKBACK_S 120  // segundos que se vuelven a pedir antes del cursor (ver mailNetSync)
 static bool leerCuerpo(HTTPClient &h, String &out) {  // true: llego entero
   out = "";
-  int len = h.getSize();  // -1: sin Content-Length, hasta que cierren (HTTP/1.0: nunca troceado)
+  int len = h.getSize();  // -1: no Content-Length, until they close (HTTP/1.0: never chunked)
   WiFiClient *st = h.getStreamPtr();
   if (!st) return len <= 0;  // ya cerrada y sin nada pendiente: vacia (un buzon sin nada nuevo), entera
   // mas de MAIL_BODY_MAX (el Worker guarda 30 dias y la primera vez lo da todo): antes no se leia
@@ -416,7 +416,7 @@ static bool leerCuerpo(HTTPClient &h, String &out) {  // true: llego entero
   while (len != 0 && millis() - t0 < MAIL_BODY_MS && out.length() <= MAIL_BODY_MAX) {
     int n = st->available();
     if (n <= 0) {
-      if (!st->connected()) break;  // ya no llega nada mas
+      if (!st->connected()) break;  // nothing more is coming
       delay(10);
       continue;
     }
@@ -431,7 +431,7 @@ static bool leerCuerpo(HTTPClient &h, String &out) {  // true: llego entero
     if (len > 0) len -= n;
   }
   bool entero = len == 0 || (len < 0 && !st->connected());
-  Serial.printf("correo: %u B en %lu ms%s\n", out.length(), (unsigned long)(millis() - t0), entero ? "" : " (incompleto)");
+  Serial.printf("mail: %u B in %lu ms%s\n", out.length(), (unsigned long)(millis() - t0), entero ? "" : " (incomplete)");
   if (!entero) {
     int k = out.lastIndexOf('\n');
     out = k >= 0 ? out.substring(0, k + 1) : String();
@@ -443,11 +443,11 @@ static int http(bool post, const String &url, const char *auth, const String &bo
   bool tls = url.startsWith("https://");
   WiFiClientSecure sc;
   WiFiClient pc;
-  if (tls) sc.setInsecure();  // da igual quien conteste: el contenido va cifrado y firmado
+  if (tls) sc.setInsecure();  // it doesn't matter who answers: the content is encrypted and signed
   HTTPClient h;
   h.setTimeout(8000);
-  h.setUserAgent("TamaPoke/2026.11 (+https://github.com/Mu-Muu/TamaPoke)");
-  if (resp) h.useHTTP10(true);  // la respuesta se lee a mano (leerCuerpo): entera, sin trozos
+  h.setUserAgent("TamaPoke/2026.11 (+https://github.com/kriogenic/TamaPoke)");
+  if (resp) h.useHTTP10(true);  // the response is read by hand (leerCuerpo): whole, no chunks
   if (!h.begin(tls ? (WiFiClient &)sc : pc, url)) return -1;
   if (auth && *auth) h.addHeader("X-Key", auth);
   int code;
@@ -471,10 +471,10 @@ static String boxUrl(const MailBox &b) {
   return u + b.box;
 }
 
-// manda lo que toque (copia fuera del cerrojo: la red tarda). fallos: lo que ya fallo en esta vuelta,
-// que no se reintenta en la misma (cada intento sin respuesta tarda hasta 8 s con la radio cogida); sin
-// conexion con el buzon, nada mas hasta la proxima vuelta
-static_assert(MAIL_OUTQ <= 8, "fallos es un uint8_t: un bit por mensaje");
+// sends whatever is due (copied outside the lock: the network is slow). fallos: what already failed in this pass,
+// which isn't retried in the same one (each unanswered attempt takes up to 8 s holding the radio); without a
+// connection to the mailbox, nothing more until the next pass
+static_assert(MAIL_OUTQ <= 8, "fallos is a uint8_t: one bit per message");
 static void sendDue(uint32_t now, uint8_t &fallos) {
   for (int i = 0; i < MAIL_OUTQ; i++) {
     if (fallos & (1u << i)) continue;
@@ -497,13 +497,13 @@ static void sendDue(uint32_t now, uint8_t &fallos) {
     char b64[(MAIL_SEALED_MAX + 2) / 3 * 4 + 1];
     if (!sn || !b64Encode(sealed, sn, b64, sizeof(b64))) continue;
     int code = http(true, boxUrl(f.box), f.box.auth, String(b64), nullptr);
-    Serial.printf("correo: manda tipo %u a %08lx: http %d\n", o.msg.type, (unsigned long)(o.to >> 32), code);
+    Serial.printf("mail: sending type %u to %08lx: http %d\n", o.msg.type, (unsigned long)(o.to >> 32), code);
     if (code != 200) {
       fallos |= (uint8_t)(1u << i);
-      if (WiFi.status() != WL_CONNECTED) {  // sin red: nada mas en esta vuelta
+      if (WiFi.status() != WL_CONNECTED) {  // no network: nothing more this pass
         fallos = 0xFF;
-      } else if (code < 0) {  // el buzon de ese amigo no contesta: lo demas para el, la proxima vuelta
-        lock();             // (solo lo suyo: un buzon caido no deja sin correo a los otros amigos)
+      } else if (code < 0) {  // that friend's mailbox isn't answering: the rest for them, next pass
+        lock();             // (only theirs: one mailbox down doesn't leave the other friends without mail)
         for (int j = i + 1; j < MAIL_OUTQ; j++)
           if (outq[j].on && outq[j].to == o.to) fallos |= (uint8_t)(1u << j);
         unlock();
@@ -519,8 +519,8 @@ static void sendDue(uint32_t now, uint8_t &fallos) {
   }
 }
 
-// un mensaje recogido: de que amigo es (la clave que lo abre) y que hacer. "otraVez": es de la hora
-// del cursor, que ya se recogio la vez pasada (since la incluye): si ya se habia visto, nada (ni acuse)
+// a collected message: which friend it's from (the key that opens it) and what to do. "otraVez": it's from the cursor's
+// time, which was already collected last time (since includes it): if it had been seen, nothing (not even an acknowledgement)
 static void received(uint32_t now, const char *b64, bool otraVez) {
   uint8_t sealed[MAIL_SEALED_MAX], plain[64];
   size_t sn = b64Decode(b64, sealed, sizeof(sealed)), pn = 0;
@@ -530,14 +530,14 @@ static void received(uint32_t now, const char *b64, bool otraVez) {
   int who = -1;
   for (uint8_t k = 0; k < frN && who < 0; k++)
     if (mailOpen(fr[k].key, sealed, sn, plain, pn) && mailDecode(plain, pn, m) && m.from == fr[k].pid) who = k;
-  if (who < 0) {  // de nadie conocido (o estropeado): se ignora
+  if (who < 0) {  // from nobody known (or corrupted): ignored
     unlock();
     return;
   }
   fr[who].guestCaps = (m.gx & 0x80) ? 1 : 0;
   if (!mailMsgUsable(m, ITEM_COUNT, PET_DEX_MAX)) {  // de un firmware mas nuevo: sin acuse, que no se pierda
     unlock();
-    Serial.printf("correo: tipo %u de %08lx con algo que esta placa no tiene: no se confirma\n", m.type,
+    Serial.printf("mail: type %u from %08lx with something this board doesn't have: not acknowledged\n", m.type,
                   (unsigned long)(m.from >> 32));
     return;
   }
@@ -558,7 +558,7 @@ static void received(uint32_t now, const char *b64, bool otraVez) {
     seen.add(m.id);
     inq[inN++] = m;
     saveIn();
-    Serial.printf("correo: llega tipo %u de %08lx\n", m.type, (unsigned long)(m.from >> 32));
+    Serial.printf("mail: type %u arrives from %08lx\n", m.type, (unsigned long)(m.from >> 32));
   }
   // acuse (tambien a un repetido: se perdio el anterior). Sin su buzon no saldria nunca y llenaba la cola de
   // salida (14 dias): se guarda igual y se confirma cuando lo repita, ya con el buzon (al veros)
@@ -621,21 +621,21 @@ void mailNetSync() {
       // (sin avanzar nada, la de siempre: si no, se repetia sin parar)
       unlock();
     }
-    Serial.printf("correo: recoge http %d, %d mensajes\n", code, lines);
+    Serial.printf("mail: collect http %d, %d messages\n", code, lines);
   }
-  sendDue(now, fallos);  // los acuses de lo que acaba de llegar (lo que fallo arriba, la proxima vuelta)
+  sendDue(now, fallos);  // the acknowledgements for what just arrived (what failed above, next pass)
 }
 
 void mailInfo() {
   lock();
-  Serial.printf("correo: yo %08lx buzon %s en %s%s, cursor %lu, %u amigos, %u por ver\n", (unsigned long)(self >> 32),
-                myBox[0] ? myBox : "(aun no)", MAILBOX_URL, MAILBOX_KEY[0] ? " (con clave)" : "", (unsigned long)cursor,
+  Serial.printf("mail: me %08lx mailbox %s at %s%s, cursor %lu, %u friends, %u to see\n", (unsigned long)(self >> 32),
+                myBox[0] ? myBox : "(not yet)", MAILBOX_URL, MAILBOX_KEY[0] ? " (with key)" : "", (unsigned long)cursor,
                 frN, inN);
   for (uint8_t i = 0; i < frN; i++)
-    Serial.printf("  amigo %08lx: %s\n", (unsigned long)(fr[i].pid >> 32), fr[i].hasBox ? fr[i].box.url : "(sin buzon: veros una vez)");
+    Serial.printf("  friend %08lx: %s\n", (unsigned long)(fr[i].pid >> 32), fr[i].hasBox ? fr[i].box.url : "(no mailbox: meet once)");
   for (auto &o : outq)
     if (o.on)
-      Serial.printf("  sale tipo %u a %08lx, intentos %u, id %08lx\n", o.msg.type, (unsigned long)(o.to >> 32), o.tries,
+      Serial.printf("  out type %u to %08lx, tries %u, id %08lx\n", o.msg.type, (unsigned long)(o.to >> 32), o.tries,
                     (unsigned long)o.msg.id);
   unlock();
 }

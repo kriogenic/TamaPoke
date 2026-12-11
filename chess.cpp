@@ -46,12 +46,12 @@ void chessSaveUser(const char *user) {
 bool chessPrepare(ChessState &st, const char *user, const char *legacyOwner, uint32_t todayUtc) {
   char viejo[CHESS_USER_MAX + 1];
   const char *antes = st.owner;
-  if (!antes[0]) {  // marcas de antes de apuntar la cuenta: eran de CHESS_USER
+  if (!antes[0]) {  // marks from before the account was set: they were CHESS_USER's
     chessNormUser(legacyOwner, viejo, sizeof(viejo));
     antes = viejo;
   }
   bool cambia = strcmp(antes, user ? user : "") != 0;
-  if (cambia) {  // marcas de otra cuenta: fuera (la marca de agua se queda)
+  if (cambia) {  // marks of another account: drop them (the watermark stays)
     uint32_t wm = st.watermark;
     st = ChessState();
     st.watermark = wm;
@@ -63,8 +63,8 @@ bool chessPrepare(ChessState &st, const char *user, const char *legacyOwner, uin
 }
 
 bool chessCountsTimeControl(const char *tc) {
-  if (!tc || !tc[0] || tc[0] == '-') return false;  // sin reloj: bots
-  if (strncmp(tc, "1/", 2) == 0) return true;        // diaria (dias por jugada)
+  if (!tc || !tc[0] || tc[0] == '-') return false;  // untimed: bots
+  if (strncmp(tc, "1/", 2) == 0) return true;        // daily (days per move)
   return atoi(tc) >= CHESS_MIN_BASE_SECS;            // "600", "900+10"...
 }
 
@@ -89,10 +89,10 @@ void chessArchiveFilter(JsonDocument &filter) {
 }
 
 void chessScoreArchive(JsonVariantConst archive, const ChessState &st, ChessReport &rep) {
-  if (!st.owner[0]) return;  // sin cuenta no hay partidas suyas
+  if (!st.owner[0]) return;  // with no account there are no games of theirs
   for (JsonVariantConst g : archive["games"].as<JsonArrayConst>()) {
     uint32_t end = g["end_time"] | 0u;
-    if (end <= st.watermark) continue;  // ya contada en otra sincronizacion
+    if (end <= st.watermark) continue;  // already counted in another sync
     if (!chessCountsTimeControl(g["time_control"] | "")) continue;
     const char *lado = nullptr;
     if (strcasecmp(g["white"]["username"] | "", st.owner) == 0) lado = "white";
@@ -111,7 +111,7 @@ void chessScoreStats(JsonVariantConst stats, ChessState &st, ChessReport &rep) {
   uint16_t daily = stats["chess_daily"]["best"]["rating"] | 0;
   uint16_t tactics = stats["tactics"]["highest"]["rating"] | 0;
   uint16_t rush = stats["puzzle_rush"]["best"]["score"] | 0;
-  if (!st.baseline) {  // primera vez: los records de antes no se pagan
+  if (!st.baseline) {  // first time: earlier records aren't paid
     st.bestRapid = rapid;
     st.bestDaily = daily;
     st.hundredRapid = rapid / 100 * 100;
@@ -130,7 +130,7 @@ void chessScoreStats(JsonVariantConst stats, ChessState &st, ChessReport &rep) {
     rep.bonusPts += PTS_BEST_RATING;
     st.bestDaily = daily;
   }
-  while (st.hundredRapid + 100 <= rapid) {  // cada centena nueva: 1000, 1100...
+  while (st.hundredRapid + 100 <= rapid) {  // each new hundred: 1000, 1100...
     st.hundredRapid += 100;
     rep.hundreds++;
     rep.bonusPts += PTS_HUNDRED;
@@ -151,7 +151,7 @@ void chessCommit(ChessState &st, const ChessReport &rep) {
   if (rep.newestEnd > st.watermark) st.watermark = rep.newestEnd;
 }
 
-// dias desde el 1970-01-01 (calendario gregoriano; sin depender de timegm ni de la zona horaria)
+// days since 1970-01-01 (Gregorian calendar; without relying on timegm or the time zone)
 static int32_t diasDesde1970(int y, int m, int d) {
   y -= m <= 2;
   int32_t era = (y >= 0 ? y : y - 399) / 400;
@@ -162,9 +162,9 @@ static int32_t diasDesde1970(int y, int m, int d) {
 }
 
 void chessArchiveDone(ChessState &st, int y, int m, int yNow, int mNow) {
-  if (y > yNow || (y == yNow && m >= mNow)) return;  // el mes actual aun puede traer partidas
+  if (y > yNow || (y == yNow && m >= mNow)) return;  // the current month can still bring games
   int ny = m == 12 ? y + 1 : y, nm = m == 12 ? 1 : m + 1;
-  uint32_t fin = (uint32_t)diasDesde1970(ny, nm, 1) * 86400u - 1;  // ultimo segundo del mes (y, m)
+  uint32_t fin = (uint32_t)diasDesde1970(ny, nm, 1) * 86400u - 1;  // last second of month (y, m)
   if (fin > st.watermark) st.watermark = fin;
 }
 

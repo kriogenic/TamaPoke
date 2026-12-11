@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Fuente CJK recortada para el firmware (formato de fuente U8g2).
+"""Trimmed CJK font for the firmware (U8g2 font format).
 
-Las u8g2_font_wqy*_t_gb2312 traen GB2312 entero (~7500 glifos por tamaño) y aun
-asi les falta algun caracter de los nombres oficiales (椪, de Ogerpon). Este
-script saca de las WenQuanYi bitmap (las mismas BDF de las que U8g2 genera las
-wqy: wenquanyi_12pt -> 16 px, wenquanyi_9pt -> 12 px; traen tambien kana y
-hangul) solo los caracteres que se pintan: los textos chinos, japoneses y
-coreanos de i18n.cpp y sus nombres de dex_names.py, mas el ASCII. Escribe
-zhfont.h (u8g2_font_tp_zh16 y u8g2_font_tp_zh12) y tools/zh_font_chars.txt
-(lo que lleva, para el test).
+The u8g2_font_wqy*_t_gb2312 fonts carry all of GB2312 (~7500 glyphs per size) and even
+so they miss some character from the official names (椪, from Ogerpon). This
+script takes from the WenQuanYi bitmaps (the same BDFs U8g2 generates the
+wqy ones from: wenquanyi_12pt -> 16 px, wenquanyi_9pt -> 12 px; they also carry kana and
+hangul) only the characters that get painted: the Chinese, Japanese and
+Korean texts in i18n.cpp and their names from dex_names.py, plus ASCII. It writes
+zhfont.h (u8g2_font_tp_zh16 and u8g2_font_tp_zh12) and tools/zh_font_chars.txt
+(what it carries, for the test).
 
-    python3 tools/make_zh_font.py <dir con wenquanyi_9pt.bdf y wenquanyi_12pt.bdf>
+    python3 tools/make_zh_font.py <dir with wenquanyi_9pt.bdf and wenquanyi_12pt.bdf>
 
-Las BDF estan en el repositorio de U8g2: tools/font/bdf/wenquanyi_*.bdf.
-El codificador sigue el formato que lee Arduino_GFX (copia del de U8g2):
-cabecera de 23 bytes, glifos < 256, tabla de busqueda unicode y glifos
-unicode; cada glifo con ancho/alto/x/y/avance y los pixeles en RLE
-(ceros, unos, bit de repeticion), bits empaquetados del menos significativo
-al mas.
+The BDFs are in the U8g2 repository: tools/font/bdf/wenquanyi_*.bdf.
+The encoder follows the format Arduino_GFX reads (a copy of U8g2's):
+23-byte header, glyphs < 256, unicode lookup table and unicode
+glyphs; each glyph with width/height/x/y/advance and the pixels in RLE
+(zeros, ones, repeat bit), bits packed from least significant
+to most.
 """
 import os
 import re
@@ -27,15 +27,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-# fuente, BDF e idiomas que la usan: la BDF de 9pt no trae hangul, asi que el
-# coreano solo se pinta con la de 16 px (setSize() en text.ino)
+# font, BDF and the languages that use it: the 9pt BDF has no hangul, so
+# Korean is only painted with the 16 px one (setSize() in text.ino)
 FONTS = [('u8g2_font_tp_zh16', 'wenquanyi_12pt.bdf', ('ZH', 'JA', 'KO')),
          ('u8g2_font_tp_zh12', 'wenquanyi_9pt.bdf', ('ZH', 'JA'))]
 
 
 # ---------------------------------------------------------------- BDF
 def parse_bdf(path):
-    """{codigo: (w, h, xoff, yoff, dx, filas)}; filas = lista de enteros (bit alto = izquierda)."""
+    """{code: (w, h, xoff, yoff, dx, rows)}; rows = list of integers (high bit = left)."""
     glyphs = {}
     enc = dx = None
     bbx = None
@@ -69,7 +69,7 @@ def parse_bdf(path):
 
 
 def trim(g):
-    """Recorta filas y columnas vacias (ajustando x/y), como hace bdfconv."""
+    """Trims empty rows and columns (adjusting x/y), as bdfconv does."""
     w, h, xo, yo, dx, filas = g
     pix = [[(filas[r] >> (w - 1 - c)) & 1 for c in range(w)] for r in range(h)]
     ys = [r for r in range(h) if any(pix[r])]
@@ -79,11 +79,11 @@ def trim(g):
     r0, r1, c0, c1 = ys[0], ys[-1], xs[0], xs[-1]
     nw, nh = c1 - c0 + 1, r1 - r0 + 1
     sub = [row[c0:c1 + 1] for row in pix[r0:r1 + 1]]
-    # la fila de abajo del BBX esta en yo; quitar filas por abajo sube el origen
+    # the BBX's bottom row is at yo; removing rows from the bottom raises the origin
     return (nw, nh, xo + c0, yo + (h - 1 - r1), dx, sub)
 
 
-# ---------------------------------------------------------------- codificador U8g2
+# ---------------------------------------------------------------- U8g2 encoder
 class Bits:
     def __init__(self):
         self.out = bytearray()
@@ -91,7 +91,7 @@ class Bits:
         self.n = 0
 
     def put(self, val, cnt):
-        for i in range(cnt):  # del menos significativo al mas
+        for i in range(cnt):  # from least significant to most
             self.acc |= ((val >> i) & 1) << self.n
             self.n += 1
             if self.n == 8:
@@ -118,7 +118,7 @@ def signed_bits(vals):
 
 
 def runs(pix):
-    """Pares (ceros, unos) recorriendo filas de arriba abajo, de izquierda a derecha."""
+    """(zeros, ones) pairs walking rows top to bottom, left to right."""
     flat = [v for row in pix for v in row]
     out, i, n = [], 0, len(flat)
     while i < n:
@@ -133,7 +133,7 @@ def runs(pix):
 
 
 def rle_pairs(pairs, m0, m1):
-    """Parte los tramos demasiado largos para m0/m1 bits."""
+    """Splits the runs that are too long for m0/m1 bits."""
     max0, max1 = (1 << m0) - 1, (1 << m1) - 1
     res = []
     for a, b in pairs:
@@ -163,7 +163,7 @@ def encode_glyph(g, hdr, m0, m1):
             bits.put(a, m0)
             bits.put(b, m1)
             i += 1
-            while i < len(pares) and pares[i] == (a, b):  # repeticion
+            while i < len(pares) and pares[i] == (a, b):  # repetition
                 bits.put(1, 1)
                 i += 1
             bits.put(0, 1)
@@ -171,7 +171,7 @@ def encode_glyph(g, hdr, m0, m1):
 
 
 def build_font(glyphs):
-    """glyphs: {codigo: glifo recortado}. Devuelve los bytes de la fuente."""
+    """glyphs: {code: trimmed glyph}. Returns the font's bytes."""
     codes = sorted(glyphs)
     gs = [glyphs[c] for c in codes]
     hdr = {
@@ -205,7 +205,7 @@ def build_font(glyphs):
         pos_a = len(low)
     low += b'\x00\x00'
 
-    # glifos unicode en grupos, con su tabla de busqueda
+    # unicode glyphs in groups, with their lookup table
     uni = [c for c in codes if c >= 256]
     grupos, actual = [], []
     for c in uni:
@@ -244,9 +244,9 @@ def build_font(glyphs):
     return head + bytes(low) + uni_blob
 
 
-# ---------------------------------------------------------------- decodificador (para comprobar)
+# ---------------------------------------------------------------- decoder (for checking)
 def decode_font(font, code):
-    """Como Arduino_GFX: (w, h, x, y, dx, pixeles) del glifo, o None."""
+    """Like Arduino_GFX: the glyph's (w, h, x, y, dx, pixels), or None."""
     m0, m1, bw, bh, bx, by, bd = font[2], font[3], font[4], font[5], font[6], font[7], font[8]
     word = lambda p: (font[p] << 8) | font[p + 1]  # noqa: E731
     base = 23
@@ -318,9 +318,9 @@ def decode_font(font, code):
     return (w, h, x, y, dx, pix)
 
 
-# ---------------------------------------------------------------- caracteres usados
+# ---------------------------------------------------------------- characters used
 def used_chars(langs=('ZH', 'JA', 'KO')):
-    """Caracteres no ASCII que pintan esos idiomas (por defecto, los tres CJK)."""
+    """Non-ASCII characters those languages paint (by default, the three CJK ones)."""
     import test_i18n_formats as fmt
     from dex_names import LOCAL_NAMES
 
@@ -329,14 +329,14 @@ def used_chars(langs=('ZH', 'JA', 'KO')):
     textos = []
     for tabla in ('STRINGS', 'MED_NAME', 'MED_LBL', 'MED_DSC'):
         filas = fmt.extract_table(src, tabla, len(fmt.LANGS))
-        for lang in langs:  # nullptr: sale el ingles, que es ASCII
+        for lang in langs:  # nullptr: English is used, which is ASCII
             textos += [lit[1:-1] for lit in filas[fmt.LANGS.index(lang)] if lit]
     textos += [n[lg.lower()] for n in LOCAL_NAMES.values() for lg in langs if lg.lower() in n]
-    gyms = os.path.join(ROOT, 'gyms.h')  # lideres, ciudades y medallas (tools/gen_gyms.py)
+    gyms = os.path.join(ROOT, 'gyms.h')  # leaders, cities and badges (tools/gen_gyms.py)
     if os.path.exists(gyms):
         with open(gyms, encoding='utf-8') as fh:
             src = fh.read()
-        for lang in langs:  # una tabla por idioma (GYM_NAMES_ZH...); sin ella, todo en ingles
+        for lang in langs:  # one table per language (GYM_NAMES_ZH...); without it, all in English
             m = re.search(r'\bGYM_NAMES_' + lang + r'\b[^{]*\{(.*?)\n\};', src, re.S)
             if m:
                 textos += re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
@@ -349,18 +349,18 @@ def main():
     bdf_dir = sys.argv[1]
     usados = used_chars()
     salida = ['#pragma once', '#include <stdint.h>', '',
-              '// GENERADO por tools/make_zh_font.py desde las WenQuanYi bitmap de U8g2 - no editar.',
-              f'// {len(usados)} caracteres no ASCII (lista en tools/zh_font_chars.txt) + ASCII 32-126.',
-              '// La de 12 px no lleva hangul (su BDF no lo tiene): el coreano solo usa la de 16.', '']
+              '// GENERATED by tools/make_zh_font.py from U8g2\'s WenQuanYi bitmaps - do not edit.',
+              f'// {len(usados)} non-ASCII characters (list in tools/zh_font_chars.txt) + ASCII 32-126.',
+              '// The 12 px one carries no hangul (its BDF doesn\'t have it): Korean only uses the 16 one.', '']
     for nombre, bdf, langs in FONTS:
         codes = list(range(32, 127)) + used_chars(langs)
         todos = parse_bdf(os.path.join(bdf_dir, bdf))
         faltan = [chr(c) for c in codes if c not in todos]
         if faltan:
-            sys.exit(f'{bdf}: no tiene {"".join(faltan)}')
+            sys.exit(f'{bdf}: missing {"".join(faltan)}')
         sel = {c: trim(todos[c]) for c in codes}
         font = build_font(sel)
-        for c in codes:  # cada glifo se lee tal cual se escribio
+        for c in codes:  # each glyph is read back exactly as it was written
             assert decode_font(font, c) == sel[c], (bdf, chr(c))
         salida.append(f'// {bdf}: {len(font)} bytes')
         salida.append(f'static const uint8_t {nombre}[{len(font)}] = {{')
@@ -373,7 +373,7 @@ def main():
         fh.write('\n'.join(salida))
     with open(os.path.join(HERE, 'zh_font_chars.txt'), 'w', encoding='utf-8') as fh:
         fh.write(''.join(chr(c) for c in usados) + '\n')
-    print(f'{len(usados)} caracteres')
+    print(f'{len(usados)} characters')
 
 
 if __name__ == '__main__':

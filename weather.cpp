@@ -5,13 +5,13 @@
 
 uint8_t wxFromWmo(int c) {
   if (c < 0) return WX_UNKNOWN;
-  if (c <= 1) return WX_CLEAR;                       // despejado / casi
-  if (c <= 3) return WX_CLOUDY;                      // nubes, cubierto
+  if (c <= 1) return WX_CLEAR;                       // clear / nearly
+  if (c <= 3) return WX_CLOUDY;                      // clouds, overcast
   if (c == 45 || c == 48) return WX_FOG;
-  if (c >= 51 && c <= 67) return WX_RAIN;            // llovizna, lluvia, helada
+  if (c >= 51 && c <= 67) return WX_RAIN;            // drizzle, rain, freezing
   if (c >= 71 && c <= 77) return WX_SNOW;
-  if (c >= 80 && c <= 82) return WX_RAIN;            // chubascos
-  if (c == 85 || c == 86) return WX_SNOW;            // chubascos de nieve
+  if (c >= 80 && c <= 82) return WX_RAIN;            // showers
+  if (c == 85 || c == 86) return WX_SNOW;            // snow showers
   if (c >= 95 && c <= 99) return WX_STORM;
   return WX_UNKNOWN;
 }
@@ -31,7 +31,7 @@ bool weatherParse(JsonVariantConst doc, Weather &w) {
   w.kind = wxFromWmo(cur["weather_code"] | -1);
   float t = cur["temperature_2m"] | 0.0f;
   w.tempC = (int8_t)(t < 0 ? t - 0.5f : t + 0.5f);
-  float f = t * 1.8f + 32.0f;  // desde los decimales: redondear dos veces podia fallar un grado
+  float f = t * 1.8f + 32.0f;  // from the decimals: rounding twice could be off by a degree
   w.tempF = (int16_t)(f < 0 ? f - 0.5f : f + 0.5f);
   w.sunriseMin = wxMinuteOf(doc["daily"]["sunrise"][0] | (const char *)nullptr);
   w.sunsetMin = wxMinuteOf(doc["daily"]["sunset"][0] | (const char *)nullptr);
@@ -51,7 +51,7 @@ uint8_t dayPhase(int m, int rise, int set) {
   return PH_DAY;
 }
 
-// "nombre, region, pais" (sin repetir la region si se llama igual que la ciudad)
+// "name, region, country" (without repeating the region if it has the same name as the city)
 static bool placeFrom(const char *nombre, const char *region, const char *pais, JsonVariantConst lat,
                       JsonVariantConst lon, const char *tz, Place &p) {
   if (!nombre || !*nombre || !tz || !lat.is<float>() || !lon.is<float>()) return false;
@@ -106,7 +106,7 @@ void urlEncode(const char *s, char *out, size_t cap) {
     if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || strchr("-_.~", c)) {
       out[n++] = (char)c;
     } else {
-      if (n + 4 > cap) break;  // no se corta un %XX a medias
+      if (n + 4 > cap) break;  // a %XX isn't cut in half
       out[n++] = '%';
       out[n++] = HEX_[c >> 4];
       out[n++] = HEX_[c & 15];

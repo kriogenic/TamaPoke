@@ -11,10 +11,11 @@
 #include <esp_sntp.h>
 #include "walltime.h"
 #include "config.h"
-#include "i18n.h"  // gLang: la pagina del portal sale en el idioma de la placa
+#include "i18n.h"  // gLang: the portal page comes out in the board's language
 #include "wifipick.h"
-#include "phonesteps.h"  // pasos del movil (servidor en la red de casa)
-#include "mailbox.h"     // correo con amigos lejos
+#include "phonesteps.h"  // phone steps (server on the home network)
+#include "mailbox.h"     // mail with faraway friends
+#include "pgp.h"         // Pokemon GO Plus: catch, spin and device are set here
 #include <mbedtls/platform.h>
 #include <esp_heap_caps.h>
 
@@ -23,11 +24,11 @@ static DNSServer *dns = nullptr;
 static bool guardado = false;
 static uint32_t portalHasta = 0;
 static volatile bool portalOn = false;
-static volatile bool linkOn = false;  // la pagina "见面" tiene la radio (link.cpp)
-#define PORTAL_MS (5UL * 60 * 1000)  // el punto de acceso se cierra solo a los 5 min
+static volatile bool linkOn = false;  // the Meet page has the radio (link.cpp)
+#define PORTAL_MS (5UL * 60 * 1000)  // the access point closes itself after 5 min
 
-// la radio es de uno solo: la tarea de red, la sincronizacion del ajedrez y el
-// portal se turnan con este cerrojo
+// the radio belongs to one at a time: the network task, the chess sync and the
+// portal take turns with this lock
 static SemaphoreHandle_t netMx = nullptr;
 static void netLock() { if (netMx) xSemaphoreTake(netMx, portMAX_DELAY); }
 static void netUnlock() { if (netMx) xSemaphoreGive(netMx); }
@@ -40,8 +41,8 @@ static String credGet(const char *key) {
   return s;
 }
 
-// hasta tres redes; la primera con las claves de siempre ("ssid"/"pass"). Los
-// campos del formulario se llaman igual que las claves.
+// up to three networks; the first with the usual keys ("ssid"/"pass"). The
+// form fields are named the same as the keys.
 static const char *const KEY_SSID[WIFI_SLOTS] = { "ssid", "ssid2", "ssid3" };
 static const char *const KEY_PASS[WIFI_SLOTS] = { "pass", "pass2", "pass3" };
 
@@ -52,10 +53,10 @@ bool wifiHasCreds() {
 }
 bool mcpConfigured() { return credGet("mcp").length() > 0; }
 
-// el lugar (NVS "place"): q = la ciudad como se escribio en el portal, hasta que se busca; name,
-// lat, lon y tz (IANA) = lo encontrado; auto = como: 0 escrito, 1 por la conexion, 2 la ciudad
-// de la zona del movil; ptz = la zona del movil; off = el desfase de la ultima vez que llego el
-// tiempo. Sin nada, el de config.h (WX_*, TZ_STD_OFFSET_H...)
+// the location (NVS "place"): q = the city as typed in the portal, until it's looked up; name,
+// lat, lon and tz (IANA) = what was found; auto = how: 0 typed, 1 from the connection, 2 the city
+// of the phone's zone; ptz = the phone's zone; off = the offset from the last time the
+// weather arrived. With nothing, config.h's (WX_*, TZ_STD_OFFSET_H...)
 static String lugarGet(const char *key) {
   Preferences p;
   p.begin("place", true);
@@ -77,18 +78,19 @@ static String htmlEsc(const String &s) {
   return o;
 }
 
-// ---------- pagina de configuracion ----------
+// ---------- setup page ----------
 
-// La pagina sale en el idioma de la placa (el que se esta leyendo al abrir el
-// portal). No va en i18n.cpp: la pinta el navegador del movil, y los textos
-// chinos de i18n.cpp acaban en la fuente del firmware. Manda tambien la zona
-// horaria del movil (ptz, la de sus ajustes: no hace falta red), para el reloj
-// de las placas sin lugar propio (buscarPorRed).
+// The page comes out in the board's language (the one being read when the
+// portal opens). It isn't in i18n.cpp: the phone's browser draws it, and the
+// Chinese text in i18n.cpp ends up in the firmware font. It also sends the phone's
+// time zone (ptz, from its settings: no network needed), for the clock
+// of boards without a location of their own (buscarPorRed).
 static const char PAGINA_EN[] PROGMEM = R"(<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>TamaPoke</title>
 <style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
+select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
 button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>Your Wi-Fi: the board uses it to sync chess.com points every night and to
 get the weather.</p>
@@ -115,6 +117,11 @@ username) only records your current results; earlier games don't pay.</small><br
 <small>For a faster game: the next region opens once 10 Pokémon of a region are registered,
 instead of every common and rare one. If you turn it off later, regions already open stay
 open.</small><br><br>
+<p><b>Pokémon GO Plus</b></p>{D}
+<label><input type="checkbox" name="pgc" value="1"{C}>Catch Pokémon</label><br>
+<label><input type="checkbox" name="pgs" value="1"{S}>Spin PokéStops</label><br>
+<small>What the GO Plus does on its own while it's on (switch it on from the GO PLUS page). The
+device list comes from secrets.csv on the SD card.</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan voice control (optional)</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>Only if you have a Stack-chan or another xiaozhi voice assistant: paste the MCP endpoint
@@ -130,6 +137,7 @@ static const char PAGINA_ZH[] PROGMEM = R"(<!doctype html><html><head><meta char
 <style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
+select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
 button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>填 Wi-Fi，用来每晚同步 chess.com 的积分和更新天气。</p>
 <form method="post" action="/save"><datalist id="redes">{L}</datalist><p><b>Wi-Fi 1</b>{1}</p>
@@ -147,6 +155,10 @@ button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><b
 <small>用来把 chess.com 上的对局换成积分。第一次同步（或换了用户名后）只记录当前成绩，不补发以前的分。</small><br><br>
 <label><input type="checkbox" name="easy" value="1"{E}>轻松地区</label><br>
 <small>想玩得快一点：一个地区登记 10 只宝可梦，下一个地区就开放，不用把普通和稀有的都登记齐。之后再取消，已经开放的地区也不会关上。</small><br><br>
+<p><b>Pokémon GO Plus</b></p>{D}
+<label><input type="checkbox" name="pgc" value="1"{C}>自动捕捉宝可梦</label><br>
+<label><input type="checkbox" name="pgs" value="1"{S}>自动转动补给站</label><br>
+<small>GO Plus 打开时自己做的事（在 GO PLUS 页面打开它）。设备列表来自 SD 卡上的 secrets.csv。</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan 语音控制（可选）</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>只有 Stack-chan 或其他小智语音设备才需要：把它 App 里 MCP 页面的接入点地址粘贴到这里。没有就留空。</small><br><br>
@@ -155,7 +167,7 @@ button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><b
 <script>try{document.getElementById("ptz").value=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}</script>
 </body></html>)";
 
-// respuestas de /save, en el orden de Lang (EN, ZH); los demas, nullptr: sale el ingles
+// /save responses, in Lang order (EN, ZH); the others, nullptr: English is used
 static const char *const MSG_CHESS[LANG_COUNT] = {
   "<meta charset=utf-8><p>A chess.com username has only letters, numbers, _ and - (3 to 25 of them). "
   "Please go back and fix it.</p>",
@@ -171,12 +183,12 @@ static const char *const MSG_SAVED[LANG_COUNT] = {
 };
 static const char *msgLang(const char *const *m) { return m[gLang] ? m[gLang] : m[LANG_EN]; }
 
-// regiones faciles (issue #13): la casilla sale como la tiene el juego y queda como la dejen
+// easy regions (issue #13): the checkbox shows as the game has it and stays as they leave it
 static bool easyPortal = false;
 
-// la pagina con cada red marcada si ya hay una guardada (sin decir cual)
-// las redes que se ven, para la lista del portal: <option> ya escapadas (un nombre de red lo pone
-// cualquiera); las llena escanearCerca() al abrir el portal
+// the page with each network marked if one is already saved (without saying which)
+// the visible networks, for the portal's list: <option>s already escaped (anyone can set a network
+// name); scanearCerca() fills them when opening the portal
 static String redesCerca;
 
 static void paginaPortal() {
@@ -203,6 +215,22 @@ static void paginaPortal() {
   }
   page.replace("{P}", lugar);
   page.replace("{E}", easyPortal ? " checked" : "");
+  // Pokemon GO Plus: the devices in secrets.csv (read from the SD now; names are the user's, so escaped)
+  String dev;
+  int n = pgpDeviceCount();
+  if (n > 0) {
+    dev = zh ? "<label>设备</label><select name=\"pgd\">" : "<label>Device</label><select name=\"pgd\">";
+    for (int i = 0; i < n; i++) {
+      dev += "<option value=\"" + String(i) + "\"" + (i == pgpDevice() ? " selected>" : ">");
+      dev += htmlEsc(pgpDeviceName(i)) + " (" + pgpDeviceAdvName(i) + ")</option>";
+    }
+    dev += "</select>";
+  } else {
+    dev = zh ? "<small>SD 卡上没有 secrets.csv。</small><br>" : "<small>No secrets.csv on the SD card.</small><br>";
+  }
+  page.replace("{D}", dev);
+  page.replace("{C}", pgpAutoCatch() ? " checked" : "");
+  page.replace("{S}", pgpAutoSpin() ? " checked" : "");
   page.replace("{L}", redesCerca);
   server->send(200, "text/html; charset=utf-8", page);
 }
@@ -220,15 +248,15 @@ static void paginaGuardado() {
   String ptz = server->arg("ptz");
   mcp.trim();
   chess.trim();
-  city.replace("，", ",");  // la coma china: el geocodificador solo entiende la normal
+  city.replace("，", ",");  // the Chinese comma: the geocoder only understands the normal one
   city.trim();
   char usuario[CHESS_USER_MAX + 1] = "";
   if (chess.length() && chess != "-" && !chessNormUser(chess.c_str(), usuario, sizeof(usuario))) {
     server->send(400, "text/html; charset=utf-8", msgLang(MSG_CHESS));
     return;
   }
-  // como quedan las redes: "-" la borra, un nombre la pone, vacio la deja como estaba;
-  // tiene que quedar al menos una
+  // how the networks end up: "-" deletes it, a name sets it, empty leaves it as it was;
+  // at least one has to remain
   bool quedaRed = false, mal = false;
   for (uint8_t i = 0; i < WIFI_SLOTS; i++) {
     if (ssid[i].length() > 32 || pass[i].length() > 64) mal = true;
@@ -253,31 +281,40 @@ static void paginaGuardado() {
   if (mcp == "-") p.remove("mcp");
   else if (mcp.length()) p.putString("mcp", mcp);
   p.end();
-  if (chess == "-") chessSaveUser("");  // vuelve a valer la de config_private.h (si la hay)
+  if (chess == "-") chessSaveUser("");  // config_private.h's applies again (if there is one)
   else if (usuario[0]) chessSaveUser(usuario);
   if (city.length()) {
     p.begin("place", false);
-    if (city == "-") {  // vuelve el lugar de config.h
+    if (city == "-") {  // back to config.h's location
       p.clear();
       wallClearCityOffset();
     } else {
-      p.putString("q", city);  // se busca al conectar (buscarLugar)
+      p.putString("q", city);  // looked up when connecting (buscarLugar)
     }
     p.end();
   }
 #if WX_DEFAULT_PLACE
-  if (zoneOk(ptz.c_str())) {  // la del movil: la hora de las placas sin lugar propio
+  if (zoneOk(ptz.c_str())) {  // the phone's: the time for boards without a location of their own
     p.begin("place", false);
     if (p.getString("ptz", "") != ptz) p.putString("ptz", ptz);
     p.end();
   }
 #endif
-  easyPortal = server->arg("easy") == "1";  // la casilla: sin marcar no llega
+  easyPortal = server->arg("easy") == "1";  // the checkbox: unticked it doesn't arrive
+  if (server->hasArg("pg")) {  // the GO Plus section was on the form (an old page without it changes nothing)
+    bool c = server->arg("pgc") == "1", s = server->arg("pgs") == "1";
+    if (c != pgpAutoCatch()) pgpSetAutoCatch(c);
+    if (s != pgpAutoSpin()) pgpSetAutoSpin(s);
+    if (server->hasArg("pgd")) {
+      int d = server->arg("pgd").toInt();
+      if (d >= 0 && d < PGP_MAX_DEVICES) pgpSetDevice(d);  // restarts the radio if it's on and changed
+    }
+  }
   server->send(200, "text/html; charset=utf-8", msgLang(MSG_SAVED));
   guardado = true;
 }
 
-// Se escanea antes de abrir el punto de acceso: despues, un barrido cortaria al movil
+// Scan before opening the access point: afterwards, a sweep would cut off the phone
 static void escanearCerca() {
   redesCerca = "";
   WiFi.mode(WIFI_STA);
@@ -295,7 +332,7 @@ static void escanearCerca() {
     uint8_t orden[20];
     uint8_t m = wifiNearby(vistas, rssi, n, orden, sizeof(orden));
     for (uint8_t k = 0; k < m; k++) redesCerca += "<option value=\"" + htmlEsc(nombre[orden[k]]) + "\">";
-    Serial.printf("portal: %u redes cerca\n", m);
+    Serial.printf("portal: %u networks nearby\n", m);
   }
   WiFi.scanDelete();
   WiFi.mode(WIFI_OFF);
@@ -312,10 +349,10 @@ static void mcpStop();
 
 void wifiPortalStart(bool easyRegions) {
   easyPortal = easyRegions;
-  netLock();  // espera a que la tarea de red suelte la radio
+  netLock();  // waits for the network task to let go of the radio
   portalOn = true;
   mcpStop();
-  phoneStepsStop();  // el portal usa el puerto 80
+  phoneStepsStop();  // the portal uses port 80
   WiFi.disconnect(true);
   netUnlock();
   portalCleanup();
@@ -323,7 +360,7 @@ void wifiPortalStart(bool easyRegions) {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(WIFI_AP_NAME);
   dns = new DNSServer();
-  dns->start(53, "*", WiFi.softAPIP());  // cualquier dominio -> la pagina (portal cautivo)
+  dns->start(53, "*", WiFi.softAPIP());  // any domain -> the page (captive portal)
   server = new WebServer(80);
   server->on("/save", HTTP_POST, paginaGuardado);
   server->onNotFound(paginaPortal);
@@ -343,20 +380,20 @@ bool wifiPortalLoop() {
   return guardado;
 }
 
-static volatile bool wxNow = true;  // pedir el tiempo en la proxima vuelta
+static volatile bool wxNow = true;  // ask for the weather on the next pass
 
-static volatile bool redBuscada = false;  // ya se miro donde esta la conexion (buscarPorRed)
+static volatile bool redBuscada = false;  // already checked where the connection is (buscarPorRed)
 
 void wifiPortalStop() {
   portalCleanup();
   portalOn = false;
-  wxNow = true;  // red nueva (o la misma): tiempo al momento
-  redBuscada = false;  // y, sin lugar propio, donde esta esa red (buscarPorRed)
+  wxNow = true;  // new network (or the same one): weather right away
+  redBuscada = false;  // and, without a location of its own, where that network is (buscarPorRed)
 }
 
-// la pagina "见面" (ESP-NOW, link.cpp) necesita la radio en un canal fijo: como el portal,
-// se para lo de casa (Stack-chan, el servidor del movil) y se desconecta. La tarea de red no
-// vuelve a conectar hasta netRadioGive
+// the Meet page (ESP-NOW, link.cpp) needs the radio on a fixed channel: like the portal,
+// the home stuff (Stack-chan, the phone server) stops and it disconnects. The network task doesn't
+// reconnect until netRadioGive
 void netRadioTake() {
   netLock();
   linkOn = true;
@@ -366,32 +403,32 @@ void netRadioTake() {
   netUnlock();
 }
 
-void netRadioGive() { linkOn = false; }  // link.cpp ya apago el Wi-Fi: la tarea vuelve a conectar sola
+void netRadioGive() { linkOn = false; }  // link.cpp already turned off Wi-Fi: the task reconnects by itself
 
-// El bucle principal va a dormir la CPU (light sleep). El wifi no lo aguanta: la radio se queda sin
-// reloj en mitad de una conexion y los plazos de la red dejan de correr. Solo se duerme con la radio
-// apagada, y con el cerrojo cogido para que la tarea de red no la encienda mientras tanto.
+// The main loop is about to sleep the CPU (light sleep). Wi-Fi can't take it: the radio is left without a
+// clock in the middle of a connection and the network timeouts stop running. It only sleeps with the radio
+// off, and with the lock held so the network task doesn't turn it on meanwhile.
 bool netSleepTake() {
-  if (netMx && xSemaphoreTake(netMx, 0) != pdTRUE) return false;  // alguien esta con la radio
+  if (netMx && xSemaphoreTake(netMx, 0) != pdTRUE) return false;  // someone has the radio
   if (WiFi.getMode() == WIFI_OFF) return true;
   netUnlock();
   return false;
 }
 void netSleepGive() { netUnlock(); }
 
-// ---------- conexion ----------
+// ---------- connection ----------
 
 static volatile bool usbPower = false;
 void netSetUsb(bool usb) { usbPower = usb; }
-static volatile bool awakeOnline = false;  // con bateria: la placa esta despierta (power.h netStayOnline)
+static volatile bool awakeOnline = false;  // on battery: the board is awake (power.h netStayOnline)
 void netSetAwake(bool awake) { awakeOnline = awake; }
 bool netRadioOn() { return WiFi.getMode() != WIFI_OFF; }
-// con USB la radio se queda encendida: Stack-chan (si hay punto MCP) puede hablar en
-// cualquier momento y el movil puede mandar los pasos; con bateria solo se conecta un momento
-// conectada y escuchando (el movil, Stack-chan): con USB, o con bateria mientras la placa esta despierta
+// with USB the radio stays on: Stack-chan (if there's an MCP endpoint) can talk at
+// any moment and the phone can send the steps; on battery it only connects for a moment
+// connected and listening (the phone, Stack-chan): with USB, or on battery while the board is awake
 static bool keepOnline() { return usbPower || awakeOnline; }
 
-static int8_t redBuena = -1;  // hueco de la ultima red con la que se conecto (en RAM)
+static int8_t redBuena = -1;  // slot of the last network it connected to (in RAM)
 
 static bool probarRed(const String &ssid, const String &pass, uint32_t ms) {
   WiFi.begin(ssid.c_str(), pass.c_str());
@@ -415,12 +452,12 @@ static bool conectar() {
   }
   if (!guardadas) return false;
   WiFi.mode(WIFI_STA);
-  if (guardadas == 1) {  // una sola: como siempre, sin escanear (vale tambien para una red oculta)
+  if (guardadas == 1) {  // only one: as always, without scanning (also works for a hidden network)
     if (!probarRed(ssid[unica], pass[unica], 15000)) return false;
     redBuena = (int8_t)unica;
     return true;
   }
-  // varias: se escanea (unos 2-3 s) y se prueban las que se ven, de mas a menos senal
+  // several: scan (about 2-3 s) and try the visible ones, from strongest to weakest signal
   int16_t n = WiFi.scanNetworks();
   if (n < 0) n = 0;
   if (n > 32) n = 32;
@@ -433,15 +470,15 @@ static bool conectar() {
     rssi[j] = (int16_t)WiFi.RSSI(j);
   }
   WiFi.scanDelete();
-  // que redes guardadas se ven y con cuanta senal (sin nombres en el registro)
-  Serial.printf("wifi: escaneo %d redes;", n);
+  // which saved networks are visible and how strong (no names in the log)
+  Serial.printf("wifi: scan %d networks;", n);
   for (uint8_t i = 0; i < WIFI_SLOTS; i++) {
     if (!ssid[i].length()) continue;
     int16_t mejor = INT16_MIN;
     for (int16_t j = 0; j < n; j++)
       if (vistas[j] == ssid[i] && rssi[j] > mejor) mejor = rssi[j];
-    if (mejor == INT16_MIN) Serial.printf(" red %u no se ve;", i + 1);
-    else Serial.printf(" red %u %d dBm;", i + 1, mejor);
+    if (mejor == INT16_MIN) Serial.printf(" network %u not visible;", i + 1);
+    else Serial.printf(" network %u %d dBm;", i + 1, mejor);
   }
   Serial.println();
   const char *saved[WIFI_SLOTS];
@@ -451,7 +488,7 @@ static bool conectar() {
   for (uint8_t k = 0; k < m; k++) {
     if (probarRed(ssid[orden[k]], pass[orden[k]], 12000)) {
       redBuena = (int8_t)orden[k];
-      Serial.printf("wifi: conectado (red %u de %u)\n", orden[k] + 1, guardadas);  // sin nombres
+      Serial.printf("wifi: connected (network %u of %u)\n", orden[k] + 1, guardadas);  // no names
       return true;
     }
   }
@@ -464,27 +501,27 @@ static void desconectarSiSobra() {
   WiFi.mode(WIFI_OFF);
 }
 
-// hora real por NTP. Devuelve el UTC y deja el RTC en hora local (el firmware
-// guarda la hora local "de pared" como epoch, ver rtcbat.cpp)
+// real time over NTP. Returns UTC and leaves the RTC on local time (the firmware
+// stores local "wall" time as an epoch, see rtcbat.cpp)
 static time_t ponerEnHora() {
-  configTzTime("UTC0", "pool.ntp.org", "time.google.com");  // TZ sigue en UTC (rtcbat.cpp cuenta con ello)
+  configTzTime("UTC0", "pool.ntp.org", "time.google.com");  // TZ stays UTC (rtcbat.cpp relies on it)
   time_t utc = 0;
   for (int i = 0; i < 100 && (utc = time(nullptr)) < 1700000000; i++) delay(100);
   if (utc < 1700000000) return 0;
-  rtcSetEpoch(wallFromUtc((uint32_t)utc));  // con el desfase de la ciudad o la zona de config.h (walltime.cpp)
+  rtcSetEpoch(wallFromUtc((uint32_t)utc));  // with the city's offset or config.h's zone (walltime.cpp)
   return utc;
 }
 
 static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro) {
   WiFiClientSecure cliente;
-  cliente.setInsecure();  // datos publicos y de solo lectura
+  cliente.setInsecure();  // public, read-only data
   HTTPClient http;
-  http.useHTTP10(true);   // sin "chunked": ArduinoJson lee directo del flujo
-  // chess.com pide que el user-agent diga como contactar con quien lo hizo (API publica, desde 2023)
-  http.setUserAgent("TamaPoke/2026.11 (+https://github.com/Mu-Muu/TamaPoke)");
+  http.useHTTP10(true);   // no "chunked": ArduinoJson reads straight from the stream
+  // chess.com asks for the user-agent to say how to contact whoever made it (public API, since 2023)
+  http.setUserAgent("TamaPoke/2026.11 (+https://github.com/kriogenic/TamaPoke)");
   if (!http.begin(cliente, url)) return false;
-  // en el registro solo el servidor: ni la consulta (la ciudad, las coordenadas) ni la ruta (la de
-  // chess.com lleva el usuario)
+  // only the server goes in the log: neither the query (the city, the coordinates) nor the path (chess.com's
+  // carries the username)
   int h0 = url.indexOf("://");
   h0 = h0 < 0 ? 0 : h0 + 3;
   int h1 = url.indexOf('/', h0), q = url.indexOf('?', h0);
@@ -493,15 +530,15 @@ static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro
   int code = http.GET();
   bool ok = false;
   if (code == 200) {
-    // Se baja entero a PSRAM y luego se analiza: leyendo directo del flujo TLS,
-    // ArduinoJson veia el final antes de tiempo (IncompleteInput) en cuanto
-    // el trozo siguiente tardaba en llegar.
-    int len = http.getSize();  // -1 si el servidor no manda Content-Length
+    // It's downloaded whole into PSRAM and then parsed: reading straight from the TLS stream,
+    // ArduinoJson saw the end too early (IncompleteInput) as soon as
+    // the next chunk was slow to arrive.
+    int len = http.getSize();  // -1 if the server doesn't send Content-Length
     size_t cap = len > 0 ? (size_t)len : 600000;
     char *buf = (char *)ps_malloc(cap + 1);
     size_t n = 0;
     if (buf) {
-      WiFiClient *st = http.getStreamPtr();  // nulo si ya cerraron sin mandar nada
+      WiFiClient *st = http.getStreamPtr();  // null if they already closed without sending anything
       uint32_t t = millis();
       while (st && (len < 0 || n < (size_t)len) && n < cap && millis() - t < 20000) {
         int a = st->available();
@@ -510,7 +547,7 @@ static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro
           n += r;
           t = millis();
         } else if (a > 0) {
-          delay(5);  // decia que habia algo y no dio nada: sin esto se daba vueltas sin parar
+          delay(5);  // it said there was something and gave nothing: without this it spun endlessly
         } else if (!st->connected()) {
           break;
         } else {
@@ -522,7 +559,7 @@ static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro
           ? deserializeJson(doc, buf, n, DeserializationOption::Filter(*filtro))
           : deserializeJson(doc, buf, n);
       ok = !e;
-      Serial.printf("bajado %u/%d bytes %s%s\n", (unsigned)n, len, sitio.c_str(), e ? " (json mal)" : "");
+      Serial.printf("downloaded %u/%d bytes %s%s\n", (unsigned)n, len, sitio.c_str(), e ? " (bad json)" : "");
       if (e) Serial.printf("json: %s\n", e.c_str());
       free(buf);
     }
@@ -533,7 +570,7 @@ static bool bajarJson(const String &url, JsonDocument &doc, JsonDocument *filtro
   return ok;
 }
 
-// ---------- ajedrez ----------
+// ---------- chess ----------
 
 uint32_t chessSyncDay() {
   Preferences p;
@@ -546,32 +583,32 @@ uint32_t chessSyncDay() {
 static bool chessSyncLocked(Pet &pet, ChessReport &rep) {
   rep = ChessReport();
   char usuario[CHESS_USER_MAX + 1];
-  if (!chessAccount(usuario, sizeof(usuario))) {  // ni en el portal ni en config_private.h
-    Serial.println("sync: sin usuario de chess.com");
+  if (!chessAccount(usuario, sizeof(usuario))) {  // neither in the portal nor in config_private.h
+    Serial.println("sync: no chess.com user");
     return false;
   }
   if (!conectar()) {
-    Serial.println("sync: sin wi-fi");
+    Serial.println("sync: no wi-fi");
     desconectarSiSobra();
     return false;
   }
   time_t utc = ponerEnHora();
   uint32_t pared = rtcEpoch();
-  pet.setClock(pared);  // hora corregida, sin aplicar progresion
+  pet.setClock(pared);  // corrected time, without applying progression
   ChessState st;
   chessLoad(st);
   bool ok = utc != 0;
-  // primera vez (o cuenta nueva): solo se apuntan las marcas y se cuenta desde
-  // la medianoche local de hoy
+  // first time (or new account): only the marks are noted and counting starts from
+  // today's local midnight
   if (ok && chessPrepare(st, usuario, CHESS_USER, (uint32_t)utc - (pared % 86400)))
-    Serial.println("sync: cuenta nueva, se vuelven a tomar las marcas");
+    Serial.println("sync: new account, taking the marks again");
 
   String base = String("https://api.chess.com/pub/player/") + usuario;
   JsonDocument stats;
   ok = ok && bajarJson(base + "/stats", stats, nullptr);
   if (ok) chessScoreStats(stats.as<JsonVariantConst>(), st, rep);
 
-  // archivos mensuales desde el de la marca de agua hasta el actual (UTC)
+  // monthly archives from the watermark's one up to the current one (UTC)
   if (ok) {
     JsonDocument filtro;
     chessArchiveFilter(filtro);
@@ -587,7 +624,7 @@ static bool chessSyncLocked(Pet &pet, ChessReport &rep) {
       JsonDocument mes;
       ok = bajarJson(base + url, mes, &filtro);
       if (ok) chessScoreArchive(mes.as<JsonVariantConst>(), st, rep);
-      if (ok) chessArchiveDone(st, y, m, yFin, mFin);  // mes cerrado: la proxima vez, desde el siguiente
+      if (ok) chessArchiveDone(st, y, m, yFin, mFin);  // closed month: next time, from the following one
       if (++m > 12) { m = 1; y++; }
     }
   }
@@ -597,12 +634,12 @@ static bool chessSyncLocked(Pet &pet, ChessReport &rep) {
   chessCommit(st, rep);
   if (rep.total() > 0) {
     pet.chessPtsTotal += rep.total();
-    pet.earn(rep.total(), PT_CHESS);  // al libro de puntos como ajedrez
+    pet.earn(rep.total(), PT_CHESS);  // into the points book as chess
   }
   pet.chessMedals(rep.wins, rep.newBestRapid || rep.newBestDaily || rep.hundreds ||
                                 rep.newTactics || rep.newRush);
-  // los puntos a la NVS antes que la marca de agua: si se va la luz en medio, como mucho se cuentan
-  // otra vez; al reves (marca guardada, puntos aun sin volcar) se perdian para siempre
+  // the points to NVS before the watermark: if the power goes in between, at most they're counted
+  // again; the other way round (watermark saved, points not yet written) they were lost forever
   pet.flushSave();
   chessSave(st);
   chessSaveReport(rep, pared / 86400);
@@ -610,7 +647,7 @@ static bool chessSyncLocked(Pet &pet, ChessReport &rep) {
   p.begin("chess", false);
   p.putUInt("sday", pared / 86400);
   p.end();
-  Serial.printf("sync: %u partidas, %u victorias, +%ld (records +%ld) -> %ld puntos\n", rep.games,
+  Serial.printf("sync: %u games, %u wins, +%ld (records +%ld) -> %ld points\n", rep.games,
                 rep.wins, (long)rep.total(), (long)rep.bonusPts, (long)pet.points);
   return true;
 }
@@ -622,11 +659,11 @@ bool chessSync(Pet &pet, ChessReport &rep) {
   return ok;
 }
 
-// ---------- hora por NTP (al arrancar y cada hora, junto con el tiempo) ----------
+// ---------- time over NTP (at boot and every hour, together with the weather) ----------
 //
-// Sin tocar TZ (ver walltime.h): solo se apunta la UTC recibida y el bucle
-// principal corrige el reloj (netTimeTake). La sincronizacion del ajedrez pide la
-// hora por su cuenta (ponerEnHora); el aviso de hora sirve para las dos.
+// Without touching TZ (see walltime.h): only the received UTC is noted and the main
+// loop corrects the clock (netTimeTake). The chess sync asks for the
+// time on its own (ponerEnHora); the time notice serves both.
 static portMUX_TYPE ntpMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t ntpUtc = 0, ntpMs = 0, ntpCount = 0;
 static uint32_t ntpTaken = 0;
@@ -639,7 +676,7 @@ static void horaRecibida(struct timeval *tv) {
   portEXIT_CRITICAL(&ntpMux);
 }
 
-// con la red ya conectada: pide la hora y espera la respuesta (hasta 5 s)
+// with the network already connected: asks for the time and waits for the answer (up to 5 s)
 static void pedirHora() {
   sntp_set_time_sync_notification_cb(horaRecibida);
   if (!esp_sntp_enabled()) {
@@ -661,11 +698,11 @@ bool netTimeTake(uint32_t &utc) {
   uint32_t u = ntpUtc, ms = ntpMs;
   portEXIT_CRITICAL(&ntpMux);
   if (!nueva) return false;
-  utc = u + (millis() - ms) / 1000;  // lo que ha pasado desde que llego
+  utc = u + (millis() - ms) / 1000;  // what has passed since it arrived
   return true;
 }
 
-// ---------- tiempo ----------
+// ---------- weather ----------
 
 static portMUX_TYPE wxMux = portMUX_INITIALIZER_UNLOCKED;
 static Weather gWx;
@@ -682,9 +719,9 @@ Weather weatherNow() {
 
 void weatherRefresh() { wxNow = true; }
 
-// la ciudad nueva del portal: se busca y se guarda lo encontrado; su desfase llega con el
-// tiempo, justo despues. Sin red o si el servicio no contesta, se queda pendiente
-static volatile uint8_t lugarAviso = 0;  // para el bucle principal: 1 = puesta, 2 = no se encontro
+// the portal's new city: it's looked up and what's found is saved; its offset arrives with the
+// weather, right after. Without a network or if the service doesn't answer, it stays pending
+static volatile uint8_t lugarAviso = 0;  // for the main loop: 1 = set, 2 = not found
 
 uint8_t netPlaceNews() {
   uint8_t a = lugarAviso;
@@ -692,20 +729,20 @@ uint8_t netPlaceNews() {
   return a;
 }
 
-// lo encontrado (p abierta para escribir); el desfase llega con el tiempo, justo despues
+// what was found (p open for writing); the offset arrives with the weather, right after
 static void guardarLugar(Preferences &p, const Place &pl, uint8_t como) {
   p.putString("name", pl.name);
   p.putString("lat", pl.lat);
   p.putString("lon", pl.lon);
   p.putString("tz", pl.tz);
   p.putUChar("auto", como);
-  p.remove("off");  // el del lugar de antes ya no vale
+  p.remove("off");  // the previous location's no longer applies
   wallClearCityOffset();
 }
 
-// el geocodificador de Open-Meteo: -1 = no contesto, 0 = no hay ese sitio, 1 = encontrado
+// Open-Meteo's geocoder: -1 = didn't answer, 0 = no such place, 1 = found
 static int8_t geocodificar(const char *nombre, Place &pl) {
-  static char enc[560];  // hasta 180 bytes, cada uno como %XX
+  static char enc[560];  // up to 180 bytes, each as %XX
   urlEncode(nombre, enc, sizeof(enc));
   String url = String("https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&language=") +
                (gLang == LANG_ZH ? "zh" : "en") + "&name=" + enc;
@@ -727,15 +764,15 @@ static void buscarLugar() {
   if (ok) guardarLugar(p, pl, 0);
   p.end();
   lugarAviso = ok ? 1 : 2;
-  Serial.printf("lugar: %s\n", ok ? "puesto" : "no encontrado");  // sin el nombre
+  Serial.printf("place: %s\n", ok ? "set" : "not found");  // without the name
 }
 
-// Sin lugar propio en config.h (el instalador web) ni ciudad escrita: el de la conexion a
-// internet, por la IP (ipapi.co: ciudad, coordenadas y zona; ve la IP, como todos los
-// servicios a los que llama la placa). La salida a internet del proveedor puede estar lejos,
-// hasta en otra zona (en la prueba, una hora de menos): si la zona no es la del movil, el
-// tiempo sale de la ciudad que nombra la zona del movil y la hora, de esa zona. Una vez por
-// arranque y otra tras cerrar el portal (puede ser otra red); si falla, con el proximo tiempo
+// No location of its own in config.h (the web installer) and no typed city: the internet
+// connection's, by IP (ipapi.co: city, coordinates and zone; it sees the IP, like every
+// service the board calls). The provider's internet exit may be far away,
+// even in another zone (in testing, one hour off): if the zone isn't the phone's, the
+// weather comes from the city that names the phone's zone and the time, from that zone. Once per
+// boot and again after closing the portal (it may be another network); if it fails, with the next weather
 static void buscarPorRed() {
 #if WX_DEFAULT_PLACE
   if (redBuscada || lugarGet("q").length()) return;
@@ -743,7 +780,7 @@ static void buscarPorRed() {
   p.begin("place", true);
   bool escrita = p.isKey("lat") && p.getUChar("auto", 0) == 0;
   p.end();
-  if (escrita) {  // la ciudad del portal manda
+  if (escrita) {  // the portal's city wins
     redBuscada = true;
     return;
   }
@@ -761,20 +798,20 @@ static void buscarPorRed() {
       hay = true;
       como = 2;
     } else if (hay) {
-      snprintf(pl.tz, sizeof(pl.tz), "%s", ptz.c_str());  // el sitio de la conexion, la hora del movil
+      snprintf(pl.tz, sizeof(pl.tz), "%s", ptz.c_str());  // the connection's place, the phone's time
     }
   }
   if (!hay) {
-    Serial.println("lugar: la conexion no dice donde esta");
+    Serial.println("place: the connection doesn't say where it is");
     return;
   }
   redBuscada = true;
-  if (lugarGet("name") == pl.name && lugarGet("tz") == pl.tz) return;  // el de siempre: se queda su desfase
+  if (lugarGet("name") == pl.name && lugarGet("tz") == pl.tz) return;  // the usual one: its offset stays
   p.begin("place", false);
   guardarLugar(p, pl, como);
   p.end();
   lugarAviso = 1;
-  Serial.printf("lugar: puesto por %s\n", como == 2 ? "la zona del movil" : "la conexion");  // sin el nombre
+  Serial.printf("place: set from %s\n", como == 2 ? "the phone's zone" : "the connection");  // without the name
 #endif
 }
 
@@ -782,43 +819,43 @@ static bool bajarTiempo() {
   String lat = lugarGet("lat"), lon = lugarGet("lon"), tz = lugarGet("tz");
   bool lugar = lat.length() && lon.length() && tz.length();
   String ptz = WX_DEFAULT_PLACE ? lugarGet("ptz") : String();
-  if (!lugar) {  // el de config.h; con la zona del movil, si la hay (la hora, al menos, buena)
+  if (!lugar) {  // config.h's; with the phone's zone, if there is one (the time, at least, right)
     lat = WX_LAT;
     lon = WX_LON;
     tz = ptz.length() ? ptz : String(WX_TZ);
   }
-  bool ciudad = lugar || ptz.length();  // la hora sale del desfase que trae el tiempo
-  tz.replace("/", "%2F");  // WX_TZ ya viene asi
+  bool ciudad = lugar || ptz.length();  // the time comes from the offset the weather brings
+  tz.replace("/", "%2F");  // WX_TZ already comes like this
   String url = String("https://api.open-meteo.com/v1/forecast?latitude=") + lat + "&longitude=" + lon +
                "&current=weather_code,temperature_2m&daily=sunrise,sunset&timezone=" + tz + "&forecast_days=1";
   JsonDocument doc;
   Weather w;
   if (!bajarJson(url, doc, nullptr) || !weatherParse(doc.as<JsonVariantConst>(), w)) return false;
-  if (ciudad && w.utcOffset != INT32_MIN) {  // la hora de la ciudad, con su horario de verano de hoy
+  if (ciudad && w.utcOffset != INT32_MIN) {  // the city's time, with today's daylight saving
     wallSetCityOffset(w.utcOffset);
     Preferences p;
     p.begin("place", false);
-    if (p.getInt("off", INT32_MIN) != w.utcOffset) p.putInt("off", w.utcOffset);  // solo si cambia (flash)
+    if (p.getInt("off", INT32_MIN) != w.utcOffset) p.putInt("off", w.utcOffset);  // only if it changes (flash)
     p.end();
   }
   portENTER_CRITICAL(&wxMux);
   gWx = w;
   gWxMs = millis();
   portEXIT_CRITICAL(&wxMux);
-  Serial.printf("tiempo: %u %dC sol %d-%d\n", w.kind, w.tempC, w.sunriseMin, w.sunsetMin);
+  Serial.printf("weather: %u %dC sun %d-%d\n", w.kind, w.tempC, w.sunriseMin, w.sunsetMin);
   return true;
 }
 
-// ---------- Stack-chan (xiaozhi MCP por WebSocket) ----------
+// ---------- Stack-chan (xiaozhi MCP over WebSocket) ----------
 //
-// El punto de acceso de xiaozhi.me es un WebSocket por el que van mensajes
-// JSON-RPC de MCP, uno por trama de texto. La placa hace de servidor MCP:
-// contesta initialize, tools/list y tools/call (y ping).
+// xiaozhi.me's endpoint is a WebSocket carrying MCP JSON-RPC
+// messages, one per text frame. The board acts as the MCP server:
+// it answers initialize, tools/list and tools/call (and ping).
 
 static WebSocketsClient *ws = nullptr;
 static volatile bool wsUp = false;
 static QueueHandle_t cmdQ = nullptr, resQ = nullptr;
-#define NET_TEXT 800  // respuesta para Stack-chan (en chino: 3 bytes por caracter)
+#define NET_TEXT 800  // answer for Stack-chan (in Chinese: 3 bytes per character)
 struct NetRes {
   uint32_t seq;
   char text[NET_TEXT];
@@ -838,7 +875,7 @@ void netGiveResult(uint32_t seq, const char *text) {
   xQueueOverwrite(resQ, &r);
 }
 
-// la orden se ejecuta en el bucle principal (el que toca la mascota y la pantalla)
+// the command runs in the main loop (the one that touches the pet and the screen)
 static bool ejecutar(uint8_t tool, uint8_t a, uint8_t b, char *out, size_t cap) {
   NetCmd c = { ++cmdSeq, tool, a, b };
   NetRes r;
@@ -862,7 +899,7 @@ static void mcpMensaje(const uint8_t *txt, size_t len) {
   JsonDocument in;
   if (deserializeJson(in, (const char *)txt, len)) return;
   JsonVariantConst id = in["id"];
-  if (id.isNull()) return;  // notificacion (notifications/initialized...): no se contesta
+  if (id.isNull()) return;  // notification (notifications/initialized...): not answered
   const char *method = in["method"] | "";
   JsonDocument out;
   out["jsonrpc"] = "2.0";
@@ -886,7 +923,7 @@ static void mcpMensaje(const uint8_t *txt, size_t len) {
     } else {
       uint8_t a, b;
       stackchanArgs((uint8_t)tool, in["params"]["arguments"], a, b);
-      static char texto[NET_TEXT];  // en la tarea de red, una llamada cada vez
+      static char texto[NET_TEXT];  // in the network task, one call at a time
       bool ok = ejecutar((uint8_t)tool, a, b, texto, sizeof(texto));
       Serial.printf("mcp: %s\n", name);
       JsonObject r = out["result"].to<JsonObject>();
@@ -907,9 +944,9 @@ static void mcpMensaje(const uint8_t *txt, size_t len) {
 static void mcpEvento(WStype_t type, uint8_t *payload, size_t len) {
   if (type == WStype_CONNECTED) {
     wsUp = true;
-    Serial.println("mcp: conectado a xiaozhi");
+    Serial.println("mcp: connected to xiaozhi");
   } else if (type == WStype_DISCONNECTED) {
-    if (wsUp) Serial.println("mcp: desconectado");
+    if (wsUp) Serial.println("mcp: disconnected");
     wsUp = false;
   } else if (type == WStype_TEXT) {
     mcpMensaje(payload, len);
@@ -934,12 +971,12 @@ static bool mcpStart() {
   }
   if (host.length() == 0) return false;
   ws = new WebSocketsClient();
-  if (ssl) ws->beginSSL(host.c_str(), port, path.c_str(), "", "");  // sin huella: setInsecure
+  if (ssl) ws->beginSSL(host.c_str(), port, path.c_str(), "", "");  // no fingerprint: setInsecure
   else ws->begin(host.c_str(), port, path.c_str(), "");
   ws->onEvent(mcpEvento);
   ws->setReconnectInterval(15000);
   ws->enableHeartbeat(30000, 10000, 3);
-  Serial.printf("mcp: conectando a %s\n", host.c_str());  // el token no se imprime
+  Serial.printf("mcp: connecting to %s\n", host.c_str());  // the token isn't printed
   return true;
 }
 
@@ -951,9 +988,9 @@ static void mcpStop() {
   wsUp = false;
 }
 
-// ---------- tarea de red ----------
+// ---------- network task ----------
 
-#define NET_STACK 16384  // bytes: TLS (chess.com, el tiempo, el correo, xiaozhi) va en esta tarea
+#define NET_STACK 16384  // bytes: TLS (chess.com, the weather, the mail, xiaozhi) runs in this task
 static TaskHandle_t netTaskH = nullptr;
 
 static void netTask(void *) {
@@ -964,9 +1001,9 @@ static void netTask(void *) {
       continue;
     }
     netLock();
-    // otra vez, ya con el cerrojo: el portal o "见面" pueden haberlo cogido mientras se esperaba
-    // (miramos los avisos, se pusieron y nos lo soltaron). Sin esto la tarea volvia a conectar a
-    // casa justo cuando ellos acababan de dejar la radio a su gusto
+    // again, now with the lock: the portal or Meet may have taken it while we waited
+    // (we checked the flags, they were set and they released it to us). Without this the task reconnected to
+    // home right when they had just left the radio the way they wanted
     if (portalOn || linkOn) {
       netUnlock();
       vTaskDelay(pdMS_TO_TICKS(2000));
@@ -978,7 +1015,7 @@ static void netTask(void *) {
       if (WiFi.status() != WL_CONNECTED && (int32_t)(now - nextJoin) >= 0) {
         mcpStop();
         phoneStepsStop();
-        if (!conectar()) nextJoin = now + 60000;  // la red no esta: otro intento en 1 min
+        if (!conectar()) nextJoin = now + 60000;  // the network isn't there: another try in 1 min
       }
       if (WiFi.status() == WL_CONNECTED) {
         if (!ws) mcpStart();
@@ -989,13 +1026,13 @@ static void netTask(void *) {
           mailNetSync();
         }
       }
-    } else if (ws || phoneStepsOn() || WiFi.getMode() != WIFI_OFF) {  // sin USB: se apaga la radio (tambien si se quedo encendida sin llegar a conectar)
+    } else if (ws || phoneStepsOn() || WiFi.getMode() != WIFI_OFF) {  // no USB: the radio turns off (also if it stayed on without managing to connect)
       mcpStop();
       phoneStepsStop();
       WiFi.disconnect(true);
       WiFi.mode(WIFI_OFF);
     }
-    // con bateria: de madrugada no (la hora ya se puso a medianoche con el ajedrez)
+    // on battery: not in the small hours (the time was already set at midnight with the chess)
     bool madrugada = false;
     if (!usbPower) {
       time_t u = time(nullptr);
@@ -1012,23 +1049,23 @@ static void netTask(void *) {
     if (wxNow || (int32_t)(now - nextWx) >= 0) {
       wxNow = false;
       bool con = conectar();
-      if (con) buscarLugar();  // ciudad nueva del portal: el tiempo ya sale de ella
-      if (con) buscarPorRed();  // o, sin lugar propio, donde esta la conexion
-      bool ok = con && bajarTiempo();  // antes de la hora: trae el desfase de la ciudad
+      if (con) buscarLugar();  // the portal's new city: the weather already comes from it
+      if (con) buscarPorRed();  // or, without a location of its own, where the connection is
+      bool ok = con && bajarTiempo();  // before the time: brings the city's offset
       if (con) pedirHora();
-      if (con && !keep) mailNetSync();  // con bateria, el correo va con el tiempo (cada 3 h)
+      if (con && !keep) mailNetSync();  // on battery, the mail goes with the weather (every 3 h)
       desconectarSiSobra();
       nextWx = millis() + (ok ? (usbPower ? WX_EVERY_MS : WX_EVERY_BATT_MS) : 15UL * 60 * 1000);
     }
     netUnlock();
-    vTaskDelay(pdMS_TO_TICKS(ws || phoneStepsOn() ? 10 : 2000));  // sin nada que atender no hay prisa
+    vTaskDelay(pdMS_TO_TICKS(ws || phoneStepsOn() ? 10 : 2000));  // with nothing to serve there's no hurry
   }
 }
 
-// Cada sesion TLS (chess.com, el tiempo, el correo, xiaozhi) pide unos 47 KB, y el core
-// precompilado (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC) los saca de la RAM interna: con xiaozhi
-// conectado (USB) y otra descarga a la vez, la interna llego a bajar a 15 KB. Van a la PSRAM,
-// como hace CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC; solo si alli no caben, a la interna.
+// Each TLS session (chess.com, the weather, the mail, xiaozhi) asks for about 47 KB, and the
+// precompiled core (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC) takes them from internal RAM: with xiaozhi
+// connected (USB) and another download at the same time, internal RAM got down to 15 KB. They go to PSRAM,
+// as CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC does; only if they don't fit there, to internal RAM.
 static void *tlsCalloc(size_t n, size_t size) {
   void *p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -1037,14 +1074,14 @@ static void tlsFree(void *p) { heap_caps_free(p); }
 
 void netBegin() {
   if (netMx) return;
-  mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);  // antes de la primera conexion TLS
-  // las credenciales se pasan siempre: que el wifi no las vuelva a escribir en la
-  // NVS en cada intento (con varias redes, cada cambio era una escritura en flash)
+  mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);  // before the first TLS connection
+  // the credentials are always passed: so Wi-Fi doesn't write them to
+  // NVS again on every attempt (with several networks, every change was a flash write)
   WiFi.persistent(false);
-  {  // el lugar del portal (o el de la conexion): su ultimo desfase, hasta que llegue el tiempo
+  {  // the portal's location (or the connection's): its last offset, until the weather arrives
     Preferences p;
     p.begin("place", false);
-#if !WX_DEFAULT_PLACE  // lo que dejo un firmware sin lugar propio: aqui manda el de config.h
+#if !WX_DEFAULT_PLACE  // what a firmware without a location of its own left behind: here config.h's wins
     if (p.getUChar("auto", 0)) p.clear();
     p.remove("ptz");
     if (!p.isKey("lat")) p.remove("off");

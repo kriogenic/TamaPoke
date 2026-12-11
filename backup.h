@@ -1,17 +1,17 @@
 #pragma once
 #include <stdint.h>
 
-// Copia de seguridad de la partida en la SD (/backup.bin): los espacios de la
-// NVS "tamapoke" (mascota, pokedex, puntos, mochila, idioma...), "chess" y
-// "fest". La red y su contraseña ("wifi") NO se copian. Solo hay una: cada copia
-// sustituye a la anterior.
-bool backupSave(uint32_t wallEpoch);   // hora local de la copia
-bool backupInfo(uint32_t &wallEpoch);  // ¿hay copia? y de cuando
-// vuelca la copia en la NVS (borra antes esos espacios). Despues hay que
-// reiniciar sin guardar nada mas (la mascota en RAM es la de antes).
+// Backup of the save on the SD card (/backup.bin): the NVS namespaces
+// "tamapoke" (pet, pokedex, points, bag, language...), "chess" and
+// "fest". The network and its password ("wifi") are NOT copied. There is only one: each backup
+// replaces the previous one.
+bool backupSave(uint32_t wallEpoch);   // local time of the backup
+bool backupInfo(uint32_t &wallEpoch);  // is there a backup? and from when
+// writes the backup into NVS (clears those namespaces first). Afterwards the board must
+// reboot without saving anything else (the pet in RAM is the old one).
 bool backupRestore();
 
-// el compañero que habia cuando se hizo la copia, como ficha de la granja (sin tocar la
-// partida actual): para recuperar a uno que se fue (despedida sin querer). now: hora local
+// the companion there was when the backup was made, as a farm card (without touching the
+// current save): to recover one that left (an accidental farewell). now: local time
 struct PetRec;
 bool backupPetRec(PetRec &r, uint32_t now);

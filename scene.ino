@@ -1,12 +1,12 @@
-// Escena de fondo (bioma, cielo, tiempo, estaciones), reloj de espera,
-// bocadillos, visitas de la granja, complementos y fiestas.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Background scene (biome, sky, weather, seasons), standby clock,
+// speech bubbles, farm visits, accessories and holidays.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 // ---------- render ----------
 
 uint16_t inkColor() { return gNight ? UI_INK_NIGHT : UI_INK; }
 
-// ---------- escena de fondo: bioma del tipo + hora real del RTC ----------
+// ---------- background scene: the type's biome + real RTC time ----------
 
 
 uint16_t lerp565(uint16_t a, uint16_t b, int i, int n) {
@@ -17,20 +17,20 @@ uint16_t lerp565(uint16_t a, uint16_t b, int i, int n) {
                     (((ag + (bg - ag) * i / n) << 5)) | (ab + (bb - ab) * i / n));
 }
 
-// hora del dia 0-23 (de la hora real cacheada cada 30s; 13 si no hay reloj)
+// hour of the day 0-23 (from the real time cached every 30s; 13 if there's no clock)
 int sceneHour() {
   uint32_t e = pet.lastSeenEpoch;
   return e ? (int)((e / 3600) % 24) : 13;
 }
 
-// suelo de cada bioma de dia (de noche se mezcla hacia el azul nocturno)
+// ground of each biome by day (at night it blends towards the night blue)
 static const uint16_t BIOME_SOIL[6] = {
-  C565(0x7e, 0xc0, 0x7f),  // 0 pradera
-  C565(0xdc, 0xca, 0x94),  // 1 playa (arena)
-  C565(0x4f, 0x8a, 0x55),  // 2 bosque
-  C565(0x8a, 0x55, 0x44),  // 3 volcan
-  C565(0xa8, 0x90, 0x6a),  // 4 montana
-  C565(0xe6, 0xee, 0xf5),  // 5 nieve
+  C565(0x7e, 0xc0, 0x7f),  // 0 meadow
+  C565(0xdc, 0xca, 0x94),  // 1 beach (sand)
+  C565(0x4f, 0x8a, 0x55),  // 2 forest
+  C565(0x8a, 0x55, 0x44),  // 3 volcano
+  C565(0xa8, 0x90, 0x6a),  // 4 mountain
+  C565(0xe6, 0xee, 0xf5),  // 5 snow
 };
 
 void drawClouds(uint32_t now, uint16_t col) {
@@ -43,8 +43,8 @@ void drawClouds(uint32_t now, uint16_t col) {
   }
 }
 
-// noche sobre el paisaje de la SD: estrellas que titilan y luna, solo donde el
-// fondo es cielo (azul dominante): sobre montes y arboles no se pintan
+// night over the SD landscape: twinkling stars and moon, only where the
+// background is sky (mostly blue): they aren't painted over hills and trees
 static bool bgIsSky(int x, int y) {
   if (!bg.px || x < 0 || y < 0 || x >= bg.w || y >= bg.h) return false;
   uint16_t v = bg.px[y * bg.w + x];
@@ -58,20 +58,20 @@ void drawNightSky(uint32_t now) {
   int i = 0;
   for (auto &st : SKY_STARS) {
     if (bgIsSky(st[0], st[1])) {
-      int k = (int)((now / 450 + i * 7) % 6);  // cada una titila a su ritmo
+      int k = (int)((now / 450 + i * 7) % 6);  // each one twinkles at its own pace
       int sz = k == 0 ? 2 : 3;
       gfx->fillRect(st[0], st[1], sz, sz, k == 0 ? C565(0x9a, 0xa8, 0xc8) : UI_WHITE);
     }
     i++;
   }
-  if (gHoliday != HOL_MIDAUTUMN && bgIsSky(372, 70)) {  // luna creciente (en Medio Otoño, la llena)
+  if (gHoliday != HOL_MIDAUTUMN && bgIsSky(372, 70)) {  // crescent moon (at Mid-Autumn, the full one)
     gfx->fillCircle(372, 70, 20, C565(0xf0, 0xf2, 0xd8));
     gfx->fillCircle(381, 64, 18, bg.px[64 * bg.w + 381]);
   }
 }
 
-// tiempo real sobre el paisaje (detras del bicho): nubes, niebla, lluvia,
-// tormenta, nieve. Solo en la parte de arriba (el panel empieza en y=312).
+// real weather over the landscape (behind the creature): clouds, fog, rain,
+// storm, snow. Only in the top part (the panel starts at y=312).
 #define WX_BOTTOM 312
 void drawWeather(uint32_t now) {
   if (!gWxView.valid) return;
@@ -81,7 +81,7 @@ void drawWeather(uint32_t now) {
     drawClouds(now, c);
     drawClouds(now / 2 + 9000, lerp565(c, gNight ? UI_BG_NIGHT : UI_WHITE, 1, 3));
   }
-  if (k == WX_FOG) {  // jirones de niebla punteados que se mueven despacio
+  if (k == WX_FOG) {  // dotted wisps of fog moving slowly
     uint16_t c = gNight ? C565(0x6a, 0x70, 0x80) : C565(0xe4, 0xe8, 0xec);
     for (int y = 150, b = 0; y < WX_BOTTOM - 6; y += 13, b++) {
       int off = (int)((now / 80 + b * 53) % 120);
@@ -90,7 +90,7 @@ void drawWeather(uint32_t now) {
           if (x >= 0 && x < 466) gfx->fillRect(x, y + ((x / 4) & 1), 2, 2, c);
     }
   }
-  if (k == WX_RAIN || k == WX_STORM) {  // gotas inclinadas
+  if (k == WX_RAIN || k == WX_STORM) {  // slanted drops
     uint16_t c = gNight ? C565(0x70, 0x88, 0xb0) : C565(0x8c, 0xb4, 0xe0);
     for (int i = 0; i < 46; i++) {
       int y = (int)((i * 97 + now * 3 / 4) % WX_BOTTOM);
@@ -98,7 +98,7 @@ void drawWeather(uint32_t now) {
       gfx->drawLine(x, y, x - 3, y + 11, c);
     }
   }
-  if (k == WX_STORM && (now / 150) % 46 == 0) {  // rayo de vez en cuando
+  if (k == WX_STORM && (now / 150) % 46 == 0) {  // lightning now and then
     int x = 120 + (int)((now / 6900) % 5) * 50, y = 40;
     for (int j = 0; j < 5; j++) {
       int nx = x + ((j & 1) ? -16 : 18), ny = y + 34;
@@ -108,7 +108,7 @@ void drawWeather(uint32_t now) {
       y = ny;
     }
   }
-  if (k == WX_SNOW) {  // copos que bajan meciendose
+  if (k == WX_SNOW) {  // flakes swaying down
     for (int i = 0; i < 40; i++) {
       int y = (int)((i * 89 + now * (20 + i % 3 * 8) / 1000) % WX_BOTTOM);
       int x = (int)((i * 67 + (int)(12 * sinf(now / 700.0f + i))) % 466);
@@ -118,7 +118,7 @@ void drawWeather(uint32_t now) {
   }
 }
 
-// el tiempo que siente el compañero: lluvia/tormenta, nieve o sol de dia (PW_*)
+// the weather the companion feels: rain/storm, snow or daytime sun (PW_*)
 uint8_t petWeather() {
   Weather w = weatherNow();
   if (gWxForce >= 0) {
@@ -133,13 +133,13 @@ uint8_t petWeather() {
   return PW_NONE;
 }
 
-// ---------- reloj de espera (enchufado y sin tocar) ----------
-// Fondo negro (el AMOLED no gasta en negro): arriba la fecha, en medio la hora
-// en cifras grandes de bloques, debajo el icono del tiempo con la temperatura y
-// abajo el compañero (al mismo tamaño de siempre). Todo se mueve unos pixeles
-// cada minuto para no marcar la pantalla.
+// ---------- standby clock (plugged in and untouched) ----------
+// Black background (the AMOLED uses nothing on black): the date on top, the time in the middle
+// in big block digits, below it the weather icon with the temperature and
+// at the bottom the companion (at its usual size). Everything shifts a few pixels
+// every minute so the screen doesn't burn in.
 
-// cifras 5x7 (cada fila: 5 bits, el de mas peso a la izquierda)
+// 5x7 digits (each row: 5 bits, the most significant on the left)
 static const uint8_t BIG_DIG[10][7] = {
   { 0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e },  // 0
   { 0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e },  // 1
@@ -153,9 +153,9 @@ static const uint8_t BIG_DIG[10][7] = {
   { 0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c },  // 9
 };
 
-// texto de cifras con bloques de b px; x = borde izquierdo, y = borde de arriba.
-// Cifra = 5 bloques y 1 de separacion; ':' = 1 + 1; '-' = 3 + 1; 'o' = el grado
-// (cuadradito hueco de 3) + 1. Devuelve el ancho dibujado.
+// digit text with blocks of b px; x = left edge, y = top edge.
+// Digit = 5 blocks and 1 of spacing; ':' = 1 + 1; '-' = 3 + 1; 'o' = the degree
+// (hollow square of 3) + 1. Returns the drawn width.
 static int drawBigText(const char *t, int x, int y, int b, uint16_t col, bool draw = true) {
   int x0 = x;
   for (const char *c = t; *c; c++) {
@@ -181,7 +181,7 @@ static int drawBigText(const char *t, int x, int y, int b, uint16_t col, bool dr
       for (int r = 0; draw && r < 7; r++)
         for (int k = 0; k < 5; k++) {
           if (!(d[r] & (0x10 >> k))) continue;
-          int n = 1;  // tramo seguido de la fila: un solo rectangulo
+          int n = 1;  // continuous run of the row: a single rectangle
           while (k + n < 5 && (d[r] & (0x10 >> (k + n)))) n++;
           gfx->fillRect(x + k * b, y + r * b, n * b, b, col);
           k += n - 1;
@@ -189,17 +189,17 @@ static int drawBigText(const char *t, int x, int y, int b, uint16_t col, bool dr
       x += 6 * b;
     }
   }
-  return x - x0 - b;  // sin el aire de detras del ultimo
+  return x - x0 - b;  // without the gap after the last one
 }
 static int bigTextW(const char *t, int b) { return drawBigText(t, 0, 0, b, 0, false); }
 
-// icono del tiempo (unos 66x55) con el centro en (cx, cy)
+// weather icon (about 66x55) centred at (cx, cy)
 static void drawWxIcon(uint8_t kind, bool night, int cx, int cy) {
   if (kind == WX_UNKNOWN) return;
   auto S = [](int v) { return v * 3 / 2; };
   const uint16_t nube = C565(0xc8, 0xd0, 0xdc), sol = C565(0xff, 0xc8, 0x40);
   if (kind == WX_CLEAR) {
-    if (night) {  // luna creciente
+    if (night) {  // crescent moon
       gfx->fillCircle(cx, cy, S(15), C565(0xf0, 0xf2, 0xd8));
       gfx->fillCircle(cx + S(9), cy - S(6), S(13), RGB565_BLACK);
       return;
@@ -220,7 +220,7 @@ static void drawWxIcon(uint8_t kind, bool night, int cx, int cy) {
       gfx->fillRoundRect(cx - S(20) + (i & 1) * S(6), cy - S(12) + i * S(10), S(34), S(5), 3, nube);
     return;
   }
-  // nube (y debajo, lo que cae); con lluvia, nieve o tormenta va un poco mas arriba
+  // cloud (and below it, what falls); with rain, snow or storm it goes a bit higher
   int ny = (kind == WX_CLOUDY) ? cy : cy - S(7);
   gfx->fillCircle(cx - S(9), ny + S(2), S(9), nube);
   gfx->fillCircle(cx + S(3), ny - S(4), S(12), nube);
@@ -247,7 +247,7 @@ void renderStandby() {
   int dx = (int)((min * 7) % 25) - 12, dy = (int)((min * 13) % 21) - 10;
   gfx->fillScreen(RGB565_BLACK);
   const uint16_t gris = C565(0xa8, 0xb4, 0xc8);
-  // fecha y dia de la semana
+  // date and day of the week
   time_t tt = e;
   struct tm tm;
   gmtime_r(&tt, &tm);
@@ -257,14 +257,14 @@ void renderStandby() {
   snprintf(fecha, sizeof(fecha), T(S_DATE_FMT), f1, f2);
   snprintf(linea, sizeof(linea), "%s  %s", fecha, T((StrId)(S_WD_0 + tm.tm_wday)));
   gfx->setTextColor(gris);
-  uint8_t ds = textW(linea, 5) <= 250 ? 5 : 4;  // en ingles a 5 no cabe en lo alto del circulo
+  uint8_t ds = textW(linea, 5) <= 250 ? 5 : 4;  // in English at 5 it doesn't fit at the top of the circle
   setSize(ds);
   setCur(centerX(linea, ds) + dx, 46 + dy);
   printT(linea);
-  // la hora
+  // the time
   char t[8];
   const char *ap = clockHHMM(e, clock12, t, sizeof(t));
-  if (*ap) {  // 12 h: las cifras algo menores y AM/PM al lado, abajo (en letra normal)
+  if (*ap) {  // 12 h: the digits a bit smaller and AM/PM beside them, at the bottom (in normal font)
     const int b = 12;
     int tw = bigTextW(t, b), x = CX - (tw + 12 + textW(ap, 3)) / 2 + dx;
     drawBigText(t, x, 104 + dy, b, C565(0xdc, 0xe4, 0xf0));
@@ -275,9 +275,9 @@ void renderStandby() {
   } else {
     drawBigText(t, CX - bigTextW(t, 13) / 2 + dx, 100 + dy, 13, C565(0xdc, 0xe4, 0xf0));
   }
-  // el tiempo: icono y temperatura (con las mismas cifras), centrados juntos
+  // the weather: icon and temperature (with the same digits), centred together
   Weather w = weatherNow();
-  if (gWxForce >= 0) {  // consola WXSET
+  if (gWxForce >= 0) {  // WXSET console
     w.valid = true;
     w.kind = (uint8_t)gWxForce;
   }
@@ -287,8 +287,8 @@ void renderStandby() {
     const int b = 6;
     int tw = bigTextW(tc, b);
     int ancho = 66 + 20 + tw;
-    int x = CX - ancho / 2 + dx, y = 246 + dy;  // y = centro de la fila
-    uint8_t fase = gPhaseForce >= 0 ? (uint8_t)gPhaseForce  // consola PHASE
+    int x = CX - ancho / 2 + dx, y = 246 + dy;  // y = centre of the row
+    uint8_t fase = gPhaseForce >= 0 ? (uint8_t)gPhaseForce  // PHASE console
                                     : dayPhase((int)((e / 60) % 1440), w.sunriseMin, w.sunsetMin);
     bool noche = fase == PH_NIGHT;
     drawWxIcon(w.kind, noche, x + 33, y);
@@ -302,12 +302,12 @@ void renderStandby() {
   gfx->flush();
 }
 
-// ---------- bocadillos, visitas de la granja y complementos ----------
+// ---------- speech bubbles, farm visits and accessories ----------
 
 
-// la pantalla principal esta libre (sin otras pantallas ni dialogos encima)
+// the main screen is uncovered (no other screens or dialogs on top)
 static bool mainScreenUncovered() {
-  return !galleryOpen && !farmOpen && !hubOpen && !chOpen && !gymsOpen && !funOpen && !linkOpen && !friendsOpen && !shopOpen && !cardOpen && !kbOpen && !clockOpen && !wifiPortalActive() &&
+  return !galleryOpen && !farmOpen && !hubOpen && !chOpen && !gymsOpen && !funOpen && !linkOpen && !friendsOpen && !pgoOpen && !shopOpen && !cardOpen && !kbOpen && !clockOpen && !wifiPortalActive() &&
          !feedMenuUntil && !actionUntil && !confirmUntil && !choiceKind && !reportPending && !pet.awaitingStarter();
 }
 
@@ -343,11 +343,11 @@ const char *pickBubble() {
   if (r < 75) return T(pet.nature == NAT_EASY || pet.nature >= NAT_COUNT ? S_SAY_EASY
                                                                           : (StrId)(S_SAY_GLUTTON + pet.nature - 1));
   if (r >= 88) return T(S_SAY_HI);
-  snprintf(bubbleBuf, sizeof(bubbleBuf), T(S_SAY_LOVE), shownName(OWNER_NAME));  // con el nombre del dueño (config.h)
+  snprintf(bubbleBuf, sizeof(bubbleBuf), T(S_SAY_LOVE), shownName(OWNER_NAME));  // with the owner's name (config.h)
   return bubbleBuf;
 }
 
-// cada 1-2 min, si esta despierto y la pantalla libre: un bocadillo de 4,5 s
+// every 1-2 min, if awake and the screen is free: a 4.5 s speech bubble
 void bubbleTick(uint32_t now) {
   if (bubbleUntil && !timeLeft(bubbleUntil)) bubbleUntil = 0;
   if (bubbleUntil || (int32_t)(now - nextBubble) < 0) return;
@@ -365,7 +365,7 @@ void drawBubble(int cx, int topY) {
   if (x < 40) x = 40;
   if (x + w > 426) x = 426 - w;
   int y = topY - 64;
-  if (y < 112) y = 112;  // bajo la cabecera
+  if (y < 112) y = 112;  // below the header
   gfx->fillRoundRect(x, y, w, h, 12, UI_WHITE);
   gfx->drawRoundRect(x, y, w, h, 12, UI_INK);
   int tx = cx < x + 16 ? x + 16 : cx > x + w - 16 ? x + w - 16 : cx;
@@ -377,7 +377,7 @@ void drawBubble(int cx, int topY) {
   printT(bubbleText);
 }
 
-// shiny: cada 4 s, un destello de estrellitas alrededor durante 0,9 s
+// shiny: every 4 s, a burst of little stars around it for 0.9 s
 void drawSparkles(int cx, int topY, uint32_t now) {
   uint32_t t = now % 4000;
   if (t > 900) return;
@@ -386,7 +386,7 @@ void drawSparkles(int cx, int topY, uint32_t now) {
   for (int i = 0; i < 4; i++) {
     uint32_t h = (ciclo * 2654435761u) ^ (i * 40503u);
     int x = cx - 60 + (int)(h % 121), y = topY + (int)((h >> 8) % (alto > 20 ? alto : 20));
-    int r = (int)(t < 450 ? t / 60 : (900 - t) / 60);  // crece y se apaga
+    int r = (int)(t < 450 ? t / 60 : (900 - t) / 60);  // grows and fades
     uint16_t c = i & 1 ? UI_WHITE : C565(0xff, 0xe8, 0x70);
     gfx->drawFastHLine(x - r, y, 2 * r + 1, c);
     gfx->drawFastVLine(x, y - r, 2 * r + 1, c);
@@ -394,7 +394,7 @@ void drawSparkles(int cx, int topY, uint32_t now) {
   }
 }
 
-// subir de nivel: un anillo dorado que se abre y "Lv.9!" que sube
+// level up: a golden ring that opens and "Lv.9!" rising
 void drawLevelUp(int cx, int topY, uint32_t now) {
   float t = 1.0f - timeLeft(levelUpUntil) / 3000.0f;
   int cy = (topY + PET_GROUND) / 2, r = 30 + (int)(t * 80);
@@ -416,8 +416,8 @@ void endVisit() {
   visitorPmd.unload();
 }
 
-// cada 10-25 min (la primera a los 5-12) alguien de la granja cruza el paisaje,
-// se para al lado del compañero, saluda y se vuelve por donde vino
+// every 10-25 min (the first at 5-12) someone from the farm crosses the landscape,
+// stops beside the companion, says hello and goes back the way it came
 void visitTick(uint32_t now) {
   if (!vis.on) {
     if (!nextVisit) nextVisit = now + 300000 + random(420000);
@@ -437,23 +437,23 @@ void visitTick(uint32_t now) {
     vis.phase = 0;
     vis.t0 = vis.last = now;
     snprintf(vis.name, sizeof(vis.name), "%s", e.nick[0] ? e.nick : dexName(e.speciesId));
-    Serial.printf("visita: #%d llega\n", e.speciesId);
+    Serial.printf("visit: #%d arrives\n", e.speciesId);
     return;
   }
   if (!mainScreenFree() || pet.sleeping || pet.ceremony || pet.isEgg()) {
-    Serial.println("visita: cortada");
+    Serial.println("visit: cut short");
     endVisit();
     return;
   }
   float dt = (now - vis.last) / 1000.0f;
-  if (dt > 0.3f) dt = 0.3f;  // un hueco largo (otra pantalla) no es un salto
+  if (dt > 0.3f) dt = 0.3f;  // a long gap (another screen) isn't a jump
   vis.last = now;
   if (vis.phase == 0) {
     float d = vis.stopX - vis.x, step = 35.0f * dt;
     if (fabsf(d) <= step) {
       vis.x = vis.stopX;
       vis.phase = 1;
-      vis.until = now + 5000;  // se queda a saludar 5 s
+      vis.until = now + 5000;  // stays to say hello for 5 s
       vis.t0 = now;
     } else {
       vis.x += d > 0 ? step : -step;
@@ -461,13 +461,13 @@ void visitTick(uint32_t now) {
   } else if (vis.phase == 1) {
     if ((int32_t)(now - vis.until) >= 0) {
       vis.phase = 2;
-      vis.dir = -vis.dir;  // se vuelve por donde vino
+      vis.dir = -vis.dir;  // goes back the way it came
       vis.t0 = now;
     }
   } else {
     vis.x += vis.dir * 35.0f * dt;
     if (vis.x < -60 || vis.x > 526) {
-      Serial.println("visita: se fue");
+      Serial.println("visit: left");
       endVisit();
     }
   }
@@ -478,10 +478,10 @@ void drawVisitor(uint32_t now) {
   uint8_t act = vis.phase == 1 ? PMD_IDLE : (vis.dir > 0 ? PMD_WALKR : PMD_WALKL);
   if (!visitorPmd.has(act)) act = PMD_IDLE;
   drawPmdActM(visitorPmd, act, (int)vis.x, PET_GROUND - 6, now - vis.t0, true, false, 3);
-  if (vis.phase == 1) drawMap(SPR_HEART, 32, gPmdTopX - 16, gPmdTopY - 36, 1, false);  // saluda
+  if (vis.phase == 1) drawMap(SPR_HEART, 32, gPmdTopX - 16, gPmdTopY - 36, 1, false);  // says hello
 }
 
-// complemento sobre la cabeza: (x, y) = centro de la cima del sprite
+// accessory on the head: (x, y) = centre of the sprite's top
 void drawAccessory(uint8_t a, int x, int y) {
   switch (a) {
     case ACC_BOW: {
@@ -507,7 +507,7 @@ void drawAccessory(uint8_t a, int x, int y) {
     case ACC_WITCH: {
       uint16_t c = C565(0x6a, 0x3c, 0xa8);
       gfx->fillTriangle(x - 16, y - 4, x + 16, y - 4, x + 10, y - 44, c);
-      gfx->fillTriangle(x + 4, y - 40, x + 16, y - 44, x + 22, y - 34, c);  // punta doblada
+      gfx->fillTriangle(x + 4, y - 40, x + 16, y - 44, x + 22, y - 34, c);  // folded tip
       gfx->fillRect(x - 15, y - 12, 30, 5, C565(0xf0, 0xc8, 0x30));
       gfx->fillRoundRect(x - 26, y - 6, 52, 8, 4, c);
       break;
@@ -531,9 +531,9 @@ void drawAccessory(uint8_t a, int x, int y) {
   }
 }
 
-// ---------- fiestas: decorado del fondo (detras del bicho) y gorros ----------
+// ---------- holidays: background decoration (behind the creature) and hats ----------
 
-// estacion de hoy (por la fecha local)
+// today's season (by the local date)
 uint8_t todaySeason() {
   if (gSeasonForce >= 0) return (uint8_t)gSeasonForce;
   uint32_t e = pet.lastSeenEpoch;
@@ -544,32 +544,32 @@ uint8_t todaySeason() {
   return seasonOf(tm.tm_mon + 1);
 }
 
-static void petal(int x, int y, uint32_t now, int i) {  // petalo de cerezo
-  int w = 3 + (int)(2 * fabsf(sinf(now / 300.0f + i)));  // gira: se estrecha y ensancha
+static void petal(int x, int y, uint32_t now, int i) {  // cherry petal
+  int w = 3 + (int)(2 * fabsf(sinf(now / 300.0f + i)));  // spins: narrows and widens
   gfx->fillEllipse(x, y, w, 3, C565(0xf8, 0xc0, 0xd8));
   gfx->drawPixel(x, y, C565(0xe8, 0x80, 0xa8));
 }
 
 static void butterfly(int x, int y, uint32_t now, int i) {
   uint16_t c = i & 1 ? C565(0xf8, 0xe0, 0x50) : C565(0xa8, 0xd8, 0xf8);
-  int a = ((now / 120) + i) % 2 ? 7 : 3;  // aletea
+  int a = ((now / 120) + i) % 2 ? 7 : 3;  // flaps
   gfx->fillEllipse(x - a, y - 2, a, 5, c);
   gfx->fillEllipse(x + a, y - 2, a, 5, c);
   gfx->drawFastVLine(x, y - 5, 9, UI_INK);
 }
 
-// estacion sobre el paisaje (detras del bicho). Con lluvia o nieve manda el
-// tiempo real; la nieve del suelo en invierno se queda siempre.
+// season over the landscape (behind the creature). With rain or snow the real
+// weather rules; the snow on the ground in winter always stays.
 void drawSeason(uint32_t now) {
   uint8_t s = todaySeason();
   bool precip = gWxView.valid && (gWxView.kind == WX_RAIN || gWxView.kind == WX_STORM || gWxView.kind == WX_SNOW);
-  if (s == SEASON_WINTER) {  // nieve en el suelo: un manto con bultos bajo los pies
+  if (s == SEASON_WINTER) {  // snow on the ground: a blanket with lumps under the feet
     for (int x = -10; x < 476; x += 26) {
       int bump = 4 + (x * 7) % 5;
       gfx->fillEllipse(x, WX_BOTTOM - 6, 22, bump + 4, UI_WHITE);
     }
     gfx->fillRect(0, WX_BOTTOM - 6, 466, 6, UI_WHITE);
-    if (!precip)  // algun copo suelto
+    if (!precip)  // a stray flake
       for (int i = 0; i < 8; i++) {
         int y = (int)((i * 131 + now * (14 + i % 3 * 5) / 1000) % WX_BOTTOM);
         int x = (int)((i * 97 + (int)(10 * sinf(now / 900.0f + i))) % 466);
@@ -578,14 +578,14 @@ void drawSeason(uint32_t now) {
     return;
   }
   if (precip || gHoliday == HOL_THANKSGIVING) return;
-  if (s == SEASON_SPRING) {  // petalos de cerezo que caen meciendose
+  if (s == SEASON_SPRING) {  // cherry petals swaying down
     for (int i = 0; i < 14; i++) {
       int y = (int)((i * 113 + now * (22 + i % 4 * 6) / 1000) % WX_BOTTOM);
       int x = (int)((i * 83 + (int)(18 * sinf(now / 800.0f + i * 1.7f))) % 466);
       petal(x < 0 ? x + 466 : x, y, now, i);
     }
   } else if (s == SEASON_SUMMER) {
-    if (gNight) {  // luciernagas que se encienden y apagan
+    if (gNight) {  // fireflies turning on and off
       for (int i = 0; i < 10; i++) {
         int k = (int)((now / 150 + i * 7) % 20);
         if (k > 12) continue;
@@ -594,14 +594,14 @@ void drawSeason(uint32_t now) {
         gfx->fillCircle(x, y, 4, C565(0x50, 0x70, 0x20));
         gfx->fillCircle(x, y, 2, C565(0xe0, 0xff, 0x70));
       }
-    } else {  // mariposas
+    } else {  // butterflies
       for (int i = 0; i < 2; i++) {
         int x = (int)((now / 30 + i * 230) % 520) - 30;
         int y = 150 + i * 50 + (int)(20 * sinf(now / 500.0f + i));
         butterfly(x, y, now, i);
       }
     }
-  } else {  // otoño: hojas cayendo
+  } else {  // autumn: falling leaves
     static const uint16_t c[3] = { C565(0xe0, 0x70, 0x20), C565(0xc8, 0x40, 0x20), C565(0xe8, 0xb0, 0x30) };
     falling(now, 9, c, 3, true);
   }
@@ -611,7 +611,7 @@ uint8_t todayHoliday() {
   if (gHolForce >= 0) return (uint8_t)gHolForce;
   static uint32_t day = 0xFFFFFFFF;
   static uint8_t cached = HOL_NONE;
-  uint32_t e = pet.lastSeenEpoch;  // hora local "de pared"
+  uint32_t e = pet.lastSeenEpoch;  // local "wall" time
   if (!e) return HOL_NONE;
   if (e / 86400 != day) {
     day = e / 86400;
@@ -624,7 +624,7 @@ uint8_t todayHoliday() {
 }
 
 
-void drawCrown(int x, int y) {  // corona dorada (pokedex de region completa)
+void drawCrown(int x, int y) {  // golden crown (complete region pokedex)
   gfx->fillRect(x - 10, y + 8, 21, 6, C_GOLD);
   gfx->fillTriangle(x - 10, y + 9, x - 10, y - 2, x - 3, y + 9, C_GOLD);
   gfx->fillTriangle(x - 5, y + 9, x, y - 4, x + 5, y + 9, C_GOLD);
@@ -686,14 +686,14 @@ static void bat(int x, int y, uint32_t now, int i) {
   gfx->fillTriangle(x + 3, y, x + 22, y + wy, x + 11, y + 5, c);
 }
 
-static void leaf(int x, int y, int s, uint16_t c) {  // hoja (de arce, simplificada)
+static void leaf(int x, int y, int s, uint16_t c) {  // leaf (maple, simplified)
   gfx->fillTriangle(x, y - 2 * s, x - s, y + s, x + s, y + s, c);
   gfx->fillTriangle(x - 2 * s, y - s / 2, x, y + s / 2, x - s / 2, y + s, c);
   gfx->fillTriangle(x + 2 * s, y - s / 2, x, y + s / 2, x + s / 2, y + s, c);
   gfx->drawFastVLine(x, y + s, s + 1, c);
 }
 
-// hojas o confeti cayendo en bucle por la parte de arriba
+// leaves or confetti falling in a loop across the top
 static void falling(uint32_t now, int n, const uint16_t *cols, int ncol, bool leaves) {
   for (int i = 0; i < n; i++) {
     int y = (int)((i * 113 + now * (30 + i % 4 * 9) / 1000) % WX_BOTTOM);
@@ -709,7 +709,7 @@ static void fireworks(uint32_t now) {
                                    C565(0xc0, 0x80, 0xff) };
   for (int b = 0; b < 3; b++) {
     uint32_t per = 1900 + b * 300, t = (now + b * 700) % per;
-    if (t > 1300) continue;  // pausa entre estallidos
+    if (t > 1300) continue;  // pause between bursts
     uint32_t cyc = (now + b * 700) / per;
     int cx = 90 + (int)((cyc * 131 + b * 97) % 290), cy = 60 + (int)((cyc * 53 + b * 41) % 90);
     int r = (int)(t * 55 / 1300);
@@ -758,7 +758,7 @@ static void zongzi(int x, int ground) {
   gfx->drawLine(x - 9, ground - 19, x + 9, ground - 19, C565(0xe8, 0xd8, 0xa8));
 }
 
-// guirnalda de luces colgando de lado a lado bajo la cabecera (comba en el centro)
+// garland of lights hanging side to side below the header (sagging in the middle)
 static int garlandY(int x) { return 122 + (int)(26.0f * (1.0f - (float)((x - 233) * (x - 233)) / (205.0f * 205.0f))); }
 static void stringLights(uint32_t now) {
   static const uint16_t COL[4] = { C565(0xff, 0x40, 0x40), C565(0x40, 0xe0, 0x60), C565(0xff, 0xd0, 0x40),
@@ -770,7 +770,7 @@ static void stringLights(uint32_t now) {
   }
 }
 
-#define HOL_GROUND 306  // suelo de los adornos (el panel empieza en 312)
+#define HOL_GROUND 306  // ground for the decorations (the panel starts at 312)
 
 void drawHoliday(uint32_t now) {
   switch (gHoliday) {
@@ -786,7 +786,7 @@ void drawHoliday(uint32_t now) {
       }
       break;
     case HOL_LANTERN:
-      for (int i = 0; i < 5; i++) {  // farolillos que suben
+      for (int i = 0; i < 5; i++) {  // rising lanterns
         int y = WX_BOTTOM - (int)((now / 40 + i * 70) % (WX_BOTTOM + 40));
         lantern(70 + i * 82, y, 13, now, i, false);
       }
@@ -796,7 +796,7 @@ void drawHoliday(uint32_t now) {
     case HOL_FATHER: {
       uint16_t c = gHoliday == HOL_FATHER ? C565(0x40, 0x88, 0xe0)
                  : gHoliday == HOL_MOTHER ? C565(0xf0, 0x70, 0xa8) : C565(0xe8, 0x30, 0x50);
-      for (int i = 0; i < 7; i++) {  // corazones que suben
+      for (int i = 0; i < 7; i++) {  // rising hearts
         int y = WX_BOTTOM - (int)((now / 30 + i * 53) % (WX_BOTTOM + 30));
         int x = 50 + i * 60 + (int)(10 * sinf(now / 800.0f + i));
         heartShape(x, y, 9 + i % 3 * 3, c);
@@ -843,7 +843,7 @@ void drawHoliday(uint32_t now) {
       break;
     case HOL_CHRISTMAS:
       stringLights(now);
-      if (!(gWxView.valid && gWxView.kind == WX_SNOW)) {  // nieve de adorno (si no nieva ya de verdad)
+      if (!(gWxView.valid && gWxView.kind == WX_SNOW)) {  // decorative snow (if it isn't really snowing already)
         for (int i = 0; i < 24; i++) {
           int y = (int)((i * 89 + now * (18 + i % 3 * 6) / 1000) % WX_BOTTOM);
           int x = (int)((i * 67 + (int)(12 * sinf(now / 700.0f + i))) % 466);
@@ -861,15 +861,15 @@ void drawHoliday(uint32_t now) {
   }
 }
 
-// region (0-8) de una especie, -1 si no esta en ninguna
+// region (0-8) of a species, -1 if it isn't in any
 int regionOf(int16_t dex) {
   for (int r = 0; r < REGION_COUNT; r++)
     if (dex >= REGIONS[r].first && dex <= REGIONS[r].last) return r;
   return -1;
 }
 
-// fondo de la pantalla principal: el paisaje de la region del compañero (SD);
-// el huevo, o si falta la SD o el fichero, el escenario dibujado por bioma
+// main screen background: the landscape of the companion's region (SD);
+// the egg, or if the SD or the file is missing, the biome-drawn scenery
 void drawBackground() {
   int r = pet.isEgg() ? -1 : regionOf(pet.speciesId);
   if (r >= 0 && bg.load(r, gNight ? BG_NIGHT : gPhase == PH_TWILIGHT ? BG_TWILIGHT : BG_DAY)) {
@@ -886,27 +886,27 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
   uint16_t top, bot;
   bool dawn = gPhase == PH_TWILIGHT && h < 12, dusk = gPhase == PH_TWILIGHT && h >= 12;
   if (night)            { top = C565(0x0c, 0x12, 0x24); bot = C565(0x1e, 0x26, 0x46); }
-  else if (dawn)        { top = C565(0xd1, 0x6a, 0x86); bot = C565(0xf3, 0xb8, 0x7c); }  // amanecer
-  else if (!dusk)       { top = C565(0x8f, 0xc8, 0xea); bot = C565(0xdc, 0xee, 0xe6); }  // dia
-  else                  { top = C565(0xc7, 0x5a, 0x4a); bot = C565(0xf0, 0xae, 0x64); }  // atardecer
+  else if (dawn)        { top = C565(0xd1, 0x6a, 0x86); bot = C565(0xf3, 0xb8, 0x7c); }  // dawn
+  else if (!dusk)       { top = C565(0x8f, 0xc8, 0xea); bot = C565(0xdc, 0xee, 0xe6); }  // day
+  else                  { top = C565(0xc7, 0x5a, 0x4a); bot = C565(0xf0, 0xae, 0x64); }  // dusk
 
-  // cielo en bandas
+  // sky in bands
   for (int y = 0; y < HORIZON; y += 8)
     gfx->fillRect(0, y, 466, 8, lerp565(top, bot, y, HORIZON));
 
-  // sol o luna
+  // sun or moon
   if (night) {
     gfx->fillCircle(360, 78, 24, C565(0xe8, 0xee, 0xf5));
-    gfx->fillCircle(370, 72, 22, lerp565(top, bot, 78, HORIZON));  // creciente
+    gfx->fillCircle(370, 72, 22, lerp565(top, bot, 78, HORIZON));  // crescent
     for (auto &st : STARS) gfx->fillRect(st[0], st[1], 4, 4, UI_WHITE);
   } else if (!dusk) {
     gfx->fillCircle(360, 84, 26, dawn ? C565(0xff, 0xd9, 0x8a) : C565(0xff, 0xe7, 0x9f));
     drawClouds(now, C565(0xff, 0xff, 0xff));
   } else {
-    gfx->fillCircle(233, HORIZON - 6, 34, C565(0xff, 0xf1, 0xc8));  // sol poniente
+    gfx->fillCircle(233, HORIZON - 6, 34, C565(0xff, 0xf1, 0xc8));  // setting sun
   }
 
-  // mar de la playa: una franja de agua sobre la arena
+  // beach sea: a strip of water over the sand
   uint16_t soil = BIOME_SOIL[biome < 6 ? biome : 0];
   if (night) soil = lerp565(soil, C565(0x16, 0x1c, 0x30), 9, 16);
   if (biome == 1) {
@@ -920,41 +920,41 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
     }
   }
 
-  // suelo
+  // ground
   gfx->fillRect(0, HORIZON, 466, 466 - HORIZON, soil);
   uint16_t hill = lerp565(soil, night ? C565(0x0c, 0x12, 0x24) : C565(0xff, 0xff, 0xff), 3, 16);
   gfx->fillRoundRect(-60, HORIZON - 14, 586, 60, 30, hill);
 
-  // detalles del bioma
+  // biome details
   uint16_t dk = lerp565(soil, C565(0x10, 0x18, 0x20), night ? 11 : 7, 16);
-  if (biome == 2) {  // bosque: coniferas en silueta
+  if (biome == 2) {  // forest: conifers in silhouette
     for (int tx : { 60, 150, 360, 416 }) {
       gfx->fillTriangle(tx, HORIZON - 46, tx - 16, HORIZON, tx + 16, HORIZON, dk);
       gfx->fillTriangle(tx, HORIZON - 60, tx - 12, HORIZON - 28, tx + 12, HORIZON - 28, dk);
     }
-  } else if (biome == 3) {  // volcan: rocas y brasas
+  } else if (biome == 3) {  // volcano: rocks and embers
     gfx->fillTriangle(70, HORIZON, 40, HORIZON + 30, 100, HORIZON + 30, dk);
     gfx->fillTriangle(400, HORIZON + 4, 372, HORIZON + 30, 430, HORIZON + 30, dk);
     if (!night)
       for (int e = 0; e < 4; e++)
         gfx->fillRect(120 + e * 70, HORIZON + 8 + (e % 2) * 6, 4, 4, C565(0xff, 0x9b, 0x3a));
-  } else if (biome == 4) {  // montana: cumbres al fondo
+  } else if (biome == 4) {  // mountain: peaks in the background
     gfx->fillTriangle(140, HORIZON - 50, 60, HORIZON, 220, HORIZON, dk);
     gfx->fillTriangle(330, HORIZON - 38, 250, HORIZON, 410, HORIZON, dk);
-  } else if (biome == 5 && !night) {  // nieve: copos cayendo
+  } else if (biome == 5 && !night) {  // snow: falling flakes
     for (int f = 0; f < 10; f++) {
       int fx = (f * 53 + now / 40) % 466;
       int fy = (f * 90 + now / 18) % HORIZON;
       gfx->fillRect(fx, fy, 3, 3, UI_WHITE);
     }
-  } else if (biome == 0) {  // pradera: matas de hierba
+  } else if (biome == 0) {  // meadow: grass tufts
     for (int gx : { 80, 175, 300, 395 })
       for (int b = -1; b <= 1; b++)
         gfx->fillRect(gx + b * 5, HORIZON + 6, 2, 8 + (b == 0 ? 4 : 0), dk);
   }
 }
 
-// primera partida: elige inicial entre Bulbasaur / Charmander / Squirtle
+// first game: choose a starter among Bulbasaur / Charmander / Squirtle
 void renderStarterSelect() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
@@ -969,7 +969,7 @@ void renderStarterSelect() {
     int ry = STARTER_ROW_Y + i * (STARTER_ROW_H + STARTER_ROW_GAP);
     gfx->fillRoundRect(70, ry, 326, STARTER_ROW_H, 14, lerp565(de.accent, UI_WHITE, 6, 8));
     gfx->drawRoundRect(70, ry, 326, STARTER_ROW_H, 14, de.accent);
-    const uint8_t *th = thumbs.get(d);     // miniatura del inicial (si la SD esta lista)
+    const uint8_t *th = thumbs.get(d);     // the starter's thumbnail (if the SD is ready)
     if (th) drawThumb(th, 76, ry - 5, 3, false);
     gfx->setTextColor(UI_INK);
     setSize(3);
@@ -992,12 +992,12 @@ void renderStarterSelect() {
   gfx->flush();
 }
 
-// ---------- premios escondidos en la hierba ----------
-// Cuando hay uno (pet.grassReady), una mata se mueve en el suelo de la principal; tocarla lo
-// coge. La del dia es verde; la de la semana brilla en azul y la del mes en dorado.
+// ---------- prizes hidden in the grass ----------
+// When there's one (pet.grassReady), a tuft moves on the main screen's ground; tapping it
+// takes it. The daily one is green; the weekly one shines blue and the monthly one gold.
 
 static const int GRASS_GROUND = PET_GROUND - 4;
-static int grassX() { return 60 + (int)((pet.lastSeenEpoch / 86400 * 71) % 9) * 38; }  // un sitio por dia
+static int grassX() { return 60 + (int)((pet.lastSeenEpoch / 86400 * 71) % 9) * 38; }  // one spot per day
 
 static bool grassShown() {
   bool fx = grassFxUntil && (int32_t)(millis() - grassFxUntil) < 0;
@@ -1008,14 +1008,14 @@ void drawGrassPrize() {
   if (!grassShown()) return;
   uint32_t now = millis();
   int x = grassX();
-  bool agita = now % 1600 < 450 && (now / 110) % 2;  // de vez en cuando se agita: las puntas a un lado y a otro
+  bool agita = now % 1600 < 450 && (now / 110) % 2;  // now and then it shakes: the tips to one side and the other
   drawMap(agita ? SPR_GRASS_B : SPR_GRASS_A, 24, x - 24, GRASS_GROUND - 44, 2, false);
   uint8_t tier = pet.grassReady();
   if (tier == GRASS_DAY) return;
-  uint16_t col = tier == GRASS_MONTH ? 0xFECB : 0x4C98;  // dorado el del mes, azul el de la semana
+  uint16_t col = tier == GRASS_MONTH ? 0xFECB : 0x4C98;  // the monthly one gold, the weekly one blue
   static const int8_t SP[3][2] = { { -26, -40 }, { 22, -48 }, { 28, -14 } };
   for (int i = 0; i < 3; i++) {
-    if (((now / 300) + i) % 3 == 0) continue;  // titilan
+    if (((now / 300) + i) % 3 == 0) continue;  // they twinkle
     int sx = x + SP[i][0], sy = GRASS_GROUND + SP[i][1];
     gfx->fillRect(sx - 1, sy - 5, 3, 11, col);
     gfx->fillRect(sx - 5, sy - 1, 11, 3, col);
@@ -1031,7 +1031,7 @@ bool grassHitAt(int16_t x, int16_t y) {
 
 static char grassMsg[80];
 
-// tocar la mata: el premio a la mochila y un aviso con lo que habia
+// tapping the tuft: the prize to the bag and a notice with what was there
 bool grassTap(int16_t x, int16_t y) {
   if (!grassShown()) return false;
   int gx = grassX();
@@ -1046,6 +1046,6 @@ bool grassTap(int16_t x, int16_t y) {
   toast(grassMsg);
   sfxPlay(SFX_MEDAL);
   showEmote(EMO_HEART, 1800);
-  Serial.printf("hierba: %s\n", grassMsg);
+  Serial.printf("grass: %s\n", grassMsg);
   return true;
 }

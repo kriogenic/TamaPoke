@@ -1,26 +1,27 @@
 #include "backup.h"
 #include "sdmon.h"
 #include "pet.h"
-#include "mailbox.h"  // mailLock: la tarea de red escribe "mail" mientras se copia
+#include "mailbox.h"  // mailLock: the network task writes "mail" while copying
 #include <Arduino.h>
 #include <FS.h>
 #include <SD_MMC.h>
 #include <nvs.h>
 #include <nvs_flash.h>
 
-// formato: "TPBK", u8 version, u32 hora, u16 n entradas; y por entrada:
-// u8 espacio, u8 tipo (nvs_type_t), u8 largo de la clave, clave, u16 largo, datos
+// format: "TPBK", u8 version, u32 time, u16 n entries; and per entry:
+// u8 namespace, u8 type (nvs_type_t), u8 key length, key, u16 length, data
 #define BK_PATH "/backup.bin"
 #define BK_TMP "/backup.tmp"
 #define BK_VER 1
-// "link": numero de jugador y amigos de "见面" (al final: las copias viejas siguen valiendo)
-static const char *const NS[] = { "tamapoke", "chess", "fest", "link", "mail" };  // mail: correo de lejos
-#define NS_COUNT 5
+// "link": player number and friends from Meet (at the end: old backups still work)
+// "pgp": only Pokemon GO Plus settings (on, catch, spin, device); its secrets live only on the SD card
+static const char *const NS[] = { "tamapoke", "chess", "fest", "link", "mail", "pgp" };  // mail: long-distance mail
+#define NS_COUNT 6
 
 static bool put(File &f, const void *d, size_t n) { return f.write((const uint8_t *)d, n) == n; }
 static bool get(File &f, void *d, size_t n) { return f.read((uint8_t *)d, n) == (int)n; }
 
-// lee el valor de una entrada a buf (hasta cap): largo, 0 si falla
+// reads an entry's value into buf (up to cap): length, 0 on failure
 static size_t readValue(nvs_handle_t h, const char *key, nvs_type_t t, uint8_t *buf, size_t cap) {
   size_t n = cap;
   switch (t) {
@@ -32,14 +33,14 @@ static size_t readValue(nvs_handle_t h, const char *key, nvs_type_t t, uint8_t *
     case NVS_TYPE_I32: return nvs_get_i32(h, key, (int32_t *)buf) == ESP_OK ? 4 : 0;
     case NVS_TYPE_U64: return nvs_get_u64(h, key, (uint64_t *)buf) == ESP_OK ? 8 : 0;
     case NVS_TYPE_I64: return nvs_get_i64(h, key, (int64_t *)buf) == ESP_OK ? 8 : 0;
-    case NVS_TYPE_STR: return nvs_get_str(h, key, (char *)buf, &n) == ESP_OK ? n : 0;  // con el 0 final
+    case NVS_TYPE_STR: return nvs_get_str(h, key, (char *)buf, &n) == ESP_OK ? n : 0;  // with the trailing 0
     case NVS_TYPE_BLOB: return nvs_get_blob(h, key, buf, &n) == ESP_OK ? n : 0;
     default: return 0;
   }
 }
 
-// lo leido de la copia cuadra con su tipo (cada numero, su tamaño; un texto, con su 0 final): si no,
-// el fichero esta roto y no se restaura nada
+// what was read from the backup matches its type (each number, its size; a string, with its trailing 0): if not,
+// the file is broken and nothing is restored
 static bool valueOk(uint8_t t, const uint8_t *b, size_t n) {
   switch (t) {
     case NVS_TYPE_U8: case NVS_TYPE_I8: return n == 1;
@@ -82,10 +83,10 @@ static bool openHeader(const char *path, File &f, uint32_t &epoch, uint16_t &cou
   return true;
 }
 
-// una copia que se quedo a medio cambiar: se borro la vieja y la nueva no llego a renombrarse (un
-// corte entre los dos pasos, o fallo el rename). La nueva ya estaba entera: el numero de entradas se
-// escribe lo ultimo, asi que con count > 0 esta completa. Pasa a ser la copia; sin esto el menu no la
-// veia y la siguiente copia automatica la borraba
+// a backup left half-swapped: the old one was deleted and the new one never got renamed (a
+// power cut between the two steps, or the rename failed). The new one was already whole: the entry count is
+// written last, so with count > 0 it is complete. It becomes the backup; without this the menu didn't
+// see it and the next automatic backup deleted it
 static void recuperarTmp() {
   if (!sdReady || SD_MMC.exists(BK_PATH) || !SD_MMC.exists(BK_TMP)) return;
   File f;
@@ -93,7 +94,7 @@ static void recuperarTmp() {
   uint16_t count;
   if (!openHeader(BK_TMP, f, epoch, count)) return;
   f.close();
-  if (count > 0 && SD_MMC.rename(BK_TMP, BK_PATH)) Serial.println("copia: recuperada la que quedo a medio guardar");
+  if (count > 0 && SD_MMC.rename(BK_TMP, BK_PATH)) Serial.println("backup: recovered the one left half-saved");
 }
 
 static bool openBackup(File &f, uint32_t &epoch, uint16_t &count) {
@@ -103,8 +104,8 @@ static bool openBackup(File &f, uint32_t &epoch, uint16_t &count) {
 
 bool backupSave(uint32_t wallEpoch) {
   if (!sdReady) return false;
-  recuperarTmp();  // antes de borrar backup.tmp: podria ser la unica copia buena
-  static uint8_t buf[1024];  // el blob mas grande es la pokedex (129 bytes) y la mochila
+  recuperarTmp();  // before deleting backup.tmp: it might be the only good backup
+  static uint8_t buf[1024];  // the biggest blob is the pokedex (129 bytes) and the bag
   SD_MMC.remove(BK_TMP);
   File f = SD_MMC.open(BK_TMP, FILE_WRITE);
   if (!f) return false;
@@ -112,11 +113,11 @@ bool backupSave(uint32_t wallEpoch) {
   uint16_t count = 0;
   bool ok = put(f, "TPBK", 4) && put(f, &ver, 1) && put(f, &wallEpoch, 4) && put(f, &count, 2);
   for (uint8_t ns = 0; ns < NS_COUNT && ok; ns++) {
-    // el correo lo escribe la tarea de red (in, inN y seen van juntos): con su cerrojo, una copia coherente
+    // mail is written by the network task (in, inN and seen go together): under its lock, a consistent copy
     bool correo = !strcmp(NS[ns], "mail");
     if (correo) mailLock();
     nvs_handle_t h;
-    if (nvs_open(NS[ns], NVS_READONLY, &h) != ESP_OK) {  // espacio aun sin crear
+    if (nvs_open(NS[ns], NVS_READONLY, &h) != ESP_OK) {  // namespace not created yet
       if (correo) mailUnlock();
       continue;
     }
@@ -139,15 +140,15 @@ bool backupSave(uint32_t wallEpoch) {
     nvs_close(h);
     if (correo) mailUnlock();
   }
-  if (ok) ok = f.seek(9) && put(f, &count, 2);  // el numero de entradas, ya sabido
+  if (ok) ok = f.seek(9) && put(f, &count, 2);  // the entry count, now known
   f.close();
   if (!ok || count == 0) {
     SD_MMC.remove(BK_TMP);
     return false;
   }
-  SD_MMC.remove(BK_PATH);  // solo una copia: la nueva sustituye a la anterior
+  SD_MMC.remove(BK_PATH);  // only one backup: the new one replaces the old
   ok = SD_MMC.rename(BK_TMP, BK_PATH);
-  Serial.printf("copia: %u entradas %s\n", count, ok ? "guardada" : "FALLO");
+  Serial.printf("backup: %u entries %s\n", count, ok ? "saved" : "FAILED");
   return ok;
 }
 
@@ -175,7 +176,7 @@ bool backupPetRec(PetRec &r, uint32_t now) {
     uint16_t len;
     ok = get(f, &ns, 1) && get(f, &type, 1) && get(f, &kl, 1) && kl < sizeof(key) && get(f, key, kl) &&
          get(f, &len, 2) && len <= sizeof(buf) && get(f, buf, len);
-    if (!ok || ns != 0) continue;  // solo "tamapoke"
+    if (!ok || ns != 0) continue;  // only "tamapoke"
     key[kl] = 0;
     uint8_t u8 = buf[0];
     uint16_t u16 = len >= 2 ? (uint16_t)(buf[0] | buf[1] << 8) : 0;
@@ -197,8 +198,8 @@ bool backupPetRec(PetRec &r, uint32_t now) {
     else if (!strcmp(key, "nick")) strncpy(r.nick, (const char *)buf, sizeof(r.nick) - 1);
   }
   f.close();
-  r.farmEpoch = now;                       // desde ahora crece en la granja
-  r.farDeclinedAge = r.ageMinutes + 1440;  // como si dijera "quedate": no vuelve a pedirlo en un dia
+  r.farmEpoch = now;                       // grows on the farm from now on
+  r.farDeclinedAge = r.ageMinutes + 1440;  // as if it said "stay": won't ask again for a day
   return ok && r.speciesId >= 1;
 }
 
@@ -220,9 +221,9 @@ bool backupRestore() {
   uint16_t count;
   if (!openBackup(f, epoch, count) || count == 0) return false;
   static uint8_t buf[1024];
-  // se lee entero antes de tocar nada: si el fichero esta roto, la partida actual sigue intacta
+  // read whole before touching anything: if the file is broken, the current save stays intact
   struct Ent { uint8_t ns, type; char key[16]; uint16_t len; uint32_t off; };
-  // en PSRAM y solo mientras se restaura (14 KB que en la RAM interna hacen falta a TLS)
+  // in PSRAM and only while restoring (14 KB of internal RAM that TLS needs)
   const uint16_t ENT_CAP = 256;
   const uint32_t DATA_CAP = 8192;
   Ent *ents = (Ent *)ps_malloc(ENT_CAP * sizeof(Ent));
@@ -235,7 +236,7 @@ bool backupRestore() {
     ok = get(f, &e.ns, 1) && get(f, &e.type, 1) && get(f, &kl, 1) && kl < sizeof(e.key) && e.ns < NS_COUNT &&
          get(f, e.key, kl) && get(f, &e.len, 2) && e.len <= sizeof(buf) && used + e.len <= DATA_CAP &&
          get(f, data + used, e.len) && valueOk(e.type, data + used, e.len);
-    if (!ok) break;  // kl puede no valer (sin leer, o >= 16): e.key[kl] escribiria fuera
+    if (!ok) break;  // kl may be invalid (unread, or >= 16): e.key[kl] would write out of bounds
     e.key[kl] = 0;
     e.off = used;
     used += e.len;
@@ -301,7 +302,7 @@ bool backupRestore() {
     if (correo) mailUnlock();
     if (mismo) Serial.printf("copia: mismo buzon, el correo de ahora se queda (%u claves)\n", keepN);
     if (r != ESP_OK) {
-      Serial.printf("copia: no se pudo restaurar \"%s\": %s\n", NS[ns], esp_err_to_name(r));
+      Serial.printf("backup: could not restore \"%s\": %s\n", NS[ns], esp_err_to_name(r));
       ok = false;
     }
   }
@@ -309,6 +310,6 @@ bool backupRestore() {
   free(keepData);
   free(ents);
   free(data);
-  if (ok) Serial.printf("copia restaurada: %u entradas\n", count);
+  if (ok) Serial.printf("backup restored: %u entries\n", count);
   return ok;
 }

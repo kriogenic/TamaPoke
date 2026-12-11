@@ -3,197 +3,205 @@
 #include <Preferences.h>
 #include <stddef.h>  // offsetof
 
-// 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
-// (p. ej. 5000UL = las estadisticas caen 12x mas rapido).
+// 1 tick = 1 minute of game time. Lower this value to test faster
+// (e.g. 5000UL = stats drop 12x faster).
 #define PET_TICK_MS 60000UL
-// Nivel (issue #8): va con la evolucion. En cada etapa sube hasta el nivel de evolucion de la
-// especie (el de los juegos: Bulbasaur 16, Ivysaur 32) justo a la edad en que le toca
-// evolucionar; si no evoluciona entonces, y en las formas finales, +1 cada LEVEL_SLOW_MIN.
-// Ver levelOf.
+// Level (issue #8): goes with evolution. In each stage it rises to the species' evolution level
+// (the one from the games: Bulbasaur 16, Ivysaur 32) right at the age it's due to
+// evolve; if it doesn't evolve then, and in final forms, +1 every LEVEL_SLOW_MIN.
+// See levelOf.
 #define LEVEL_SLOW_MIN 240
 #define LEVEL_MAX 100
 #define EAT_ANIM_MS 2500UL
 #define HEART_MS 1500UL
-#define EVOLVE_ANIM_MS 5200UL              // animacion de evolucion (mas larga = mas epica)
-#define CEREMONY_MS 10000UL                // duracion de la despedida en pantalla
-#define FAREWELL_AGE_MIN (7UL * 24 * 60)   // se despide a los 7 dias de juego (en forma final)
-// evolucion por edad, igual para todos: la 1a a los 3 dias, la 2a a los 5 (una
-// 3a, que no existe en ninguna linea, a los 7). Cada descuido la retrasa
-// EVO_MISTAKE_MIN. Ademas hay que estar bien cuidado (todo >= 40).
+#define EVOLVE_ANIM_MS 5200UL              // evolution animation (longer = more epic)
+#define CEREMONY_MS 10000UL                // length of the farewell on screen
+#define FAREWELL_AGE_MIN (7UL * 24 * 60)   // says goodbye after 7 days of play (in final form)
+// evolution by age, the same for everyone: the 1st at 3 days, the 2nd at 5 (a
+// 3rd, which doesn't exist in any line, at 7). Each care mistake delays it
+// EVO_MISTAKE_MIN. It also has to be well cared for (everything >= 40).
 #define EVO1_AGE_MIN (3UL * 24 * 60)
 #define EVO2_AGE_MIN (5UL * 24 * 60)
 #define EVO3_AGE_MIN (7UL * 24 * 60)
 #define EVO_MISTAKE_MIN 120
-#define RUNAWAY_TICKS 60                   // se escapa tras 1 h con TODO a cero
-#define SICK_MISTAKE_MIN 120               // enfermo sin medicina: un descuido cada 2 h
-#define SELF_MED_MIN 10                    // enfermo y despierto 10 min: se toma una de la mochila solo
-// con corriente y sin que nadie lo atienda, se cuida solo, pero solo hasta la
-// mitad: cuando algo baja de AUTO_CARE_FROM lo sube a AUTO_CARE_LEVEL. Una cosa
-// por minuto (comer, lavarse, descansar, jugar)
+#define RUNAWAY_TICKS 60                   // runs away after 1 h with EVERYTHING at zero
+#define SICK_MISTAKE_MIN 120               // sick without medicine: one care mistake every 2 h
+#define SELF_MED_MIN 10                    // sick and awake for 10 min: takes one from the bag by itself
+// on mains power and with nobody looking after it, it takes care of itself, but only up to
+// half: when something drops below AUTO_CARE_FROM it raises it to AUTO_CARE_LEVEL. One thing
+// per minute (eat, wash, rest, play)
 #define AUTO_CARE_LEVEL 50
 #define AUTO_CARE_FROM 40
-// Tamano de la Pokedex. pet.h no incluye dex.h (son tablas estaticas grandes
-// y se duplicarian en cada .cpp), asi que va aqui y pet.cpp comprueba que
-// coincide con DEX_COUNT.
+// Pokedex size. pet.h doesn't include dex.h (they're big static tables
+// and would be duplicated in every .cpp), so it goes here and pet.cpp checks that it
+// matches DEX_COUNT.
 #define PET_DEX_MAX 1025
 #define PET_DEX_BYTES ((PET_DEX_MAX + 7) / 8)
 
-// milisegundos que faltan hasta `deadline` (0 si ya paso, o si deadline==0:
-// "temporizador inactivo"). Todos los temporizadores del juego (dialogos,
-// animaciones) se guardan como un instante absoluto "deadline = millis() +
-// duracion" y se comparaban con millis() < deadline / millis() > deadline;
-// eso se rompe cuando millis() da la vuelta a los ~49,7 dias de uptime. La
-// resta sin signo, reinterpretada como con signo, es segura frente a esa
-// vuelta mientras el intervalo real sea muy inferior a ~24,8 dias (aqui el
-// temporizador mas largo son ~12 s), sin cambiar como se guarda el deadline.
+// milliseconds left until `deadline` (0 if it already passed, or if deadline==0:
+// "timer inactive"). All the game's timers (dialogs,
+// animations) are stored as an absolute instant "deadline = millis() +
+// duration" and used to be compared with millis() < deadline / millis() > deadline;
+// that breaks when millis() wraps around after ~49.7 days of uptime. The
+// unsigned subtraction, reinterpreted as signed, is safe across that
+// wrap as long as the real interval is far below ~24.8 days (here the
+// longest timer is ~12 s), without changing how the deadline is stored.
 static inline uint32_t timeLeft(uint32_t deadline) {
   if (!deadline) return 0;
   int32_t left = (int32_t)(deadline - millis());
   return left > 0 ? (uint32_t)left : 0;
 }
 
-// ceremonias de fin de ciclo (COLLECT: se va a la granja, final neutro)
+// end-of-cycle ceremonies (COLLECT: goes to the farm, neutral ending)
 enum : uint8_t { CER_NONE = 0, CER_FAREWELL, CER_RUNAWAY, CER_RELEASE, CER_COLLECT };
-// por que no puede evolucionar ahora (Pet::evoBlock): huevo o en una ceremonia, forma final,
-// aun no tiene la edad, alguna necesidad bajo 40, sus formas estan en la granja, dormido
+// why it can't evolve now (Pet::evoBlock): egg or in a ceremony, final form,
+// not old enough yet, some need below 40, its forms are on the farm, asleep
 enum : uint8_t { EVO_OK = 0, EVO_BUSY, EVO_FINAL, EVO_WAIT, EVO_NEEDS, EVO_FARM, EVO_ASLEEP };
 
-// Tienda y mochila (del jugador: duran entre compañeros). Los puntos se ganan
-// jugando al ajedrez (ver chess.h); la comida basica, el baño y dormir son gratis.
+// Shop and bag (the player's: they last across companions). Points are earned
+// playing chess (see chess.h); basic food, bathing and sleeping are free.
 enum : uint8_t {
   ITEM_CANDY = 0, ITEM_MEDICINE, ITEM_POTION_STR, ITEM_POTION_SPD, ITEM_SHINY_CHARM,
   ITEM_EGG_COMMON, ITEM_EGG_RARE, ITEM_EGG_LEGEND,
-  ITEM_POTION_EVO,  // al final: la mochila guardada antes sigue cuadrando
-  ITEM_MEGA_STONE,  // piedra megaevolucion (tambien la da una prueba deportiva ganada al dia)
-  // del ocio (fun.h): no se venden. Frutas: +FRUIT_GAIN a una capacidad (la dorada, a las tres)
+  ITEM_POTION_EVO,  // at the end: a bag saved earlier still lines up
+  ITEM_MEGA_STONE,  // mega evolution stone (a sports event won each day also gives one)
+  // from leisure (fun.h): not sold. Fruits: +FRUIT_GAIN to one stat (the golden one, to all three)
   ITEM_FRUIT_STA, ITEM_FRUIT_RES, ITEM_FRUIT_VIT, ITEM_FRUIT_GOLD,
-  ITEM_FISH,        // comida que llena mucho
-  ITEM_PEARL,       // le alegra del todo
-  ITEM_MEGA_SHARD,  // SHARDS_PER_STONE hacen una piedra megaevolucion (solas)
+  ITEM_FISH,        // very filling food
+  ITEM_PEARL,       // makes it completely happy
+  ITEM_MEGA_SHARD,  // SHARDS_PER_STONE make a mega evolution stone (by themselves)
   ITEM_EGG_WATER, ITEM_EGG_FOSSIL,
-  ITEM_POTION_END,  // pocion de resistencia: no se vende (ocio y hierba); al final por la mochila guardada
-  ITEM_MINT,        // menta (issue #19): otro caracter al azar. Se vende; al final por la mochila guardada
-  ITEM_SHINY_CANDY, // caramelo shiny: el compañero sale shiny ya. Se vende; al final por la mochila guardada
+  ITEM_POTION_END,  // stamina potion: not sold (leisure and grass); at the end because of the saved bag
+  ITEM_MINT,        // mint (issue #19): another random nature. Sold; at the end because of the saved bag
+  ITEM_SHINY_CANDY, // shiny candy: the companion turns shiny right away. Sold; at the end because of the saved bag
   ITEM_COUNT
 };
-// lo que se vende, en el orden de la tienda y de la pagina de la mochila (6 filas de 2)
+// what's sold, in the order of the shop and the bag page (6 rows of 2)
 static const uint8_t SHOP_LIST[] = { ITEM_CANDY, ITEM_MEDICINE, ITEM_POTION_STR, ITEM_POTION_SPD, ITEM_SHINY_CHARM,
                                      ITEM_EGG_COMMON, ITEM_EGG_RARE, ITEM_EGG_LEGEND, ITEM_POTION_EVO,
                                      ITEM_MEGA_STONE, ITEM_MINT, ITEM_SHINY_CANDY };
 #define SHOP_COUNT ((int)(sizeof(SHOP_LIST) / sizeof(SHOP_LIST[0])))
-#define FUN_ITEM0 ITEM_FRUIT_STA          // los del ocio: la pagina "cosecha" de la mochila
-#define FUN_ITEMS (ITEM_POTION_END + 1 - FUN_ITEM0)  // la menta y el caramelo shiny no: van con lo de la tienda
-// un precio por objeto (0: no se vende); los que no son 0, los de SHOP_LIST
-static const uint16_t ITEM_PRICE[] = { 2, 3, 5, 5, 50, 10, 30, 100, 100, 150,  // los de la tienda
-                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0,            // del ocio y la hierba
-                                       50, 500 };                              // la menta y el caramelo shiny
-static_assert(sizeof(ITEM_PRICE) / sizeof(ITEM_PRICE[0]) == ITEM_COUNT, "falta el precio de algun objeto");
-// premios escondidos en la hierba de la principal: uno al dia (poco), uno a la semana (de lunes
-// a domingo, algo mejor) y uno al mes (bueno). Sale el de mas valor que quede; no dan puntos
+#define FUN_ITEM0 ITEM_FRUIT_STA          // the leisure ones: the bag's "harvest" page
+#define FUN_ITEMS (ITEM_POTION_END + 1 - FUN_ITEM0)  // not the mint or the shiny candy: they go with the shop stuff
+// one price per item (0: not sold); the non-zero ones are SHOP_LIST's
+static const uint16_t ITEM_PRICE[] = { 2, 3, 5, 5, 50, 10, 30, 100, 100, 150,  // the shop ones
+                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0,            // from leisure and the grass
+                                       50, 500 };                              // the mint and the shiny candy
+static_assert(sizeof(ITEM_PRICE) / sizeof(ITEM_PRICE[0]) == ITEM_COUNT, "an item price is missing");
+// rewards hidden in the main screen's grass: one a day (small), one a week (Monday
+// to Sunday, somewhat better) and one a month (good). The most valuable one left comes out; they give no points
 enum : uint8_t { GRASS_NONE = 0, GRASS_DAY, GRASS_WEEK, GRASS_MONTH };
 struct GrassPrize {
   uint8_t item, qty;
-  uint8_t item2;  // un segundo objeto (0xFF = no hay)
+  uint8_t item2;  // a second item (0xFF = none)
 };
-// megaevolucion (mega.h): una piedra la da durante un dia y luego vuelve a su forma
+// mega evolution (mega.h): a stone grants it for a day and then it goes back to its form
 #define MEGA_SECONDS (24UL * 3600)
 enum : uint8_t { MEGA_OK = 0, MEGA_NO_FORM, MEGA_ALREADY, MEGA_NO_STONE, MEGA_BUSY };
-// tipos de huevo (ITEM_EGG_COMMON + tipo) y su probabilidad base (%) de salir
-// raro y legendario; el resto es comun. El cuidado y la despedida la mejoran.
-// Los del ocio: de agua (pesca: sale uno de tipo agua) y fosil (mina: un fosil).
+// egg types (ITEM_EGG_COMMON + type) and their base chance (%) of a rare
+// or legendary; the rest is common. Care and the farewell improve it.
+// The leisure ones: water (fishing: a water type hatches) and fossil (mine: a fossil).
 enum : uint8_t { EGG_COMMON = 0, EGG_RARE, EGG_LEGEND, EGG_WATER, EGG_FOSSIL, EGG_KINDS };
-#define EGG_BASIC 3  // los de la tienda (salen siempre en la pantalla de elegir huevo)
+#define EGG_BASIC 3  // the shop ones (always shown on the choose-an-egg screen)
 static const uint8_t EGG_RARE_PCT[EGG_KINDS] = { 10, 20, 30, 15, 0 };
 static const uint8_t EGG_LEG_PCT[EGG_KINDS] = { 3, 6, 10, 2, 0 };
 static inline uint8_t eggItem(uint8_t kind) {
   return kind == EGG_WATER ? ITEM_EGG_WATER : kind == EGG_FOSSIL ? ITEM_EGG_FOSSIL : ITEM_EGG_COMMON + kind;
 }
-// ocio (fun.h): el huerto, la expedicion, frutas al dia y la suerte del ajedrez
+// leisure (fun.h): the garden, the expedition, fruits per day and the chess luck
 #define GARDEN_PLOTS 3
-#define FRUITS_PER_DAY 3   // frutas que suben capacidades al dia (por pokemon); las demas solo llenan
+#define FRUITS_PER_DAY 3   // fruits that raise stats per day (per pokemon); the rest only fill it up
 #define FRUIT_GAIN 3
 #define SHARDS_PER_STONE 10
 enum : uint8_t { LUCK_NONE = 0, LUCK_PLAYED, LUCK_WON };
-enum : uint8_t { FRUIT_UP = 0, FRUIT_FULL, FRUIT_MAXED, FRUIT_NO };  // lo que hizo comerse una fruta
-// libro de puntos: de donde vienen (ajedrez, pasos, hockey, lo demas: region, granja) y en
-// que se gastan (tienda y complementos, ocio), por semanas de lunes a domingo
-enum : uint8_t { PT_CHESS = 0, PT_STEPS, PT_HOCKEY, PT_REWARD, PT_OTHER, PT_SHOP, PT_FUN, PT_KINDS };
-// practica de hockey (SuperDeker): un Atajo del movil manda los minutos (phonesteps.h).
-// Un punto cada HOCKEY_MIN_PER_PT minutos del dia, como mucho HOCKEY_PTS_MAX al dia
+enum : uint8_t { FRUIT_UP = 0, FRUIT_FULL, FRUIT_MAXED, FRUIT_NO };  // what eating a fruit did
+// points book: where they come from (chess, steps, hockey, the rest: region, farm) and what
+// they're spent on (shop and accessories, leisure), in weeks from Monday to Sunday
+// (PT_PGO: Pokemon GO Plus, pgp.h. Earnings always go before PT_SHOP)
+enum : uint8_t { PT_CHESS = 0, PT_STEPS, PT_HOCKEY, PT_REWARD, PT_PGO, PT_OTHER, PT_SHOP, PT_FUN, PT_KINDS };
+// Pokemon GO Plus (pgp.h): every catch or stop counts; one point every PGO_ACT_PER_PT,
+// at most PGO_PTS_MAX a day (chess is still what gives the most). Stops
+// sometimes bring an item (1 in PGO_ITEM_ONE_IN), at most PGO_ITEMS_MAX a day
+#define PGO_ACT_PER_PT 5
+#define PGO_PTS_MAX 6
+#define PGO_ITEM_ONE_IN 8
+#define PGO_ITEMS_MAX 3
+// hockey practice (SuperDeker): a phone Shortcut sends the minutes (phonesteps.h).
+// One point every HOCKEY_MIN_PER_PT minutes of the day, at most HOCKEY_PTS_MAX a day
 #define HOCKEY_MIN_PER_PT 5
 #define HOCKEY_PTS_MAX 6
-// premio de casa: un Atajo del movil de un padre manda puntos (de 0 a REWARD_PTS_REQ cada vez, 0 no
-// da nada; phonesteps.h); sin tope al dia ni por vez pequeño (issue #13: lo decide el padre)
+// home reward: a parent's phone Shortcut sends points (0 to REWARD_PTS_REQ each time, 0
+// gives nothing; phonesteps.h); no daily cap and no small per-time cap (issue #13: the parent decides)
 #define REWARD_PTS_REQ 100
 struct PtsWeek {
-  uint16_t week;                   // (dia + 3) / 7: semanas que empiezan en lunes
-  uint16_t dayIn[7], dayOut[7];    // por dia (0 = lunes): ganados y gastados
-  uint16_t cat[PT_KINDS];          // por origen / destino
-  uint16_t wins;                   // partidas de ajedrez ganadas
+  uint16_t week;                   // (day + 3) / 7: weeks starting on Monday
+  uint16_t dayIn[7], dayOut[7];    // per day (0 = Monday): earned and spent
+  uint16_t cat[PT_KINDS];          // by source / destination
+  uint16_t wins;                   // chess games won
 };
 static inline uint16_t ptWeekOf(uint32_t day) { return (uint16_t)((day + 3) / 7); }
-static inline uint8_t ptWeekday(uint32_t day) { return (uint8_t)((day + 3) % 7); }  // 0 = lunes
-#define POTION_GAIN 5      // cada pocion de fuerza/velocidad
-// Capacidades (no hay combates): cada una de 0 a 100, cuida algo y en las pruebas (sport.h)
-// ayuda con los stats de la especie que le tocan.
-//   fuerza (trAtk, pocion de fuerza): la energia baja hasta un 50% mas despacio; ataque
-//   velocidad (trSpe, pocion de velocidad): el animo baja hasta un 50% mas despacio; velocidad
-//   resistencia (trDef, cuidandolo bien y su pocion, que no se vende): hasta un 60% menos de
-//   enfermar; PS y defensa
-// Las rebajas son de verdad en minutos: con 50, uno de cada cuatro no baja.
-#define RES_GROW_MIN 180   // resistencia: +1 por cada 3 h seguidas bien cuidado (despierto, o de
-                           // dia con la pantalla apagada)
-#define START_POINTS 10    // puntos al empezar
-// completar la pokedex de una region (todas sus especies criadas alguna vez):
-// puntos, corona en la pokedex y un huevo legendario shiny de esa region
+static inline uint8_t ptWeekday(uint32_t day) { return (uint8_t)((day + 3) % 7); }  // 0 = Monday
+#define POTION_GAIN 5      // each strength/speed potion
+// Stats (there's no fighting): each from 0 to 100, looks after something and in the events (sport.h)
+// helps with the species stats it maps to.
+//   strength (trAtk, strength potion): energy drops up to 50% more slowly; attack
+//   speed (trSpe, speed potion): mood drops up to 50% more slowly; speed
+//   stamina (trDef, from good care and its potion, which isn't sold): up to 60% less
+//   chance of getting sick; HP and defence
+// The reductions really are in minutes: at 50, one in four doesn't drop.
+#define RES_GROW_MIN 180   // stamina: +1 for every 3 h in a row of good care (awake, or in the
+                           // daytime with the screen off)
+#define START_POINTS 10    // points at the start
+// completing a region's pokedex (all its species raised at some point):
+// points, a crown in the pokedex and a shiny legendary egg from that region
 #define REGION_REWARD_PTS 200
-#define EASY_REGION_REG 10  // regiones faciles: con 10 registradas de una se abre la siguiente
-// pasos (steps.h, con el acelerometro; tambien con la pantalla apagada, pero no con
-// la placa apagada del todo): un punto por cada
-// STEP_PTS_EVERY, como mucho STEP_PTS_MAX al dia; al llegar a STEP_JOY_AT, el
-// compañero se alegra (paseo)
+#define EASY_REGION_REG 10  // easy regions: with 10 registered from one the next one opens
+// steps (steps.h, with the accelerometer; also with the screen off, but not with
+// the board fully powered off): one point for every
+// STEP_PTS_EVERY, at most STEP_PTS_MAX a day; on reaching STEP_JOY_AT, the
+// companion cheers up (a walk)
 #define STEP_PTS_EVERY 1000
 #define STEP_PTS_MAX 5
 #define STEP_JOY_AT 3000
-#define STEP_BONUS_AT 10000  // y al llegar a 10000 en el dia, STEP_BONUS_PTS mas (una vez)
+#define STEP_BONUS_AT 10000  // and on reaching 10000 in the day, STEP_BONUS_PTS more (once)
 #define STEP_BONUS_PTS 10
-// el tiempo de fuera que siente el compañero (lo pone el sketch con el real)
+// the outside weather the companion feels (the sketch sets it with the real one)
 enum : uint8_t { PW_NONE = 0, PW_RAIN, PW_SNOW, PW_SUN };
-// caracter del individuo (se sortea al nacer; una menta lo cambia): una necesidad le baja un poco
-// mas rapido y su cuidado favorito rinde mas. NAT_EASY no tiene manias.
+// the individual's nature (drawn at birth; a mint changes it): one need drops a little
+// faster and its favourite care pays off more. NAT_EASY has no quirks.
 enum : uint8_t { NAT_EASY = 0, NAT_GLUTTON, NAT_PLAYFUL, NAT_TIDY, NAT_LAZY, NAT_COUNT };
-// complementos (del jugador: se compran una vez y se los pone el compañero que haya)
+// accessories (the player's: bought once and worn by whichever companion is there)
 enum : uint8_t { ACC_BOW = 0, ACC_FLOWER, ACC_CAP, ACC_WITCH, ACC_TOPHAT, ACC_CROWN, ACC_COUNT };
 static const uint16_t ACC_PRICE[ACC_COUNT] = { 15, 15, 25, 30, 40, 80 };
-// cosecha de la granja: cada mañana (desde HARVEST_FROM_MIN) un punto por cada
-// HARVEST_PER compañeros guardados, como mucho HARVEST_MAX; y a veces una chuche
-// o una medicina. Poco a proposito: los puntos se ganan sobre todo con el ajedrez.
+// farm harvest: every morning (from HARVEST_FROM_MIN) one point for every
+// HARVEST_PER companions stored, at most HARVEST_MAX; and sometimes a candy
+// or a medicine. Little on purpose: points are earned mostly with chess.
 #define HARVEST_PER 5
 #define HARVEST_MAX 3
 #define HARVEST_FROM_MIN (7 * 60)
-// de noche se duerme solo si nadie le apaga la luz (y se despierta por la mañana)
+// at night it goes to sleep by itself if nobody turns off its light (and wakes up in the morning)
 #define NIGHT_SLEEP_MIN (23 * 60)
 #define NIGHT_WAKE_MIN (7 * 60)
 
-// Un individuo congelado en la granja: todo lo que es SUYO (especie, genes,
-// estado, edad...). Lo del jugador (racha, pokedex, records) no va aqui.
-// Se escribe tal cual en la SD (/farm/fNNNN.bin); PET_REC_VER cambia si cambia
-// la estructura.
-#define PET_REC_VER 5  // 2: + bornEpoch, 3: + farmEpoch, 4: + evoluciones, 5: + megaUntil
+// An individual frozen on the farm: everything that's ITS OWN (species, genes,
+// state, age...). The player's things (streak, pokedex, records) don't go here.
+// Written as is to the SD card (/farm/fNNNN.bin); PET_REC_VER changes if
+// the structure changes.
+#define PET_REC_VER 5  // 2: + bornEpoch, 3: + farmEpoch, 4: + evolutions, 5: + megaUntil
 struct PetRec {
   uint8_t ver;
   uint8_t shiny, fullness, joy, energy, hygiene, poops, weight;
   int16_t speciesId;
   uint8_t geneAtk, geneDef, geneSpe, trAtk, trDef, trSpe;
-  uint8_t nature, careMistakes, bond, sick;  // nature: v2 (en v1 era la baya favorita)
+  uint8_t nature, careMistakes, bond, sick;  // nature: v2 (in v1 it was the favourite berry)
   uint16_t sickMinutes, medals, evoDeclinedLv;
   uint32_t ageMinutes, farDeclinedAge;
   char nick[12];
   uint32_t bornEpoch;  // v2
-  uint32_t farmEpoch;  // v3: hora local a la que entro en la granja (0 = no se sabe)
-  uint8_t evoCount, evoBoost;  // v4: veces que ha evolucionado; pocion tomada
-  uint8_t fruitCnt, fruitDay8;  // frutas de hoy en la granja (dia % 256); antes relleno a 0
-  uint32_t megaUntil;  // v5: hora local en que termina la forma mega
+  uint32_t farmEpoch;  // v3: local time it entered the farm (0 = unknown)
+  uint8_t evoCount, evoBoost;  // v4: times it has evolved; potion taken
+  uint8_t fruitCnt, fruitDay8;  // today's fruits on the farm (day % 256); formerly padding at 0
+  uint32_t megaUntil;  // v5: local time the mega form ends
 };
 #define PET_REC_V1_SIZE offsetof(PetRec, bornEpoch)
 #define PET_REC_V2_SIZE offsetof(PetRec, farmEpoch)
@@ -202,279 +210,288 @@ struct PetRec {
 
 bool recIsMega(const PetRec &r, uint32_t now);
 
-// En la granja tambien crece, sano, pero FARM_GROWTH_DIV veces mas despacio que
-// criado por el jugador (y sin evolucionar: eso lo ve el jugador al sacarlo).
+// On the farm it also grows, healthy, but FARM_GROWTH_DIV times slower than
+// when raised by the player (and without evolving: the player sees that on taking it out).
 #define FARM_GROWTH_DIV 10
-// edad (minutos) de uno de la granja a la hora local `now`
+// age (minutes) of a farm one at local time `now`
 static inline uint32_t farmAge(uint32_t ageMinutes, uint32_t farmEpoch, uint32_t now) {
   return ageMinutes + ((farmEpoch && now > farmEpoch) ? (now - farmEpoch) / 60 / FARM_GROWTH_DIV : 0);
 }
-// nivel de un individuo (especie, veces que ha evolucionado y edad en minutos de juego): el
-// del compañero y el de la granja. La etapa es la del individuo, no la de la especie: un
-// Pikachu o un Snorlax que salen del huevo empiezan en el 1 aunque tengan forma anterior
+// level of an individual (species, times it has evolved and age in game minutes): the
+// companion's and the farm's. The stage is the individual's, not the species': a
+// Pikachu or a Snorlax that hatch from the egg start at 1 even if they have an earlier form
 uint16_t levelOf(int16_t dex, uint8_t evoCount, uint32_t ageMinutes);
-// primera edad con ese nivel (UINT32_MAX si no llega en 60 dias)
+// first age with that level (UINT32_MAX if it doesn't get there in 60 days)
 uint32_t ageForLevel(int16_t dex, uint8_t evoCount, uint16_t level);
 
-// una pagina del album de recuerdos: como acabo cada compañero (SD /memoir.bin)
+// a page of the memory album: how each companion ended (SD /memoir.bin)
 #define MEM_REC_VER 1
 struct MemRec {
   uint8_t ver, endType, shiny, bond;  // endType: CER_FAREWELL / RUNAWAY / RELEASE / COLLECT
   int16_t speciesId;
   uint16_t level, medals;
-  uint32_t bornEpoch, endEpoch;        // hora local; 0 = no se sabe
+  uint32_t bornEpoch, endEpoch;        // local time; 0 = unknown
   char nick[12];
 };
 
 enum PetMood : uint8_t { MOOD_HAPPY, MOOD_SAD, MOOD_EATING, MOOD_SLEEPING };
 enum : uint8_t { FOOD_BERRY = 0, FOOD_CANDY, FOOD_PILL };
 
-// medallas del individuo (bitmask). El bit 3 era la de la baya favorita, que
-// ya no existe: no se reutiliza, para que una ficha guardada antes (NVS o
-// granja) no aparezca con una medalla nueva que no gano; se borra al cargar.
+// the individual's medals (bitmask). Bit 3 was the favourite-berry one, which
+// no longer exists: it isn't reused, so that a card saved before (NVS or
+// farm) doesn't show up with a new medal it didn't win; it's cleared on load.
 enum : uint16_t {
-  MED_LV10 = 1 << 0, MED_LV20 = 1 << 1, MED_LV30 = 1 << 2,  // 20 y 30: antes 25 y 50 (nivel a 1/h)
+  MED_LV10 = 1 << 0, MED_LV20 = 1 << 1, MED_LV30 = 1 << 2,  // 20 and 30: formerly 25 and 50 (level at 1/h)
   MED_RETIRED = 1 << 3, MED_STREAK7 = 1 << 4, MED_BOND = 1 << 5,
   MED_FINAL = 1 << 6, MED_FIT = 1 << 7,
-  MED_CURED = 1 << 8,      // curado con medicina
-  MED_SHINY = 1 << 9,      // compañero shiny
-  MED_LEGEND = 1 << 10,    // compañero legendario
-  MED_STRONG = 1 << 11,    // entrenamiento de fuerza (pociones) >= MED_TRAIN_MIN
-  MED_SWIFT = 1 << 12,     // entrenamiento de velocidad (pociones) >= MED_TRAIN_MIN
-  MED_STREAK30 = 1 << 13,  // racha de 30 dias
-  MED_CHESS = 1 << 14,     // victoria de ajedrez sincronizada con el de compañero
-  MED_RECORD = 1 << 15,    // record de ajedrez (rating, tacticas o rush) con el de compañero
+  MED_CURED = 1 << 8,      // cured with medicine
+  MED_SHINY = 1 << 9,      // shiny companion
+  MED_LEGEND = 1 << 10,    // legendary companion
+  MED_STRONG = 1 << 11,    // strength training (potions) >= MED_TRAIN_MIN
+  MED_SWIFT = 1 << 12,     // speed training (potions) >= MED_TRAIN_MIN
+  MED_STREAK30 = 1 << 13,  // 30-day streak
+  MED_CHESS = 1 << 14,     // chess win synced while it was the companion
+  MED_RECORD = 1 << 15,    // chess record (rating, tactics or rush) while it was the companion
 };
-#define MED_COUNT 15       // en la ficha (sin la retirada)
+#define MED_COUNT 15       // on the card (without the retired one)
 #define MED_TRAIN_MIN 50
-// medalla i de la ficha (0..MED_COUNT-1) -> su bit (se salta el retirado)
+// medal i on the card (0..MED_COUNT-1) -> its bit (skips the retired one)
 static inline uint16_t medalBit(int i) { return (uint16_t)(1u << (i < 3 ? i : i + 1)); }
 
 class Pet {
 public:
-  // Estadisticas 0..100
-  uint8_t fullness = 80;  // comida
-  uint8_t joy = 80;       // felicidad
-  uint8_t energy = 80;    // energia
-  uint8_t hygiene = 100;  // limpieza
-  uint8_t poops = 0;      // cacas en pantalla (max 3)
-  uint8_t weight = 0;     // 0-100: las chuches engordan, con el tiempo se quema
-  // genes (90-110%, se tiran al eclosionar) y entrenamiento (0-100)
+  // Stats 0..100
+  uint8_t fullness = 80;  // food
+  uint8_t joy = 80;       // happiness
+  uint8_t energy = 80;    // energy
+  uint8_t hygiene = 100;  // cleanliness
+  uint8_t poops = 0;      // poops on screen (max 3)
+  uint8_t weight = 0;     // 0-100: candy makes it fat, over time it burns off
+  // genes (90-110%, rolled on hatching) and training (0-100)
   uint8_t geneAtk = 100, geneDef = 100, geneSpe = 100;
   uint8_t trAtk = 0, trDef = 0, trSpe = 0;
-  bool shiny = false;       // variante de color rara (se sortea en el huevo)
+  bool shiny = false;       // rare colour variant (drawn in the egg)
   uint32_t ageMinutes = 0;
-  int16_t speciesId = -1;      // numero de Pokedex (1-PET_DEX_MAX), -1 = huevo
-  int16_t prevSpeciesId = -1;  // para la animacion de evolucion
-  uint8_t careMistakes = 0;   // descuidos: cada uno retrasa la evolucion 1 nivel
+  int16_t speciesId = -1;      // Pokedex number (1-PET_DEX_MAX), -1 = egg
+  int16_t prevSpeciesId = -1;  // for the evolution animation
+  uint8_t careMistakes = 0;   // care mistakes: each one delays evolution by 1 level
   bool sleeping = false;
-  // enfermedad: sale con mal cuidado (cacas, sobrepeso, alguna necesidad
-  // muy baja) y se cura con una medicina. Sin curar, cada SICK_MISTAKE_MIN
-  // despierto cuenta como un descuido.
+  // sickness: comes from poor care (poops, overweight, some need
+  // very low) and is cured with a medicine. Uncured, every SICK_MISTAKE_MIN
+  // awake counts as a care mistake.
   bool sick = false;
   uint16_t sickMinutes = 0;
-  // granja: especies guardadas en ella (las rellena el sketch al leer la SD).
-  // Ni salen de un huevo ni son destino de evolucion mientras esten ahi.
+  // farm: species stored there (the sketch fills them in when reading the SD card).
+  // They neither hatch from an egg nor are evolution targets while they're there.
   uint8_t farmReg[PET_DEX_BYTES] = { 0 };
-  // favoritos (issue #17, el corazon de la ficha de la granja): por especie y del jugador, asi
-  // siguen aunque entre y salga de la granja. Salen primero al elegir (gimnasios, ocio)
+  // favourites (issue #17, the heart on the farm card): per species and the player's, so
+  // they stay even if it goes in and out of the farm. They come first when choosing (gyms, leisure)
   uint8_t favReg[PET_DEX_BYTES] = { 0 };
-  bool fromFarm = false;  // el compañero actual es uno de la granja (sacado)
-  // sin compañero: tras un final no sale huevo solo; hay que abrir uno de la
-  // mochila (o sacar uno de la granja). speciesId sigue en -1, asi que isEgg()
-  // es true y todas las acciones quedan bloqueadas como con el huevo.
+  bool fromFarm = false;  // the current companion is one from the farm (taken out)
+  // no companion: after an ending no egg appears by itself; one from the
+  // bag has to be opened (or one taken off the farm). speciesId stays at -1, so isEgg()
+  // is true and every action stays blocked as with the egg.
   bool vacant = false;
   int32_t points = START_POINTS;
   uint16_t bag[ITEM_COUNT] = { 0 };
-  uint16_t regionDone = 0;    // regiones con la pokedex completa (bit r, orden de regions.h)
-  bool easyRegions = false;   // regiones faciles (casilla del portal Wi-Fi): setEasyRegions
-  uint16_t regionEggs = 0;    // huevos legendarios shiny de region sin abrir (bit r)
-  uint8_t regionJustDone = 0; // region recien completada + 1 (para celebrarlo)
-  uint32_t bornEpoch = 0;     // hora local a la que salio del huevo (0 = no se sabe)
-  // pasos de hoy (del jugador) y lo que ya se dio por ellos
+  uint16_t regionDone = 0;    // regions with a complete pokedex (bit r, regions.h order)
+  bool easyRegions = false;   // easy regions (Wi-Fi portal checkbox): setEasyRegions
+  uint16_t regionEggs = 0;    // unopened shiny legendary region eggs (bit r)
+  uint8_t regionJustDone = 0; // region just completed + 1 (to celebrate it)
+  uint32_t bornEpoch = 0;     // local time it hatched (0 = unknown)
+  // today's steps (the player's) and what has already been given for them
   uint32_t stepsToday = 0, stepsDay = 0;
   uint8_t stepPts = 0;
   bool stepJoy = false;
-  uint8_t nature = NAT_EASY;  // del individuo
-  uint8_t evoCount = 0;       // veces que ha evolucionado este individuo
-  bool evoBoost = false;      // tomo la pocion de evolucion: puede evolucionar ya
-  uint8_t accOwned = 0;       // complementos comprados (bit ACC_*)
-  uint8_t accWorn = 0;        // el que lleva puesto + 1 (0 = ninguno)
-  bool autoSlept = false;     // se durmio solo de noche (se despierta solo por la mañana)
-  uint32_t harvestDay = 0;    // ultimo dia de cosecha de la granja
-  // de por vida (del jugador), para la pagina de estadisticas
-  uint16_t raisedCount = 0;   // compañeros nacidos
-  uint32_t stepsTotal = 0;    // pasos de siempre
-  uint32_t chessPtsTotal = 0; // puntos ganados con el ajedrez
-  // ocio (fun.ino): huerto (hora a la que se planto cada parcela, 0 = vacia; regada: bit p),
-  // expedicion (hora de vuelta y quien fue), frutas de hoy del compañero y el ajedrez de hoy
+  uint8_t nature = NAT_EASY;  // the individual's
+  uint8_t evoCount = 0;       // times this individual has evolved
+  bool evoBoost = false;      // took the evolution potion: can evolve now
+  uint8_t accOwned = 0;       // accessories bought (bit ACC_*)
+  uint8_t accWorn = 0;        // the one being worn + 1 (0 = none)
+  bool autoSlept = false;     // fell asleep by itself at night (wakes up by itself in the morning)
+  uint32_t harvestDay = 0;    // last farm harvest day
+  // lifetime (the player's), for the statistics page
+  uint16_t raisedCount = 0;   // companions hatched
+  uint32_t stepsTotal = 0;    // all-time steps
+  uint32_t chessPtsTotal = 0; // points earned with chess
+  // leisure (fun.ino): garden (time each plot was planted, 0 = empty; watered: bit p),
+  // expedition (return time and who went), the companion's fruits today and today's chess
   uint32_t plotAt[GARDEN_PLOTS] = {};
   uint8_t plotWet = 0;
   uint32_t questEnd = 0;
   int16_t questDex = 0;
   uint16_t fruitDay = 0;
   uint8_t fruitCnt = 0;
-  uint16_t chessDay = 0, chessWinDay = 0;  // dia (today()) en que se jugo / se gano al ajedrez
-  uint32_t chessSeen = 0;                  // chessPtsTotal ya visto (si sube, se jugo)
-  uint32_t funFinds = 0;                   // cosas sacadas del ocio, de siempre (estadisticas)
-  PtsWeek ptNow = {}, ptLast = {};         // libro de puntos: esta semana y la anterior
-  uint16_t hockeyDay = 0, hockeyMin = 0;   // hockey: dia y minutos de hoy
-  uint8_t hockeyPts = 0;                   // y los puntos ya dados hoy por ellos
-  uint16_t rewardDay = 0;                  // premio de casa: dia
-  uint8_t rewardPts = 0;                   // y los puntos ya dados ese dia (se queda en 255)
-  bool ptReport = false;                   // hay resumen de la semana pasada por enseñar
-  // para la animacion: que comio la ultima vez (FOOD_*) y cuantas veces ha jugado
+  uint16_t chessDay = 0, chessWinDay = 0;  // day (today()) chess was played / won
+  uint32_t chessSeen = 0;                  // chessPtsTotal already seen (if it rises, a game was played)
+  uint32_t funFinds = 0;                   // things found in leisure, all-time (statistics)
+  PtsWeek ptNow = {}, ptLast = {};         // points book: this week and the previous one
+  uint16_t hockeyDay = 0, hockeyMin = 0;   // hockey: day and today's minutes
+  uint8_t hockeyPts = 0;                   // and the points already given today for them
+  uint16_t rewardDay = 0;                  // home reward: day
+  uint8_t rewardPts = 0;                   // and the points already given that day (stays at 255)
+  uint16_t pgoDay = 0;                     // Pokemon GO Plus: day
+  uint16_t pgoCatch = 0, pgoSpin = 0, pgoFled = 0;  // today's counts since it was turned on/off
+  uint16_t pgoActs = 0;                    // today's catches + spins, for the points (the toggle keeps it)
+  uint8_t pgoPts = 0, pgoItems = 0;        // points and items already given today
+  bool ptReport = false;                   // there's a summary of last week to show
+  // for the animation: what it ate last (FOOD_*) and how many times it has played
   uint8_t lastFood = 0;
   uint16_t playSeq = 0;
-  uint32_t lastSeenEpoch = 0;   // ultima hora RTC vista (para progresion offline)
-  uint8_t ceremony = CER_NONE;  // despedida/escapada/liberacion en curso
-  uint8_t lastEnd = CER_NONE;   // como acabo la anterior (afecta al huevo)
-  // Pokedex en bits. Crece sin migracion: getBytes() de un blob guardado mas
-  // corto (los 19 bytes de cuando habia 151) lo copia y deja el resto a 0.
-  uint8_t dexReg[PET_DEX_BYTES] = { 0 };       // pokedex de criados
-  uint8_t dexShinyReg[PET_DEX_BYTES] = { 0 };  // criados en version shiny
-  // criados por un amigo ("见面", friend_play.ino): solo una marca en la pokedex. No cuentan como
-  // criados: ni abren regiones ni dan el premio de region
+  uint32_t lastSeenEpoch = 0;   // last RTC time seen (for offline progression)
+  uint8_t ceremony = CER_NONE;  // farewell/run-away/release in progress
+  uint8_t lastEnd = CER_NONE;   // how the previous one ended (affects the egg)
+  // Pokedex as bits. Grows without migration: getBytes() of a shorter saved
+  // blob (the 19 bytes from when there were 151) copies it and leaves the rest at 0.
+  uint8_t dexReg[PET_DEX_BYTES] = { 0 };       // pokedex of those raised
+  uint8_t dexShinyReg[PET_DEX_BYTES] = { 0 };  // raised in their shiny version
+  // raised by a friend (Meet, friend_play.ino): just a mark in the pokedex. They don't count as
+  // raised: they neither open regions nor give the region reward
   uint8_t dexFriend[PET_DEX_BYTES] = { 0 };
-  // racha de cuidado diario (del jugador: persiste entre crianzas)
+  // daily care streak (the player's: persists across raisings)
   uint16_t streak = 0, bestStreak = 0;
   uint32_t lastCareDay = 0;
-  // vinculo (del bicho: sube lento con cuidado, se resetea al nacer otro)
+  // bond (the pet's: rises slowly with care, resets when another hatches)
   uint8_t bond = 0;
-  char nick[12] = "";    // apodo (vacio = nombre de especie)
-  // medallas: del individuo + contador acumulado entre todas las crianzas
+  char nick[12] = "";    // nickname (empty = species name)
+  // medals: the individual's + a running total across all raisings
   uint16_t medals = 0, totalMedals = 0;
-  uint16_t newMedal = 0;   // recien conseguida(s), para celebrar
-  uint16_t lastMilestone = 0;  // hito de racha ya celebrado
+  uint16_t newMedal = 0;   // just earned, to celebrate
+  uint16_t lastMilestone = 0;  // streak milestone already celebrated
 
-  void begin();                 // carga estado de NVS (o crea el primer huevo)
-  void update(uint32_t nowMs);  // llamar en cada loop()
+  void begin();                 // loads state from NVS (or creates the first egg)
+  void update(uint32_t nowMs);  // call on every loop()
 
-  // Acciones (botones tactiles)
-  void feed();              // baya (la unica comida gratis)
+  // Actions (touch buttons)
+  void feed();              // berry (the only free food)
   void feedCandy();
-  void giveMedicine();  // cura la enfermedad con una de la mochila (sana: no gasta)
-  bool buy(uint8_t item);      // paga y lo mete en la mochila
+  void giveMedicine();  // cures the sickness with one from the bag (healthy: doesn't use one)
+  bool buy(uint8_t item);      // pays and puts it in the bag
   bool usePotion(uint8_t item);  // ITEM_POTION_STR / _SPD / _END: +POTION_GAIN
-  bool useMint();                // otro caracter al azar, nunca el mismo (dormido tambien vale)
-  bool useShinyCandy();          // sale shiny ya (y en la pokedex shiny); no si ya lo es
-  bool hatchEgg(uint8_t kind);   // sin compañero: abre un huevo de la mochila
-  bool hatchRegionEgg();         // sin compañero: abre un huevo de region (el de la region mas baja)
-  // pocion de evolucion: si aun le falta tiempo para evolucionar, ya puede. No
-  // se gasta si no sirve (no evoluciona, ya puede, o ya la tomo)
+  bool useMint();                // another random nature, never the same one (asleep is fine too)
+  bool useShinyCandy();          // turns shiny now (and into the shiny pokedex); not if it already is
+  bool hatchEgg(uint8_t kind);   // no companion: opens an egg from the bag
+  bool hatchRegionEgg();         // no companion: opens a region egg (the lowest region's)
+  // evolution potion: if it still needs time to evolve, now it can. It's
+  // not used up if it's no help (doesn't evolve, already can, or already took it)
   bool useEvoPotion();
-  uint32_t evoAgeNeeded() const;  // edad (min) para la siguiente evolucion, con los descuidos
+  uint32_t evoAgeNeeded() const;  // age (min) for the next evolution, with care mistakes
   bool showRegionDone() const { return timeLeft(regionUntil) > 0; }
-  void dbgRegionBanner(int r) { regionJustDone = r + 1; regionUntil = millis() + 6000; }  // consola REGTEST
-  void checkRegionOf(int16_t dex);  // ¿completa su region? (al registrar; la consola REGTEST)
-  // Las regiones se abren en orden: la siguiente cuando estan registradas todas
-  // las que pueden salir de un huevo (comunes y raras) de la anterior, o, con las
-  // regiones faciles, EASY_REGION_REG especies cualesquiera de ella (issue #13). Los
-  // huevos solo traen especies de las regiones abiertas.
+  void dbgRegionBanner(int r) { regionJustDone = r + 1; regionUntil = millis() + 6000; }  // REGTEST console
+  void checkRegionOf(int16_t dex);  // is its region complete? (on registering; the REGTEST console)
+  // Regions open in order: the next one when every species that can hatch from
+  // an egg (common and rare) of the previous one is registered, or, with
+  // easy regions, any EASY_REGION_REG species from it (issue #13). Eggs
+  // only bring species from the open regions.
   bool regionHatchDone(int r) const;
-  uint8_t unlockedRegions() const;  // 1..REGION_COUNT (la 0 siempre esta abierta)
-  void setEasyRegions(bool on);     // al quitarlas, lo que ya estaba abierto sigue abierto
+  uint8_t unlockedRegions() const;  // 1..REGION_COUNT (region 0 is always open)
+  void setEasyRegions(bool on);     // when turned off, what was already open stays open
   void setWeather(uint8_t pw) { weather = pw; }
-  int8_t weatherFeel() const;  // +1 le gusta el tiempo, -1 no (o tiene frio), 0 le da igual
+  int8_t weatherFeel() const;  // +1 likes the weather, -1 doesn't (or is cold), 0 doesn't care
   bool feelsCold() const { return weather == PW_SNOW && weatherFeel() < 0; }
-  void addSteps(uint32_t n);   // pasos nuevos (0: solo cambia de dia si toca)
-  // pasos de hoy segun el movil: cuentan solo los que pasen de los de la placa
+  void addSteps(uint32_t n);   // new steps (0: only changes the day if due)
+  // today's steps according to the phone: only those beyond the board's count
   void phoneSteps(uint32_t n);
-  bool takeStepBonus();        // acaba de llegar a los diez mil: true una vez, para enseñarlo
-  // megaevolucion: gasta una piedra (MEGA_OK) o dice por que no (MEGA_*, sin gastarla)
+  bool takeStepBonus();        // just reached ten thousand: true once, to show it
+  // mega evolution: uses a stone (MEGA_OK) or says why not (MEGA_*, without using it)
   uint8_t useMegaStone();
-  bool canMega() const;  // el compañero tiene megaevolucion (si no, la piedra sale apagada)
+  bool canMega() const;  // the companion has a mega evolution (otherwise the stone shows greyed out)
   bool isMega() const { return megaUntil && lastSeenEpoch < megaUntil; }
-  bool takeMegaChange(bool &on);  // empezo (on) o acabo la megaevolucion: una vez, para enseñarlo
-  bool grantSportsStone();        // premio de una prueba ganada: una piedra, como mucho una al dia
-  uint8_t grassReady() const;      // el premio de la hierba que hay ahora (GRASS_*), el de mas valor
-  // gimnasios (gym.h): 8 por region, en orden, solo en regiones abiertas, un intento al dia
-  // cada uno; la liga de la region con las 8 medallas
+  bool takeMegaChange(bool &on);  // mega evolution started (on) or ended: once, to show it
+  bool grantSportsStone();        // reward for a won event: a stone, at most one a day
+  uint8_t grassReady() const;      // the grass reward available now (GRASS_*), the most valuable
+  // gyms (gym.h): 8 per region, in order, only in open regions, one attempt a day
+  // each; the region's league with the 8 badges
   bool hasBadge(uint8_t region, uint8_t gym) const { return region < 9 && gym < 8 && (badges[region] >> gym) & 1; }
   uint8_t badgeCount(uint8_t region) const { return region < 9 ? __builtin_popcount(badges[region]) : 0; }
   uint16_t totalBadges() const;
-  uint8_t leagueTitles() const;  // ligas ganadas (estadisticas)
+  uint8_t leagueTitles() const;  // leagues won (statistics)
   bool gymOpen(uint8_t region, uint8_t gym) const;
-  bool startGym(uint8_t region, uint8_t gym);          // gasta el intento de hoy (false: no se puede)
-  bool winGym(uint8_t region, uint8_t gym, uint8_t &item);  // medalla nueva (y regalo en item, o 0xFF)
+  bool startGym(uint8_t region, uint8_t gym);          // uses today's attempt (false: not possible)
+  bool winGym(uint8_t region, uint8_t gym, uint8_t &item);  // new badge (and a gift in item, or 0xFF)
   bool gymTriedToday(uint8_t r, uint8_t k) const { return r < 9 && k < 8 && gymTry[r * 8 + k] == (uint16_t)today(); }
   bool leagueTriedToday(uint8_t r) const { return r < 9 && leagueTry[r] == (uint16_t)today(); }
   bool leagueOpen(uint8_t region) const { return region < unlockedRegions() && badgeCount(region) == 8; }
   bool leagueChampion(uint8_t region) const { return region < 9 && (leagueWon >> region) & 1; }
   bool startLeague(uint8_t region);
-  bool winLeague(uint8_t region);  // campeon por primera vez: huevo legendario y amuleto shiny
-  uint8_t collectGrass(GrassPrize &g);  // lo coge: a la mochila; devuelve cual era (GRASS_NONE: nada)
-  uint32_t megaUntil = 0;         // epoch en que vuelve a su forma (0 = no es mega)
-  bool takeMemoir(MemRec &r);  // el ultimo final, una vez, para guardarlo en el album
-  bool buyAccessory(uint8_t a);   // paga y lo guarda (ya comprado: false)
-  void wearAccessory(uint8_t a);  // ponerselo; si ya lo llevaba, quitarselo
-  // cada pocos segundos: minuto del dia local y si lleva rato sin que lo toquen
+  bool winLeague(uint8_t region);  // champion for the first time: legendary egg and shiny charm
+  uint8_t collectGrass(GrassPrize &g);  // picks it up: into the bag; returns which it was (GRASS_NONE: nothing)
+  uint32_t megaUntil = 0;         // epoch it goes back to its form (0 = not mega)
+  bool takeMemoir(MemRec &r);  // the last ending, once, to save it in the album
+  bool buyAccessory(uint8_t a);   // pays and keeps it (already bought: false)
+  void wearAccessory(uint8_t a);  // put it on; if it was already wearing it, take it off
+  // every few seconds: minute of the local day and whether it's gone a while without being touched
   void nightCheck(int minuteOfDay, bool idle);
-  // cosecha de hoy (una vez al dia, desde las 7): pts y item (0xFF = ninguno);
-  // true si trajeron algo
+  // today's harvest (once a day, from 7): pts and item (0xFF = none);
+  // true if something was brought
   bool farmHarvest(int farmCount, uint8_t &pts, uint8_t &item);
   static bool isNightMinute(int m) { return m >= NIGHT_SLEEP_MIN || m < NIGHT_WAKE_MIN; }
-  void addPoints(int32_t n);              // puntos de otra cosa (consola...): al libro como PT_OTHER
-  void earn(int32_t n, uint8_t src);      // gana puntos y lo apunta en el libro (PT_CHESS, PT_STEPS...)
-  void ptRoll();                          // cambia de semana en el libro si toca
-  uint8_t hockey(uint16_t min);           // minutos de practica de hockey: los puntos que da ahora
-  uint8_t reward(uint8_t pts);            // premio de casa (Atajo de un padre): los puntos que da de verdad
-  // sincronizacion de ajedrez: medallas para el compañero que estaba presente
+  void addPoints(int32_t n);              // points from something else (console...): into the book as PT_OTHER
+  void earn(int32_t n, uint8_t src);      // earns points and records them in the book (PT_CHESS, PT_STEPS...)
+  void ptRoll();                          // moves the book to a new week if due
+  uint8_t hockey(uint16_t min);           // hockey practice minutes: the points it gives now
+  uint8_t reward(uint8_t pts);            // home reward (a parent's Shortcut): the points it actually gives
+  // Pokemon GO Plus: a catch, flee or stop (PGP_EV_*); the points it gives now and in
+  // item the item the stop brought (0xFF = none). Anything else does nothing
+  uint8_t pgoEvent(uint8_t ev, uint8_t &item);
+  void pgoRollDay();                      // moves today's count to a new day if due
+  void pgoResetCounts();                  // Go Plus turned on or off: caught/spun/fled back to 0
+  // chess sync: medals for the companion that was present
   void chessMedals(uint16_t wins, bool record);
-  // ocio (fun.ino / fun.h)
-  uint8_t chessLuck() const;            // LUCK_*: hoy se jugo / se gano al ajedrez
-  bool spend(uint16_t pts);             // paga (false: no llega)
-  void give(uint8_t item, uint16_t n);  // a la mochila (los fragmentos se juntan en piedras)
-  uint8_t eatFruit(uint8_t item);       // FRUIT_*: subio / solo lleno (tope del dia) / ya al maximo
+  // leisure (fun.ino / fun.h)
+  uint8_t chessLuck() const;            // LUCK_*: chess was played / won today
+  bool spend(uint16_t pts);             // pays (false: not enough)
+  void give(uint8_t item, uint16_t n);  // into the bag (shards combine into stones)
+  uint8_t eatFruit(uint8_t item);       // FRUIT_*: raised / only filled (daily cap) / already maxed
   bool eatFish();
   bool usePearl();
-  void funDone();                       // el compañero hizo algo del ocio: cansa un poco y alegra
-  bool questAway() const {              // el compañero esta de expedicion
+  void funDone();                       // the companion did a leisure activity: tires it a bit and cheers it up
+  bool questAway() const {              // the companion is on an expedition
     return questEnd && questDex == speciesId && !vacant && lastSeenEpoch < questEnd;
   }
   uint16_t dayNow() const { return (uint16_t)today(); }
 
-  // stats de combate: base real de gen 1 x genes + nivel + entrenamiento
+  // battle stats: real gen 1 base x genes + level + training
   uint16_t atkStat() const;
   uint16_t defStat() const;
   uint16_t speStat() const;
-  // efecto de cada capacidad, en %
+  // effect of each stat, in %
   uint8_t staminaPct() const { return trAtk / 2; }
   uint8_t vitalityPct() const { return trSpe / 2; }
   uint8_t resistPct() const { return (uint8_t)(trDef * 6 / 10); }
   void play();
-  void sportsDone(bool won);  // acabo una prueba deportiva: cansa un poco y alegra (mas si gana)
-  void toggleLight();  // dormir / despertar
-  // pantalla apagada con el boton PWR: se duerme; al encenderla despierta, pero
-  // solo si se durmio por eso (si ya dormia, sigue dormido)
+  void sportsDone(bool won);  // finished a sports event: tires it a bit and cheers it up (more if it wins)
+  void toggleLight();  // sleep / wake
+  // screen turned off with the PWR button: it goes to sleep; when turned on it wakes, but
+  // only if it fell asleep because of that (if it was already asleep, it stays asleep)
   void screenNap(bool screenOff);
   void clean();
-  void caress();  // tocar al bicho
-  void stroke();  // acariciarlo (pasar el dedo de un lado a otro): le gusta mas
-  void pester();  // demasiadas cosquillas: se agobia un poco
-  // lo que hace solo (vida propia): una siesta corta le da algo de energia y
-  // jugar solo algo de animo
+  void caress();  // touch the pet
+  void stroke();  // stroke it (swiping a finger from side to side): it likes it more
+  void pester();  // too many tickles: it gets a bit overwhelmed
+  // what it does by itself (a life of its own): a short nap gives it some energy and
+  // playing alone some mood
   void selfRest();
   void selfPlay();
-  // se tomo una medicina de la mochila el solo: true una vez, para enseñarlo
+  // took a medicine from the bag by itself: true once, to show it
   bool takeSelfMed();
-  // el sketch: con USB y sin atenderlo un rato, se cuida solo (hasta la mitad)
+  // the sketch: with USB and left unattended for a while, it looks after itself (up to half)
   void setGuardian(bool on) { guardian = on; }
-  void eggTap();  // tocar el huevo: 3 toques y eclosiona
-  void newEgg(uint8_t kind = EGG_COMMON);  // huevo nuevo (el primero: eleccion de inicial)
-  void release();  // soltar (pulsacion larga + confirmar)
-  void syncClock(uint32_t nowEpoch);  // aplica el tiempo transcurrido apagado
-  void setClock(uint32_t nowEpoch);   // fija la hora sin aplicar progresion
-  void startFarewell();  // tambien usable desde la consola serie (BYE)
-  void startRunaway();   // tambien usable desde la consola serie (RUN)
-  void startCollect();   // se va a la granja (el sketch ya guardo su PetRec)
-  void exportRec(PetRec &r) const;   // el individuo actual, para guardarlo
-  void importRec(const PetRec &r);   // sacar uno de la granja como compañero
-  // registra una especie en la pokedex: uno que no es el compañero (intercambio), con su shiny
+  void eggTap();  // tap the egg: 3 taps and it hatches
+  void newEgg(uint8_t kind = EGG_COMMON);  // new egg (the first: starter choice)
+  void release();  // release (long press + confirm)
+  void syncClock(uint32_t nowEpoch);  // applies the time elapsed while off
+  void setClock(uint32_t nowEpoch);   // sets the time without applying progression
+  void startFarewell();  // also usable from the serial console (BYE)
+  void startRunaway();   // also usable from the serial console (RUN)
+  void startCollect();   // goes to the farm (the sketch already saved its PetRec)
+  void exportRec(PetRec &r) const;   // the current individual, to save it
+  void importRec(const PetRec &r);   // take one off the farm as the companion
+  // registers a species in the pokedex: one that isn't the companion (trade), with its shiny
   void registerSpecies(int16_t dex, bool sh);
-  // la granja recien leida de la SD (farmReg; farmShiny: las shiny, bit por especie): una copia
-  // restaurada puede ser mas vieja que ella. Sus especies entran en la Pokedex y un huevo que
-  // traia una de ellas cambia de especie. Una partida recien empezada no se toca
+  // the farm just read from the SD card (farmReg; farmShiny: the shinies, a bit per species): a restored
+  // backup may be older than it. Its species go into the Pokedex and an egg that
+  // carried one of them changes species. A freshly started save isn't touched
   void farmLoaded(const uint8_t *farmShiny);
   // issue #22: pasa a la granja antes de restaurar (born: nacimiento del de la copia; 0 = no se sabe)
   bool keepOnRestore(int16_t backupSpecies, uint32_t backupBorn = 0) const;
@@ -491,35 +508,35 @@ public:
   bool isFav(int16_t dex) const {
     return dex >= 1 && dex <= PET_DEX_MAX && (favReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
-  void setFav(int16_t dex, bool on);  // pone o quita el corazon (se guarda cuando toque)
+  void setFav(int16_t dex, bool on);  // sets or removes the heart (saved when due)
 
   bool isEgg() const { return speciesId < 0; }
-  // ¿se puede sacar a uno de la granja? Con un huevo no; sin compañero (hueco, tras una
-  // despedida) si: es una de las dos salidas del hueco
+  // can one be taken off the farm? Not with an egg; with no companion (empty slot, after a
+  // farewell) yes: it's one of the two ways out of the empty slot
   bool canTakeFromFarm() const { return vacant || !isEgg(); }
   uint8_t eggCracks() const { return eggTaps; }
   bool eating() const { return timeLeft(eatUntil) > 0; }
   bool showHeart() const { return timeLeft(heartUntil) > 0; }
   bool evolving() const { return timeLeft(evolveUntil) > 0; }
-  float evolveT() const {     // progreso de la animacion de evolucion 0..1
+  float evolveT() const {     // evolution animation progress 0..1
     return 1.0f - (float)timeLeft(evolveUntil) / (float)EVOLVE_ANIM_MS;
   }
-  bool canEvolveNow() const;  // condiciones de evolucion cumplidas (lista)
-  uint8_t evoBlock() const;   // EVO_OK o por que no puede evolucionar ahora (la ficha lo dice)
-  void evolve();              // dispara la transformacion (la llama un toque del usuario)
-  bool canFarewellNow() const;  // forma final + 7 dias: lista para despedirse (boton)
-  bool canRunawayNow() const;   // abandono total 1h: lista para escaparse (boton triste)
-  // el usuario decide en un dialogo; "mantener/quedaros" pospone y re-ofrece luego
+  bool canEvolveNow() const;  // evolution conditions met (ready)
+  uint8_t evoBlock() const;   // EVO_OK or why it can't evolve now (the card says)
+  void evolve();              // triggers the transformation (called by a user tap)
+  bool canFarewellNow() const;  // final form + 7 days: ready to say goodbye (button)
+  bool canRunawayNow() const;   // total neglect 1h: ready to run away (sad button)
+  // the user decides in a dialog; "keep/stay together" postpones and offers again later
   bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
   bool wantFarewellButton() const { return canFarewellNow() && ageMinutes >= farDeclinedAge; }
-  void declineEvolve() { evoDeclinedLv = level(); }              // re-ofrece al subir de nivel
-  void declineFarewell() { farDeclinedAge = ageMinutes + 1440; } // re-ofrece dentro de 1 dia
-  // primera partida: el jugador elige inicial (Bulbasaur/Charmander/Squirtle)
+  void declineEvolve() { evoDeclinedLv = level(); }              // offers again on levelling up
+  void declineFarewell() { farDeclinedAge = ageMinutes + 1440; } // offers again in 1 day
+  // first game: the player chooses a starter (Bulbasaur/Charmander/Squirtle)
   bool awaitingStarter() const { return starterPick; }
   void chooseStarter(int16_t dex) { eggTarget = dex; starterPick = false; save(); }
-  void factoryReset() { prefs.clear(); }  // borra la NVS (test: comando serie WIPE)
+  void factoryReset() { prefs.clear(); }  // erases NVS (test: serial command WIPE)
   void dbgRunawayReady() { fullness = joy = energy = hygiene = 0; neglectTicks = RUNAWAY_TICKS; }  // test
-  void dbgHeal() {  // consola HEAL: todo al maximo
+  void dbgHeal() {  // HEAL console: everything to max
     fullness = joy = energy = hygiene = 100;
     poops = 0;
     sick = false;
@@ -527,55 +544,55 @@ public:
     neglectTicks = 0;
     save();
   }
-  void dbgSetMistakes(uint8_t n) { careMistakes = n; save(); }  // consola MISTAKES n
-  void dbgSetBond(uint8_t n) { bond = n > 100 ? 100 : n; save(); }  // consola BOND n
-  void dbgNeeds(int f, int j, int e, int h) {  // consola NEEDS
+  void dbgSetMistakes(uint8_t n) { careMistakes = n; save(); }  // MISTAKES n console
+  void dbgSetBond(uint8_t n) { bond = n > 100 ? 100 : n; save(); }  // BOND n console
+  void dbgNeeds(int f, int j, int e, int h) {  // NEEDS console
     fullness = clamp100(f); joy = clamp100(j); energy = clamp100(e); hygiene = clamp100(h);
     save();
   }
-  // el de su especie y edad, pero nunca por debajo del que tenia al evolucionar (lvFloor:
-  // evolucionar tarde a una etapa lenta, como Caterpie -> Metapod, lo bajaria)
+  // its species and age's level, but never below the one it had when evolving (lvFloor:
+  // evolving late into a slow stage, like Caterpie -> Metapod, would lower it)
   uint16_t level() const {
     uint16_t lv = levelOf(speciesId, evoCount, ageMinutes);
     return lv < lvFloor ? lvFloor : lv;
   }
-  void levelSpan(uint32_t &into, uint32_t &span) const;  // minutos dentro del nivel y lo que dura
+  void levelSpan(uint32_t &into, uint32_t &span) const;  // minutes into the level and how long it lasts
   bool isRegistered(int16_t dex) const {
     return dex >= 1 && dex <= PET_DEX_MAX && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   bool isFriendSeen(int16_t dex) const {
     return dex >= 1 && dex <= PET_DEX_MAX && (dexFriend[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
-  void addFriendDex(const uint8_t *bits, size_t n);  // lo que ha criado un amigo (se suma)
-  void friendPlay();  // jugo con un amigo (la primera vez del dia con el): animo y vinculo
+  void addFriendDex(const uint8_t *bits, size_t n);  // what a friend has raised (added)
+  void friendPlay();  // played with a friend (the first time that day with them): mood and bond
   bool isShinyRegistered(int16_t dex) const {
     return dex >= 1 && dex <= PET_DEX_MAX && (dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   uint16_t registeredCount() const;
   bool lineHasUnregistered(int16_t base) const;
-  uint8_t eggRarity() const;       // rareza del huevo actual (sin revelar especie)
-  int16_t pickEggSpecies(uint8_t kind = EGG_COMMON);  // publica para simular tiradas (EGGS)
+  uint8_t eggRarity() const;       // rarity of the current egg (without revealing the species)
+  int16_t pickEggSpecies(uint8_t kind = EGG_COMMON);  // public to simulate rolls (EGGS)
   uint8_t lowestStat() const { return min(min(fullness, joy), min(energy, hygiene)); }
   PetMood mood() const;
-  // progreso de la ceremonia de despedida/escapada, 0..1 (para animarla)
+  // progress of the farewell/run-away ceremony, 0..1 (to animate it)
   float ceremonyT() const {
     if (ceremony == CER_NONE) return 0.0f;
     return 1.0f - (float)timeLeft(ceremonyUntil) / (float)CEREMONY_MS;
   }
 
-  // racha / vinculo / medallas / nombre
+  // streak / bond / medals / name
   void rename(const char *name);
   bool hasMedal(uint16_t m) const { return medals & m; }
   bool showMedal() const { return timeLeft(medalUntil) > 0; }
   bool showMilestone() const { return timeLeft(milestoneUntil) > 0; }
-  int careBonus() const;  // mejora del huevo por racha + vinculo
+  int careBonus() const;  // egg improvement from streak + bond
 
-  // guardado periodico diferido: tick() marca pendiente y el loop lo vuelca
-  // cuando la pantalla esta atenuada/apagada (la escritura a flash congela
-  // ~1s ambos cores: asi no se ve ni corta el tactil)
+  // deferred periodic save: tick() marks it pending and the loop writes it
+  // when the screen is dimmed/off (writing to flash freezes
+  // both cores for ~1s: this way it isn't seen and doesn't cut the touch)
   bool savePending() const { return pendingSave; }
-  void markDirty() { pendingSave = true; }  // cambiado desde fuera (ocio): guardar cuando toque
-  // ultima hora real persistida; sirve para resembrar un RTC que perdio la hora
+  void markDirty() { pendingSave = true; }  // changed from outside (leisure): save when due
+  // last real time persisted; used to reseed an RTC that lost the time
   uint32_t savedEpoch() { return prefs.getUInt("seen", 0); }
   void flushSave();
 
@@ -585,47 +602,47 @@ private:
   uint32_t eatUntil = 0;
   uint32_t heartUntil = 0;
   uint32_t evolveUntil = 0;
-  int16_t eggTarget = 1;       // dex oculto que saldra del huevo
-  bool eggShiny = false;       // sorpresa sorteada al crear el huevo
+  int16_t eggTarget = 1;       // hidden dex number that will hatch from the egg
+  bool eggShiny = false;       // surprise drawn when the egg was created
   uint8_t eggTaps = 0;
   uint8_t mistakeCooldown = 0;
   uint8_t ticksSinceSave = 0;
-  bool pendingSave = false;     // guardado periodico pendiente de volcar
-  bool napping = false;         // dormido por apagar la pantalla (screenNap)
-  uint16_t evoDeclinedLv = 0;   // "mantener forma": no ofrecer evolucion hasta subir de nivel
-  uint32_t farDeclinedAge = 0;  // "quedaros juntos": no ofrecer despedida hasta esta edad
-  bool starterPick = false;     // primera partida: esperando que el jugador elija inicial
+  bool pendingSave = false;     // periodic save waiting to be written
+  bool napping = false;         // asleep because the screen was turned off (screenNap)
+  uint16_t evoDeclinedLv = 0;   // "keep form": don't offer evolution until levelling up
+  uint32_t farDeclinedAge = 0;  // "stay together": don't offer farewell until this age
+  bool starterPick = false;     // first game: waiting for the player to pick a starter
   uint8_t neglectTicks = 0;
-  uint16_t goodTicks = 0;  // racha bien cuidado: forja la DEF (se guarda)
-  uint16_t lvFloor = 0;    // nivel al evolucionar por ultima vez: el nivel no baja de ahi (se guarda)
-  uint8_t regionsOpen = 1; // regiones abiertas al quitar las faciles: no se vuelven a cerrar (se guarda)
-  void forgeEndurance();   // un minuto mas de racha (o se rompe si algo baja de 40)
+  uint16_t goodTicks = 0;  // well-cared-for streak: forges DEF (saved)
+  uint16_t lvFloor = 0;    // level at the last evolution: the level doesn't drop below it (saved)
+  uint8_t regionsOpen = 1; // regions open when easy mode was turned off: they don't close again (saved)
+  void forgeEndurance();   // one more minute of streak (or it breaks if something drops below 40)
   uint32_t ceremonyUntil = 0;
-  uint8_t bondToday = 0;       // tope diario de subida de vinculo
-  uint32_t medalUntil = 0;     // celebracion de medalla en pantalla
-  uint32_t milestoneUntil = 0; // celebracion de hito de racha
-  uint32_t regionUntil = 0;    // celebracion de region completada
-  bool selfMed = false;        // se curo solo con una de la mochila
-  bool stepBonus = false;      // premio de los diez mil pasos, sin enseñar aun
-  uint8_t megaEvent = 0;       // 1 empezo la megaevolucion, 2 acabo (sin enseñar aun)
-  uint32_t stoneDay = 0;       // dia (today()) de la ultima piedra ganada en las pruebas
-  uint32_t grassDay = 0, grassWeek = 0, grassMonth = 0;  // ultimo premio de la hierba cogido de cada clase
-  uint8_t badges[9] = {};       // medallas de gimnasio: un bit por gimnasio de cada region
-  uint16_t leagueWon = 0;       // ligas ganadas: un bit por region
-  uint16_t gymTry[72] = {};     // dia (today()) del ultimo intento en cada gimnasio
+  uint8_t bondToday = 0;       // daily cap on bond increase
+  uint32_t medalUntil = 0;     // medal celebration on screen
+  uint32_t milestoneUntil = 0; // streak milestone celebration
+  uint32_t regionUntil = 0;    // completed region celebration
+  bool selfMed = false;        // cured itself with one from the bag
+  bool stepBonus = false;      // ten-thousand-steps reward, not shown yet
+  uint8_t megaEvent = 0;       // 1 mega evolution started, 2 ended (not shown yet)
+  uint32_t stoneDay = 0;       // day (today()) of the last stone won in the events
+  uint32_t grassDay = 0, grassWeek = 0, grassMonth = 0;  // last grass reward collected of each kind
+  uint8_t badges[9] = {};       // gym badges: one bit per gym in each region
+  uint16_t leagueWon = 0;       // leagues won: one bit per region
+  uint16_t gymTry[72] = {};     // day (today()) of the last attempt at each gym
   uint16_t leagueTry[9] = {};
-  bool guardian = false;       // se cuida solo (ver setGuardian); asi no enferma
+  bool guardian = false;       // looks after itself (see setGuardian); so it doesn't get sick
   void autoCare();
   uint8_t weather = PW_NONE;
   bool memoPending = false;
   MemRec memo;
-  void noteEnding(uint8_t how);  // apunta el final para el album
+  void noteEnding(uint8_t how);  // records the ending for the album
 
   uint32_t today() const { return lastSeenEpoch ? lastSeenEpoch / 86400 : 0; }
-  void registerCare();   // primer cuidado del dia: racha + vinculo
-  void becomeVacant();   // tras un final: sin compañero hasta abrir un huevo
+  void registerCare();   // first care of the day: streak + bond
+  void becomeVacant();   // after an ending: no companion until an egg is opened
   void addBond(uint8_t amt);
-  void checkMedals(uint16_t earned = 0);  // earned: medallas de un suceso (curar, ajedrez)
+  void checkMedals(uint16_t earned = 0);  // earned: medals from an event (cure, chess)
   void tick();
   void hatch();
   void registerSpecies(int16_t dex);
@@ -634,7 +651,7 @@ private:
   static uint8_t clamp100(int v) { return v < 0 ? 0 : (v > 100 ? 100 : v); }
 };
 
-// listas de elegir (gimnasios, ocio): el candidato i es de la especie dex[i]. Deja en
-// order[0..n-1] los indices de los candidatos, los favoritos primero y cada grupo en su
-// orden; devuelve n
+// selection lists (gyms, leisure): candidate i is of species dex[i]. Leaves in
+// order[0..n-1] the candidates' indices, favourites first and each group in its
+// order; returns n
 int favFirst(const Pet &p, const int16_t *dex, int n, int *order);

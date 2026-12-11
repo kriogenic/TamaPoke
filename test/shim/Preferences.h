@@ -1,6 +1,6 @@
-// Shim de la API Preferences (NVS de ESP32) en memoria.
-// Comparte un unico almacen global entre instancias, igual que la NVS real,
-// para poder testear guardado/carga y persistencia entre "arranques".
+// In-memory shim of the Preferences API (ESP32 NVS).
+// It shares a single global store between instances, like the real NVS,
+// so saving/loading and persistence across "boots" can be tested.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -40,6 +40,6 @@ private:
   bool ro_ = false;
 };
 
-// helpers de test: borra toda la "NVS" simulada
+// test helpers: erases the whole simulated "NVS"
 void mockNvsReset();
 size_t mockNvsKeyCount(const char *ns);

@@ -1,6 +1,6 @@
-// Pagina "见面": encontrar otra placa (ESP-NOW, link.cpp) y hacerse amigos. De momento solo la
-// conexion: los juegos entre placas vendran despues.
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// "见面" page: find another board (ESP-NOW, link.cpp) and become friends. For now only the
+// connection: games between boards will come later.
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 #define LK_ROW_X 63
 #define LK_ROW_W 340
@@ -10,14 +10,14 @@
 #define LK_ROWS 3
 #define LK_RESULT_MS 3500
 
-static uint64_t lkAskPid = 0;   // el niño toco una placa: "要成好友吗？" (0 = no)
+static uint64_t lkAskPid = 0;   // the kid tapped a board: "要成好友吗？" (0 = no)
 static bool lkAskRepair = false;
-static uint32_t lkResultUntil = 0;  // como acabo el emparejamiento, en pantalla hasta entonces
+static uint32_t lkResultUntil = 0;  // how the pairing ended, on screen until then
 static uint8_t lkOrder[LINK_NEARBY], lkN = 0;
 
 void openLink() {
   if (pet.ceremony) return;
-  if (!linkStart()) {  // sin radio (no deberia)
+  if (!linkStart()) {  // no radio (shouldn't happen)
     toast(T(S_LINK_FAIL));
     return;
   }
@@ -30,10 +30,10 @@ void closeLink() {
   linkOpen = false;
   lkAskPid = 0;
   friendLinkClosed();
-  linkStop();  // la radio vuelve a la red de casa
+  linkStop();  // the radio goes back to the home network
 }
 
-// amigos primero, luego por señal
+// friends first, then by signal
 static void lkSort() {
   lkN = linkNearbyCount();
   for (uint8_t i = 0; i < lkN; i++) lkOrder[i] = i;
@@ -48,7 +48,7 @@ static void lkSort() {
     }
 }
 
-// el nombre con el que se enseña otra placa: el del dueño si es amigo; si no, su compañero
+// the name another board is shown with: the owner's if it's a friend; otherwise, its companion
 static const char *lkName(const LinkPeer &p) {
   if (p.fr >= 0) return shownName(linkFriendAt(p.fr).name);
   return p.species > 0 ? dexName(p.species) : "TamaPoke";
@@ -82,7 +82,7 @@ static void lkRow(int row, const LinkPeer &p) {
   printT(lkName(p));
   setCur(LK_ROW_X + 72, y + 36);
   printT(sub);
-  // señal: 1-3 rayas
+  // signal: 1-3 bars
   int bars = p.rssi >= -55 ? 3 : p.rssi >= LINK_NEAR_RSSI ? 2 : 1;
   for (int k = 0; k < 3; k++) {
     int h = 8 + k * 7, x = LK_ROW_X + LK_ROW_W - 48 + k * 11;
@@ -90,7 +90,7 @@ static void lkRow(int row, const LinkPeer &p) {
   }
 }
 
-// caja en medio (como la de preguntar), con 1-3 lineas (tambien la usa friend_play.ino)
+// box in the middle (like the question one), with 1-3 lines (also used by friend_play.ino)
 void lkPanel(const char *l1, const char *l2, const char *big) {
   gfx->fillRoundRect(64, 160, 338, 160, 16, UI_WHITE);
   gfx->drawRoundRect(64, 160, 338, 160, 16, UI_INK);
@@ -106,7 +106,7 @@ void lkPanel(const char *l1, const char *l2, const char *big) {
   if (l2) { setCur(centerX(l2, 2), big ? 276 : 222); printT(l2); }
 }
 
-// ondas que salen del centro (buscando)
+// waves coming out from the centre (searching)
 static void lkRadar(int cx, int cy, int rMax, uint32_t now) {
   for (int k = 0; k < 3; k++) {
     int r = (int)((now / 12 + k * (rMax / 3)) % rMax);
@@ -118,7 +118,7 @@ static void lkRadar(int cx, int cy, int rMax, uint32_t now) {
 }
 
 void renderLink() {
-  if (friendScreenOpen()) {  // la pagina de un amigo (friend_play.ino)
+  if (friendScreenOpen()) {  // a friend's page (friend_play.ino)
     renderFriend();
     return;
   }
@@ -148,7 +148,7 @@ void renderLink() {
   setCur(centerX(T(S_SWIPE_R_BACK), 2), 392);
   printT(T(S_SWIPE_R_BACK));
 
-  // encima: preguntas y como va el emparejamiento
+  // on top: questions and how the pairing is going
   const LinkPair &pr = linkPairing();
   int pi = linkPairNearby();
   char l1[48];
@@ -165,7 +165,7 @@ void renderLink() {
     for (uint8_t k = 0; k < linkNearbyCount(); k++)
       if (linkNearby(k).pid == lkAskPid) i = k;
     if (i < 0) {
-      lkAskPid = 0;  // se fue
+      lkAskPid = 0;  // it left
     } else if (lkAskRepair) {
       drawAskBox(lkName(linkNearby(i)), T(S_LINK_REPAIR_Q));
     } else {
@@ -175,7 +175,7 @@ void renderLink() {
   } else if (pr.st == LP_ASKING) {
     lkPanel(nullptr, T(S_LINK_WAIT_YES), nullptr);
   } else if (pr.st == LP_KEYING || pr.st == LP_CARDS) {
-    char code[8];  // el mismo en las dos pantallas: asi se ve que se emparejaron entre ellas
+    char code[8];  // the same on both screens: so you can see they paired with each other
     snprintf(code, sizeof(code), "%04u", pr.code());
     lkPanel(nullptr, T(S_LINK_CODE_HINT), code);
   } else if (pr.st == LP_DONE || pr.st == LP_FAILED || pr.st == LP_DECLINED) {
@@ -196,7 +196,7 @@ void renderLink() {
       linkPairClear();
     }
   }
-  friendDrawOverlay();  // lo de los juegos (un regalo, una invitacion...) va encima de todo
+  friendDrawOverlay();  // the games stuff (a gift, an invitation...) goes on top of everything
   drawToast();
   gfx->flush();
 }
@@ -227,8 +227,8 @@ void linkTap(int16_t x, int16_t y) {
     else if (r != LPA_REQ && r != LPA_OK) toast(T(S_LINK_FAIL));
     return;
   }
-  if (pr.busy()) return;  // a medias: se espera
-  if (pr.st != LP_IDLE) {  // tocar quita el resultado
+  if (pr.busy()) return;  // half done: wait
+  if (pr.st != LP_IDLE) {  // tapping removes the result
     lkResultUntil = 0;
     linkPairClear();
     return;
@@ -239,7 +239,7 @@ void linkTap(int16_t x, int16_t y) {
   const LinkPeer &p = linkNearby(lkOrder[row]);
   if (!linkPeerSameMajor(p)) { toast(T(S_LINK_UPDATE)); return; }
   if (p.fr >= 0) {
-    if (p.fstate == LFS_LOST) {  // ya no tiene nuestra clave (o la perdimos): emparejar otra vez
+    if (p.fstate == LFS_LOST) {  // it no longer has our key (or we lost it): pair again
       lkAskPid = p.pid;
       lkAskRepair = true;
       tapGuard(600);

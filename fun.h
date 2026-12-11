@@ -2,15 +2,15 @@
 #include "pet.h"
 #include "sport.h"
 
-// Ocio (fun.ino): cosas que hacer segun el tipo, que cuestan puntos (los del ajedrez) y no
-// dan puntos: dan frutas, comida, fragmentos de piedra mega, huevos... Cuatro, y cada tipo
-// tiene la suya:
-//   huerto (planta, Bicho, Tierra, Veneno, Hada): 3 parcelas, en tiempo real; regada madura
-//          en 12 h y sin regar en 24; da 2-3 frutas
-//   pesca (Agua, Hielo, Dragon): se recoge el sedal cuando pican; bien a tiempo, mejor pesca
-//   mina (Roca, Acero, Lucha, Fuego): se rompe la piedra a toques; fragmentos o un fosil
-//   expedicion (Normal, Volador, Electrico, Psiquico, Fantasma, Siniestro): sale una hora
-// El ajedrez del dia da suerte: si se jugo, una cosa mas; si se gano, lo raro el doble.
+// Leisure (fun.ino): things to do by type, which cost points (the chess ones) and don't
+// give points: they give fruit, food, mega stone shards, eggs... Four, and each type
+// has its own:
+//   garden (Grass, Bug, Ground, Poison, Fairy): 3 plots, in real time; watered it ripens
+//          in 12 h and unwatered in 24; gives 2-3 fruits
+//   fishing (Water, Ice, Dragon): reel in the line when they bite; the better the timing, the better the catch
+//   mine (Rock, Steel, Fighting, Fire): break the stone with taps; shards or a fossil
+//   expedition (Normal, Flying, Electric, Psychic, Ghost, Dark): goes out for an hour
+// The day's chess brings luck: if a game was played, one more thing; if it was won, double the rare stuff.
 
 enum : uint8_t { FUN_GARDEN = 0, FUN_FISH, FUN_MINE, FUN_QUEST, FUN_COUNT };
 static const uint8_t FUN_COST[FUN_COUNT] = { 8, 5, 10, 8 };
@@ -23,24 +23,24 @@ static inline uint8_t funOf(uint8_t type) {
     case TY_GRASS: case TY_BUG: case TY_GROUND: case TY_POISON: case TY_FAIRY: return FUN_GARDEN;
     case TY_WATER: case TY_ICE: case TY_DRAGON: return FUN_FISH;
     case TY_ROCK: case TY_STEEL: case TY_FIGHTING: case TY_FIRE: return FUN_MINE;
-    default: return FUN_QUEST;  // Normal, Volador, Electrico, Psiquico, Fantasma, Siniestro
+    default: return FUN_QUEST;  // Normal, Flying, Electric, Psychic, Ghost, Dark
   }
 }
 
-// ---------- huerto ----------
+// ---------- garden ----------
 enum : uint8_t { PLOT_EMPTY = 0, PLOT_GROWING, PLOT_RIPE };
 static inline uint32_t plotGrowSecs(bool wet) { return wet ? GARDEN_WET_SECS : GARDEN_DRY_SECS; }
 static inline uint8_t plotState(uint32_t plantedAt, bool wet, uint32_t now, uint32_t div = 1) {
   if (!plantedAt) return PLOT_EMPTY;
   return now >= plantedAt + plotGrowSecs(wet) / div ? PLOT_RIPE : PLOT_GROWING;
 }
-// segundos que le faltan (0 = madura)
+// seconds left (0 = ripe)
 static inline uint32_t plotLeft(uint32_t plantedAt, bool wet, uint32_t now, uint32_t div = 1) {
   uint32_t end = plantedAt + plotGrowSecs(wet) / div;
   return now >= end ? 0 : end - now;
 }
 
-// ---------- lo que se saca ----------
+// ---------- what comes out ----------
 struct FunLoot {
   uint8_t n = 0;
   uint8_t item[6];
@@ -53,8 +53,8 @@ struct FunLoot {
   int total() const { int s = 0; for (int i = 0; i < n; i++) s += qty[i]; return s; }
 };
 
-// u[]: numeros al azar en [0, 1). Frutas: 2 o 3 (+1 si hoy se jugo al ajedrez); cada una de
-// una capacidad, o dorada (5%, 10% si se gano)
+// u[]: random numbers in [0, 1). Fruits: 2 or 3 (+1 if chess was played today); each for
+// one stat, or golden (5%, 10% if a game was won)
 static inline FunLoot gardenLoot(const float u[5], uint8_t luck) {
   FunLoot l;
   int n = 2 + (u[0] < 0.5f ? 1 : 0) + (luck >= LUCK_PLAYED ? 1 : 0);
@@ -67,7 +67,7 @@ static inline FunLoot gardenLoot(const float u[5], uint8_t luck) {
   return l;
 }
 
-// pesca: bien = recogido mientras picaba; si no, solo un pez pequeño
+// fishing: good = reeled in while biting; otherwise just a small fish
 static inline FunLoot fishLoot(bool good, float u, uint8_t luck) {
   FunLoot l;
   float huevo = good ? (luck == LUCK_WON ? 0.08f : 0.04f) : 0;
@@ -79,7 +79,7 @@ static inline FunLoot fishLoot(bool good, float u, uint8_t luck) {
   return l;
 }
 
-// mina: fragmentos (1-2 o 3) o un fosil (12%, 24% si se gano)
+// mine: shards (1-2 or 3) or a fossil (12%, 24% if a game was won)
 static inline FunLoot mineLoot(float u, uint8_t luck) {
   FunLoot l;
   float fosil = luck == LUCK_WON ? 0.24f : 0.12f;
@@ -90,8 +90,8 @@ static inline FunLoot mineLoot(float u, uint8_t luck) {
   return l;
 }
 
-// expedicion: chuches, medicina, una pocion, un complemento que falte (acc = cual, 0xFF si
-// los tiene todos: entonces chuches) o un amuleto shiny (5%, 10% si se gano)
+// expedition: candy, medicine, a potion, a missing accessory (acc = which one, 0xFF if
+// it has them all: then candy) or a shiny charm (5%, 10% if a game was won)
 static inline FunLoot questLoot(float u, float u2, uint8_t luck, uint8_t &acc) {
   FunLoot l;
   float amuleto = luck == LUCK_WON ? 0.10f : 0.05f;
@@ -99,7 +99,7 @@ static inline FunLoot questLoot(float u, float u2, uint8_t luck, uint8_t &acc) {
   acc = 0xFF;
   if (u < amuleto) l.add(ITEM_SHINY_CHARM, 1);
   else if (u < amuleto + 0.15f && quiere != 0xFF) acc = quiere;
-  else if (u < amuleto + 0.35f)  // una de las tres pociones (la de resistencia solo sale asi y en la hierba)
+  else if (u < amuleto + 0.35f)  // one of the three potions (the stamina one only comes from here and the grass)
     l.add(u2 < 1.0f / 3 ? ITEM_POTION_STR : u2 < 2.0f / 3 ? ITEM_POTION_SPD : ITEM_POTION_END, 1);
   else if (u < amuleto + 0.55f) l.add(ITEM_MEDICINE, 1);
   else l.add(ITEM_CANDY, 2);
@@ -107,7 +107,7 @@ static inline FunLoot questLoot(float u, float u2, uint8_t luck, uint8_t &acc) {
   return l;
 }
 
-// una fruta en las capacidades de un pokemon (el compañero o uno de la granja)
+// a fruit into a pokemon's stats (the companion or one from the farm)
 static inline bool fruitRaise(uint8_t item, uint8_t &sta, uint8_t &res, uint8_t &vit) {
   uint8_t *v[3] = { &sta, &res, &vit };
   bool subio = false;

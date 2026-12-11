@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Ejecuta toda la bateria de tests (logica del firmware + herramientas).
+# Runs the whole test battery (firmware logic + tools).
 #   ./test/run_tests.sh          normal
-#   ./test/run_tests.sh --asan   ademas con AddressSanitizer + UBSan
+#   ./test/run_tests.sh --asan   also with AddressSanitizer + UBSan
 set -uo pipefail
 cd "$(dirname "$0")"
 
 fail=0
 
-echo "== logica del firmware (pet.cpp / i18n.cpp / dex.h) =="
+echo "== firmware logic (pet.cpp / i18n.cpp / dex.h) =="
 make --no-print-directory run || fail=1
 
 if [[ "${1:-}" == "--asan" ]]; then
   echo
-  echo "== la misma bateria con AddressSanitizer + UBSan =="
+  echo "== the same battery with AddressSanitizer + UBSan =="
   make --no-print-directory asan || fail=1
 fi
 
 echo
-echo "== herramientas y ficheros generados (tools/) =="
+echo "== tools and generated files (tools/) =="
 python3 test_tools.py || fail=1
 
 echo
 if [[ $fail -eq 0 ]]; then
-  echo "TODO OK"
+  echo "ALL OK"
 else
-  echo "HAY FALLOS"
+  echo "THERE ARE FAILURES"
 fi
 exit $fail

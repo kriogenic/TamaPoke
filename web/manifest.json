@@ -1,6 +1,6 @@
 {
-  "name": "TamaPoke (Mu-Muu fork)",
-  "version": "2026.12.06-fork cc373d7",
+  "name": "TamaPoke + Pokémon GO Plus",
+  "version": "2026.12.11-fork 08fecdb",
   "new_install_prompt_erase": true,
   "builds": [
     {

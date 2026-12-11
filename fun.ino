@@ -1,39 +1,39 @@
-// Ocio: cuatro cosas que hacer segun el tipo (fun.h: reglas y lo que se saca). Cuestan
-// puntos (los del ajedrez) y no dan puntos. Las hace el compañero si es de un tipo que
-// vale, y si no (o no puede ahora), uno de la granja que lo sea.
-//  - huerto: tres parcelas en tiempo real (plantar, regar una vez, cosechar)
-//  - pesca: se lanza y se toca la pantalla cuando pica
-//  - mina: se rompe la piedra a toques
-//  - expedicion: sale una hora (si va el compañero, no esta en la principal)
-// (pestaña de TamaPoke.ino: Arduino la une al final del principal)
+// Leisure: four things to do depending on type (fun.h: rules and what you get). They cost
+// points (the chess ones) and don't give points. The companion does them if it's of a type that
+// qualifies, and if not (or it can't now), one from the farm that is.
+//  - garden: three plots in real time (plant, water once, harvest)
+//  - fishing: cast and tap the screen when it bites
+//  - mine: break the rock with taps
+//  - expedition: goes out for an hour (if the companion goes, it isn't on the main screen)
+// (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 enum : uint8_t { FN_LIST = 0, FN_PICK, FN_PLAY, FN_LOOT };
 static uint8_t fnStage = FN_LIST, fnAct = FUN_GARDEN;
-static int16_t fnDex = 0;             // quien lo hace
-static bool fnMine = true;            // el compañero (si no, uno de la granja)
-static bool fnPractice = false;       // consola FUN: sin puntos ni premios, el tiempo 600x
+static int16_t fnDex = 0;             // who does it
+static bool fnMine = true;            // the companion (otherwise one from the farm)
+static bool fnPractice = false;       // FUN console: no points or rewards, time 600x
 static PmdMon *fnPmd = nullptr;
-static int16_t fnCand[64];            // los de la granja que valen (indices)
+static int16_t fnCand[64];            // the farm ones that qualify (indices)
 static uint8_t fnCandN = 0, fnPage = 0;
-static uint8_t fnWho[FUN_COUNT];      // cuantos pueden ir a cada una (al entrar)
-// pesca
+static uint8_t fnWho[FUN_COUNT];      // how many can go to each one (on entering)
+// fishing
 enum : uint8_t { FS_IDLE = 0, FS_WAIT, FS_BITE };
 static uint8_t fsStage = FS_IDLE;
 static uint32_t fsT0 = 0, fsBite = 0;
-// mina
+// mine
 static uint8_t mnHits = 0;
 static bool mnRock = false;
 static uint32_t mnHitAt = 0;
 #define MN_HITS 5
-// confirmar antes de gastar puntos: plantar (en que parcela), lanzar, picar, salir
+// confirm before spending points: plant (in which plot), cast, dig, leave
 enum : uint8_t { ASK_NONE = 0, ASK_PLANT, ASK_CAST, ASK_DIG, ASK_QUEST };
 static uint8_t fnAsk = ASK_NONE, fnAskPlot = 0;
-// lo que salio
+// what came out
 static FunLoot fnLoot;
 static uint8_t fnAcc = 0xFF;
 static StrId fnLootTitle = S_LOOT;
 static uint32_t fnLootAt = 0;
-// practica: huerto y expedicion de mentira (con su reloj)
+// practice: fake garden and expedition (with their own clock)
 static uint32_t prPlot[GARDEN_PLOTS];
 static uint8_t prWet = 0;
 static uint32_t prQuest = 0;
@@ -44,7 +44,7 @@ static const uint16_t FUN_COL[FUN_COUNT] = { 0xB6F2, 0xAEFF, C565(0xf4, 0xc8, 0x
 
 #define FUN_DIV (fnPractice ? 600UL : 1UL)
 static uint32_t fnNow() {
-  if (fnPractice) return millis() / 1000 + 1;  // nunca 0 (0 = parcela vacia)
+  if (fnPractice) return millis() / 1000 + 1;  // never 0 (0 = empty plot)
   uint32_t e = rtcEpoch();
   return e ? e : pet.lastSeenEpoch;
 }
@@ -53,12 +53,12 @@ static uint8_t &wetRef() { return fnPractice ? prWet : pet.plotWet; }
 static uint32_t &questRef() { return fnPractice ? prQuest : pet.questEnd; }
 static float fuRand() { return random(10000) / 10000.0f; }
 
-// ---------- quien puede ir ----------
+// ---------- who can go ----------
 
 static bool petFits(uint8_t act) { return !pet.vacant && !pet.isEgg() && !guestCompanionAbroad() && funOf(typeOf(pet.speciesId)) == act; }
 static bool outOnQuest(int16_t dex) { return pet.questEnd && pet.questDex == dex && fnNow() < pet.questEnd; }
 static void listCands(uint8_t act) {
-  static int *ord = nullptr;  // la granja con los favoritos primero (PSRAM): asi caben en los 64
+  static int *ord = nullptr;  // the farm with favourites first (PSRAM): so they fit in the 64
   if (!ord) ord = (int *)ps_malloc(PET_DEX_MAX * sizeof(int));
   int n = ord ? farmFavOrder(ord) : 0;
   fnCandN = 0;
@@ -106,7 +106,7 @@ static void startAct(bool mine, int farmIdx) {
   fnStage = FN_PLAY;
 }
 
-// consola: directo a una actividad, de practica (sin puntos ni premios y el tiempo 600x)
+// console: straight to an activity, as practice (no points or rewards and time 600x)
 void funPractice(int act) {
   if (act < 0 || act >= FUN_COUNT) {
     if (funOpen) closeFun();
@@ -114,7 +114,7 @@ void funPractice(int act) {
   }
   hubOpen = funOpen = true;
   fnPractice = true;
-  memset(prPlot, 0, sizeof(prPlot));  // cada practica empieza de cero (huerto vacio, nadie fuera)
+  memset(prPlot, 0, sizeof(prPlot));  // each practice starts from scratch (empty garden, nobody out)
   prWet = 0;
   prQuest = 0;
   fnAct = act;
@@ -123,7 +123,7 @@ void funPractice(int act) {
   startAct(petFits(act) || !fnCandN, fnCandN ? fnCand[0] : 0);
 }
 
-// ¿llega? (si no, se dice y no se pregunta nada)
+// enough? (if not, it's said and nothing is asked)
 static bool canPay(uint16_t cost) {
   if (fnPractice || pet.points >= (int32_t)cost) return true;
   toast(T(S_NO_POINTS));
@@ -131,7 +131,7 @@ static bool canPay(uint16_t cost) {
   return false;
 }
 
-// paga lo que cuesta (en practica, nada); si lo hace el compañero, le cansa un poco
+// pays what it costs (in practice, nothing); if the companion does it, it tires it a bit
 static bool funPay(uint16_t cost) {
   if (fnPractice) return true;
   if (!pet.spend(cost)) {
@@ -159,30 +159,30 @@ static void showLoot(StrId title) {
   Serial.printf(" acc=%d\n", fnAcc == 0xFF ? -1 : fnAcc);
 }
 
-// ---------- dibujos ----------
+// ---------- drawings ----------
 
-// icono de cada actividad en una caja de 48x48
+// icon of each activity in a 48x48 box
 static void drawFunIcon(uint8_t a, int x, int y) {
   switch (a) {
-    case FUN_GARDEN:  // brote en la tierra
+    case FUN_GARDEN:  // sprout in the soil
       gfx->fillRoundRect(x + 4, y + 32, 40, 12, 6, C565(0x9a, 0x68, 0x40));
       gfx->fillRect(x + 22, y + 14, 4, 20, 0x3C49);
       gfx->fillCircle(x + 15, y + 15, 8, 0x5DCD);
       gfx->fillCircle(x + 33, y + 12, 8, 0x5DCD);
       break;
-    case FUN_FISH:  // un pez
+    case FUN_FISH:  // a fish
       gfx->fillCircle(x + 22, y + 24, 14, 0x4C98);
       gfx->fillTriangle(x + 34, y + 24, x + 46, y + 12, x + 46, y + 36, 0x4C98);
       gfx->fillCircle(x + 14, y + 20, 3, UI_WHITE);
       gfx->fillCircle(x + 14, y + 20, 1, UI_INK);
       break;
-    case FUN_MINE:  // pico
+    case FUN_MINE:  // pickaxe
       gfx->fillTriangle(x + 8, y + 42, x + 12, y + 46, x + 34, y + 18, C565(0x8a, 0x60, 0x38));
       gfx->fillTriangle(x + 8, y + 42, x + 30, y + 14, x + 34, y + 18, C565(0x8a, 0x60, 0x38));
       gfx->fillTriangle(x + 14, y + 8, x + 42, y + 30, x + 32, y + 14, C565(0x90, 0x98, 0xa8));
       gfx->fillTriangle(x + 14, y + 8, x + 32, y + 14, x + 26, y + 6, C565(0x90, 0x98, 0xa8));
       break;
-    default:  // mapa con la X
+    default:  // map with the X
       gfx->fillRoundRect(x + 4, y + 6, 40, 36, 4, C565(0xf0, 0xdc, 0xa8));
       gfx->drawRoundRect(x + 4, y + 6, 40, 36, 4, C565(0x8a, 0x60, 0x38));
       for (int i = 0; i < 4; i++) gfx->fillCircle(x + 10 + i * 6, y + 34 - i * 4, 1, C565(0x8a, 0x60, 0x38));
@@ -193,7 +193,7 @@ static void drawFunIcon(uint8_t a, int x, int y) {
   }
 }
 
-// cartel de la principal mientras el compañero esta de expedicion
+// main screen sign while the companion is on an expedition
 void drawAwaySign() {
   uint16_t madera = C565(0xc0, 0x90, 0x58);
   gfx->fillRect(CX - 5, 236, 10, 70, C565(0x7a, 0x50, 0x30));
@@ -215,7 +215,7 @@ static void drawWorker(int x, int ground) {
   else gfx->fillCircle(x, ground - 20, 18, UI_BAR_WARN);
 }
 
-// cabecera de cada actividad: su nombre y los puntos; debajo, la suerte del ajedrez
+// header of each activity: its name and the points; below, the chess luck
 static void funHeader(const char *title, uint16_t ink) {
   gfx->setTextColor(ink);
   setSize(3);
@@ -239,21 +239,21 @@ static void funButton(int y, const char *label, uint16_t fill) {
 }
 static bool inButton(int16_t x, int16_t y, int by) { return y >= by && y <= by + 46 && abs(x - CX) <= 100; }
 
-// "plantar 8 pts": la accion con su precio
+// "plant 8 pts": the action with its price
 static void costLabel(char *b, size_t n, StrId what, uint8_t act) {
   char c[16];
   snprintf(c, sizeof(c), T(S_PTS_COST_FMT), (unsigned)FUN_COST[act]);
   snprintf(b, n, "%s  %s", T(what), c);
 }
 
-// lo que falta ("还要 3 小时"); corto: sin el "falta", para debajo de las parcelas
+// what's left ("还要 3 小时"); short: without the "left", for under the plots
 static void timeLeftText(char *b, size_t n, uint32_t secs, bool corto = false) {
   uint32_t real = secs * FUN_DIV;
   if (real >= 3600) snprintf(b, n, T(corto ? S_HOURS_FMT : S_HOURS_LEFT_FMT), (unsigned)((real + 3599) / 3600));
   else snprintf(b, n, T(corto ? S_MINS_FMT : S_MIN_LEFT_FMT), (unsigned)((real + 59) / 60));
 }
 
-// ---------- lista ----------
+// ---------- list ----------
 
 #define FL_X0 (CX - 172)
 #define FL_Y0 100
@@ -279,14 +279,14 @@ static void renderFunList() {
     gfx->setTextColor(C565(0xb0, 0x60, 0x10));
     setCur(x + 62, y + 38);
     printT(t);
-    int k = 0;  // los tipos que valen, en sus colores
+    int k = 0;  // the types that qualify, in their colours
     for (int ty = 0; ty < TY_COUNT; ty++)
       if (funOf(ty) == a) {
         gfx->fillCircle(x + 16 + k * 15, y + 70, 6, TYPE_COL[ty]);
         gfx->drawCircle(x + 16 + k * 15, y + 70, 6, UI_INK);
         k++;
       }
-    // como va: el huerto y la expedicion siguen solos; si no, cuantos pueden ir
+    // how it's going: the garden and the expedition carry on alone; otherwise, how many can go
     t[0] = 0;
     if (a == FUN_GARDEN) {
       int ripe = 0;
@@ -339,7 +339,7 @@ static void funListTap(int16_t x, int16_t y) {
   fnStage = FN_PICK;
 }
 
-// ---------- quien va (de la granja) ----------
+// ---------- who goes (from the farm) ----------
 
 #define FP_X0 (CX - 3 * 46)
 #define FP_Y0 120
@@ -379,10 +379,10 @@ static void funPickTap(int16_t x, int16_t y) {
   startAct(false, fnCand[k]);
 }
 
-// ---------- huerto ----------
+// ---------- garden ----------
 
 #define GD_Y 236
-#define GD_W 96  // "HARVEST" y "WATERED" (7 letras) caben a tamaño 2
+#define GD_W 96  // "HARVEST" and "WATERED" (7 letters) fit at size 2
 #define GD_H 66
 #define GD_BTN (GD_Y + GD_H + 30)
 static int plotX(int p) { return CX - 148 + p * 100; }
@@ -413,7 +413,7 @@ static void drawPlot(int p, uint32_t now) {
     timeLeftText(t, sizeof(t), left, true);
     b = wet ? T(S_WATERED) : T(S_WATER);
     bc = wet ? UI_TRACK : 0x4C98;
-  } else {  // madura: arbusto con frutas
+  } else {  // ripe: bush with fruits
     gfx->fillCircle(cx, y + 26, 26, 0x3C49);
     gfx->fillCircle(cx - 12, y + 20, 7, 0xEA87);
     gfx->fillCircle(cx + 10, y + 16, 7, 0x4C98);
@@ -488,7 +488,7 @@ static void doPlant(int p) {
   if (!fnPractice) pet.markDirty();
 }
 
-// ---------- pesca ----------
+// ---------- fishing ----------
 
 #define FS_BTN 360
 static void renderFish() {
@@ -496,13 +496,13 @@ static void renderFish() {
   if (fsStage == FS_WAIT && (int32_t)(ms - fsBite) >= 0) {  // a prueba de la vuelta de millis()
     fsStage = FS_BITE;
     fsT0 = ms;
-    Serial.println("ocio pica");
+    Serial.println("fun: bite");
   }
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillRect(0, 0, 466, 190, C565(0xa8, 0xdc, 0xf8));
   gfx->fillRect(0, 190, 466, 276, C565(0x38, 0x88, 0xd0));
   for (int k = 0; k < 6; k++) gfx->drawFastHLine(40 + (k * 70) % 380, 214 + k * 22, 40, C565(0x70, 0xb8, 0xf0));
-  gfx->fillTriangle(0, 250, 0, 466, 190, 466, C565(0xe8, 0xd0, 0x98));  // orilla
+  gfx->fillTriangle(0, 250, 0, 466, 190, 466, C565(0xe8, 0xd0, 0x98));  // shore
   gfx->fillRect(0, 290, 110, 176, C565(0xe8, 0xd0, 0x98));
   funHeader(T(S_FUN_FISH), UI_INK);
   drawWorker(80, 300);
@@ -513,7 +513,7 @@ static void renderFish() {
     by += 10 + (int)(sinf(s * 25) * 4);
     for (int r = 14; r <= 34; r += 10) gfx->drawCircle(bx, 246, r, C565(0xc8, 0xe8, 0xff));
   }
-  gfx->drawLine(120, 250, 200, 150, C565(0x8a, 0x60, 0x38));  // caña y sedal
+  gfx->drawLine(120, 250, 200, 150, C565(0x8a, 0x60, 0x38));  // rod and line
   gfx->drawLine(121, 250, 201, 150, C565(0x8a, 0x60, 0x38));
   if (fsStage != FS_IDLE) {
     gfx->drawLine(200, 150, bx, by - 6, UI_WHITE);
@@ -534,7 +534,7 @@ static void renderFish() {
     setCur(centerX(m, sz), 110);
     printT(m);
   }
-  if (fsStage == FS_BITE && ms - fsT0 > 1200) {  // no se recogio a tiempo: solo un pez pequeño
+  if (fsStage == FS_BITE && ms - fsT0 > 1200) {  // not reeled in in time: only a small fish
     fnLoot = fishLoot(false, fuRand(), pet.chessLuck());
     fnAcc = 0xFF;
     fsStage = FS_IDLE;
@@ -549,7 +549,7 @@ static void fishTap(int16_t x, int16_t y) {
     tapGuard(600);  // la pregunta sale bajo el dedo
     return;
   }
-  bool good = fsStage == FS_BITE;  // antes de que pique: se asusta (pez pequeño)
+  bool good = fsStage == FS_BITE;  // before it bites: it gets scared (small fish)
   fnLoot = fishLoot(good, fuRand(), pet.chessLuck());
   fnAcc = 0xFF;
   fsStage = FS_IDLE;
@@ -563,7 +563,7 @@ static void doCast() {
   fsBite = millis() + 2000 + random(4000);
 }
 
-// ---------- mina ----------
+// ---------- mine ----------
 
 #define MN_X (CX + 50)
 #define MN_Y 250
@@ -573,7 +573,7 @@ static void renderMine() {
   gfx->fillRect(0, 0, 466, 330, C565(0x4a, 0x40, 0x48));
   gfx->fillRect(0, 330, 466, 136, C565(0x6a, 0x58, 0x48));
   static const int16_t CR[6][2] = { { 70, 160 }, { 390, 150 }, { 150, 230 }, { 410, 290 }, { 40, 260 }, { 330, 350 } };
-  for (auto &c : CR) {  // cristales en la pared
+  for (auto &c : CR) {  // crystals in the wall
     gfx->fillTriangle(c[0], c[1] - 10, c[0] - 5, c[1] + 4, c[0] + 5, c[1] + 4, C565(0x88, 0xd8, 0xf8));
   }
   funHeader(T(S_FUN_MINE), UI_WHITE);
@@ -583,7 +583,7 @@ static void renderMine() {
   gfx->fillCircle(rx, MN_Y, MN_R, C565(0x90, 0x88, 0x88));
   gfx->fillCircle(rx - 18, MN_Y - 20, MN_R / 2, C565(0xa8, 0xa0, 0xa0));
   gfx->drawCircle(rx, MN_Y, MN_R, UI_INK);
-  for (int k = 0; k < mnHits; k++) {  // grietas
+  for (int k = 0; k < mnHits; k++) {  // cracks
     float a = k * 1.3f + 0.4f;
     gfx->drawLine(rx, MN_Y, rx + (int)(cosf(a) * MN_R * 0.9f), MN_Y + (int)(sinf(a) * MN_R * 0.9f), UI_INK);
     gfx->drawLine(rx + 1, MN_Y, rx + 1 + (int)(cosf(a) * MN_R * 0.9f), MN_Y + (int)(sinf(a) * MN_R * 0.9f), UI_INK);
@@ -627,9 +627,9 @@ static void doDig() {
   mnHits = 0;
 }
 
-// ---------- expedicion ----------
+// ---------- expedition ----------
 
-static void questPathPos(float q, int &x, int &y) {  // del campamento a la X
+static void questPathPos(float q, int &x, int &y) {  // from the camp to the X
   x = 90 + (int)(q * 270);
   y = 300 - (int)(q * 130) + (int)(sinf(q * 6.28f) * 24);
 }
@@ -637,12 +637,12 @@ static void questPathPos(float q, int &x, int &y) {  // del campamento a la X
 static void renderQuest() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillRect(0, 0, 466, 466, C565(0xf0, 0xdc, 0xa8));
-  for (int i = 0; i <= 20; i++) {  // camino de puntos
+  for (int i = 0; i <= 20; i++) {  // dotted path
     int x, y;
     questPathPos(i / 20.0f, x, y);
     gfx->fillCircle(x, y, 2, C565(0x8a, 0x60, 0x38));
   }
-  gfx->fillCircle(150, 160, 30, C565(0x9c, 0xd0, 0x80));  // islas del mapa
+  gfx->fillCircle(150, 160, 30, C565(0x9c, 0xd0, 0x80));  // map islands
   gfx->fillCircle(330, 330, 36, C565(0x9c, 0xd0, 0x80));
   for (int k = -1; k <= 1; k++) {
     gfx->drawLine(345 + k, 155, 375 + k, 185, UI_BAR_BAD);
@@ -661,7 +661,7 @@ static void renderQuest() {
     funButton(360, b, UI_BAR_OK);
     return;
   }
-  // de camino (o ya de vuelta): su miniatura sobre el mapa
+  // on the way (or already back): its thumbnail over the map
   uint32_t total = QUEST_SECS / FUN_DIV;
   float q = now >= end ? 1.0f : 1.0f - (end - now) / (float)total;
   int x, y;
@@ -720,11 +720,11 @@ static void doQuest() {
     pet.markDirty();
   }
   sfxPlay(SFX_TAP);
-  if (fnMine && !fnPractice) closeFun();  // se va: a la principal, a ver el cartel
+  if (fnMine && !fnPractice) closeFun();  // it leaves: to the main screen, to see the sign
   hubOpen = hubOpen && !(fnMine && !fnPractice);
 }
 
-// ---------- lo que salio ----------
+// ---------- what came out ----------
 
 static void renderFunLoot() {
   gfx->fillScreen(RGB565_BLACK);
@@ -755,7 +755,7 @@ static void renderFunLoot() {
   printT(T(S_TAP_NEXT));
 }
 
-// ---------- pantalla, toques y deslizar ----------
+// ---------- screen, taps and swipes ----------
 
 void renderFun() {
   switch (fnStage) {
@@ -768,7 +768,7 @@ void renderFun() {
       else if (fnAct == FUN_MINE) renderMine();
       else renderQuest();
   }
-  if (fnAsk && fnStage == FN_PLAY) {  // ¿gastar los puntos?
+  if (fnAsk && fnStage == FN_PLAY) {  // spend the points?
     static const StrId QUE[5] = { S_PLANT, S_PLANT, S_CAST, S_DIG, S_GO_OUT };
     char l2[32];
     snprintf(l2, sizeof(l2), T(S_SPEND_Q_FMT), (unsigned)FUN_COST[fnAct]);
@@ -779,7 +779,7 @@ void renderFun() {
 }
 
 void funTap(int16_t x, int16_t y) {
-  if (fnAsk) {  // SI: se hace (y se paga); NO o fuera: nada
+  if (fnAsk) {  // YES: it's done (and paid); NO or outside: nothing
     uint8_t a = fnAsk;
     fnAsk = ASK_NONE;
     if (!askTap(x, y) || fnStage != FN_PLAY) return;
@@ -796,7 +796,7 @@ void funTap(int16_t x, int16_t y) {
     case FN_LIST: funListTap(x, y); break;
     case FN_PICK: funPickTap(x, y); break;
     case FN_LOOT:
-      if (millis() - fnLootAt < 1000) break;  // no con un toque que aun llega
+      if (millis() - fnLootAt < 1000) break;  // not with a tap that's still arriving
       fnStage = FN_PLAY;
       countWho();
       break;
@@ -808,10 +808,10 @@ void funTap(int16_t x, int16_t y) {
   }
 }
 
-// a la derecha: atras (la lista; desde la lista, a actividades). Pescando o con la piedra a
-// medias no se sale sin querer; en la granja, a la izquierda, la pagina siguiente
+// to the right: back (the list; from the list, to activities). While fishing or with the rock half
+// broken you don't leave by accident; on the farm, to the left, the next page
 void funSwipe(int dir) {
-  if (fnAsk) { fnAsk = ASK_NONE; return; }  // deslizar cancela la pregunta
+  if (fnAsk) { fnAsk = ASK_NONE; return; }  // swiping cancels the question
   if (dir <= 0) {
     if (fnStage == FN_PICK && fnCandN > 6) fnPage = (fnPage + 1) % ((fnCandN + 5) / 6);
     return;

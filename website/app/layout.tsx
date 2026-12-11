@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "TamaPoke with Chess",
     description: "A little friend. A whole world. A Pokémon virtual pet that lives on real chess games.",
-    images: ["https://mu-muu.github.io/TamaPoke/docs/banner.png"],
+    images: ["https://kriogenic.github.io/TamaPoke/docs/banner.png"],
   },
 };
 

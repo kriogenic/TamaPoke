@@ -2,43 +2,43 @@
 #include <Arduino.h>
 #include "linkproto.h"
 
-// Enlace entre dos placas por ESP-NOW (el formato y el emparejamiento estan en linkproto.h).
-// Solo mientras esta abierta la pagina "见面" (o la consola LINK ON): coge la radio
-// (netRadioTake: se paran el Wi-Fi de casa, Stack-chan y el servidor del movil), canal fijo
-// LINK_CHANNEL, y al cerrar la devuelve. Sin USB tampoco hay light sleep mientras tanto.
+// Link between two boards over ESP-NOW (the format and pairing are in linkproto.h).
+// Only while the Meet page is open (or the LINK ON console command): it takes the radio
+// (netRadioTake: home Wi-Fi, Stack-chan and the phone server stop), fixed channel
+// LINK_CHANNEL, and gives it back on close. Without USB there's no light sleep meanwhile either.
 //
-// Quien es quien: un numero de jugador aleatorio (8 bytes) en la NVS "link", que va en la
-// copia diaria. Es de la partida, no de la placa: si la partida pasa a otra placa (como el
-// 15-11-2026), los amigos la siguen reconociendo. La MAC solo es "donde esta ahora".
-// Los amigos (como mucho LINK_FRIENDS) guardan su numero, su ultima MAC, el nombre del dueño y
-// la clave de la pareja; con ella ESP-NOW cifra todo lo que va de uno a otro (los HELLO, a
-// todos, van sin cifrar y sin nombre).
+// Who is who: a random player number (8 bytes) in NVS "link", which goes in the
+// daily backup. It belongs to the save, not the board: if the save moves to another board (as on
+// 15-11-2026), friends still recognise it. The MAC is only "where it is now".
+// Friends (at most LINK_FRIENDS) store their number, their last MAC, the owner's name and
+// the pair's key; with it ESP-NOW encrypts everything that goes from one to the other (HELLOs, to
+// everyone, go unencrypted and without a name).
 
 #define LINK_CHANNEL 1
 #define LINK_FRIENDS 4
 #define LINK_NEARBY 6
-#define LINK_NEAR_RSSI (-70)  // mas debil: "离得远" (no se empareja). Ajustar con LINK PING en las placas
-#define LINK_GONE_MS 3000UL   // sin oir nada de una placa: se fue
-#define LINK_IDLE_MS (3UL * 60 * 1000)  // la pagina se cierra sola sin tocarla
+#define LINK_NEAR_RSSI (-70)  // weaker: "too far" (doesn't pair). Tune with LINK PING on the boards
+#define LINK_GONE_MS 3000UL   // nothing heard from a board: it left
+#define LINK_IDLE_MS (3UL * 60 * 1000)  // the page closes itself when left untouched
 
-// estado de un amigo que esta cerca: ¿entiende aun nuestra clave?
+// state of a friend that is nearby: does it still understand our key?
 enum : uint8_t { LFS_NONE = 0, LFS_CHECKING, LFS_OK, LFS_LOST };
-// linkPairAsk: ademas de LPA_* (linkproto.h)
+// linkPairAsk: besides LPA_* (linkproto.h)
 enum : uint8_t { LINK_ASK_FULL = 10, LINK_ASK_GONE, LINK_ASK_OLD };
 
-struct LinkPeer {  // una placa que se oye ahora
+struct LinkPeer {  // a board heard right now
   uint64_t pid;
   uint8_t mac[6];
-  int8_t rssi;  // media de los ultimos
+  int8_t rssi;  // average of the latest
   uint8_t major, minor;
   uint32_t caps;
   int16_t species;
   uint8_t shiny;
   uint16_t level;
   uint32_t heardAt;  // millis
-  int8_t fr;         // indice en los amigos, -1 = no es amigo
+  int8_t fr;         // index into friends, -1 = not a friend
   uint8_t fstate;    // LFS_*
-  uint8_t pings;     // pings de comprobacion sin respuesta
+  uint8_t pings;     // check pings without an answer
   uint32_t pingAt;
   LinkDedupe dd;
 };
@@ -49,17 +49,17 @@ struct LinkFriend {  // NVS "link"/"f0".."f3"
   uint8_t key[LINK_KEY];
   char name[LINK_NAME + 1];
   uint64_t pid;
-  uint32_t pairedAt, seenAt;  // hora local (epoch de pared); 0 = no se sabe
-  uint16_t playDay, photoDay; // v2: ultimo dia (epoch/86400) en que jugaron juntos / se hicieron la foto
+  uint32_t pairedAt, seenAt;  // local time (wall epoch); 0 = unknown
+  uint16_t playDay, photoDay; // v2: last day (epoch/86400) they played together / took the photo
 };
 enum : uint8_t { LDAY_PLAY = 0, LDAY_PHOTO };
 
-bool linkStart(uint32_t idleMs = LINK_IDLE_MS);  // false: no se pudo (sin radio)
+bool linkStart(uint32_t idleMs = LINK_IDLE_MS);  // false: couldn't (no radio)
 void linkStop();
 bool linkActive();
-void linkLoop(uint32_t now);  // cada vuelta del bucle principal
-void linkSetSelf(int16_t species, bool shiny, uint16_t level);  // lo que dice el HELLO
-void linkTouch();             // el niño toco la pagina: aleja el cierre automatico
+void linkLoop(uint32_t now);  // every pass of the main loop
+void linkSetSelf(int16_t species, bool shiny, uint16_t level);  // what the HELLO says
+void linkTouch();             // the kid touched the page: pushes back the auto-close
 uint64_t linkSelfId();
 
 uint8_t linkNearbyCount();
@@ -68,29 +68,29 @@ inline bool linkPeerNear(const LinkPeer &p) { return p.rssi >= LINK_NEAR_RSSI; }
 bool linkPeerSameMajor(const LinkPeer &p);
 
 uint8_t linkFriendCount();
-void linkFriendsLoad();  // sin "见面" abierto: los amigos de la NVS (para el correo)
+void linkFriendsLoad();  // without Meet open: friends from NVS (for the mail)
 const LinkFriend &linkFriendAt(uint8_t i);
-bool linkFriendRam(uint8_t i);  // de prueba (LINK PAIRTEST): no se guarda
+bool linkFriendRam(uint8_t i);  // for testing (LINK PAIRTEST): not saved
 bool linkForget(uint8_t i);
 
 // emparejar
 uint8_t linkPairAsk(uint64_t pid);  // el niño dijo que si: LPA_* o LINK_ASK_*
 bool linkPairAnswer(bool yes);      // a la pregunta de otra placa; false: mi lista de amigos esta llena
 const LinkPair &linkPairing();
-int linkPairNearby();               // indice del otro en linkNearby, -1
-const char *linkPairName();         // el nombre del otro (cuando acaba bien)
-void linkPairClear();               // ya se enseño como acabo
+int linkPairNearby();               // the other's index in linkNearby, -1
+const char *linkPairName();         // the other's name (when it ends well)
+void linkPairClear();               // how it ended has been shown
 
-// juegos con un amigo (friend_play.ino, friendmsg.h): los mensajes 0x20..0x7E de un amigo
-// cerca llegan a esta funcion (en el bucle principal); se le manda con linkSendGame
+// games with a friend (friend_play.ino, friendmsg.h): messages 0x20..0x7E from a nearby
+// friend reach this function (in the main loop); send to them with linkSendGame
 typedef void (*LinkGameFn)(uint8_t fi, uint8_t type, const uint8_t *body, uint16_t len);
 void linkSetGameHandler(LinkGameFn fn);
 bool linkSendGame(uint8_t fi, uint8_t type, const uint8_t *body, uint16_t len, bool reliable);
-int linkFriendNearby(uint8_t fi);  // indice en linkNearby si esta cerca y contesta cifrado, -1 si no
-bool linkFriendTakeDay(uint8_t fi, uint8_t what);  // LDAY_*: true la primera vez hoy (y lo apunta)
+int linkFriendNearby(uint8_t fi);  // index in linkNearby if nearby and answering encrypted, -1 if not
+bool linkFriendTakeDay(uint8_t fi, uint8_t what);  // LDAY_*: true the first time today (and notes it)
 
-// pruebas (consola LINK ...)
+// tests (console LINK ...)
 void linkInfo();
-bool linkPairTest();                         // con la placa mas cercana, solo en RAM
-bool linkPingTest(uint16_t n, uint16_t len); // pings cifrados al primer amigo cerca
-void linkSetVersion(uint8_t major, uint8_t minor);  // fingir otra version (solo RAM)
+bool linkPairTest();                         // with the nearest board, RAM only
+bool linkPingTest(uint16_t n, uint16_t len); // encrypted pings to the first nearby friend
+void linkSetVersion(uint8_t major, uint8_t minor);  // pretend to be another version (RAM only)

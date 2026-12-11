@@ -1,7 +1,7 @@
 #include "holiday.h"
 
-// [año - HOL_LUNAR_FIRST] = { mes, dia } del Año Nuevo chino, el Duanwu y el
-// Medio Otoño (sacados del calendario lunar con la libreria lunardate)
+// [year - HOL_LUNAR_FIRST] = { month, day } of Chinese New Year, Duanwu and
+// Mid-Autumn (taken from the lunar calendar with the lunardate library)
 static const uint8_t LUNAR[HOL_LUNAR_YEARS][3][2] = {
   { { 2, 17 }, { 6, 19 }, { 9, 25 } },  // 2026
   { { 2, 6 }, { 6, 9 }, { 9, 15 } },    // 2027
@@ -29,7 +29,7 @@ uint8_t seasonOf(int m) {
   if (m >= 4 && m <= 5) return SEASON_SPRING;
   if (m >= 6 && m <= 8) return SEASON_SUMMER;
   if (m >= 9 && m <= 11) return SEASON_AUTUMN;
-  return SEASON_WINTER;  // diciembre - marzo
+  return SEASON_WINTER;  // December - March
 }
 
 int holWeekday(int y, int m, int d) {  // Sakamoto
@@ -38,7 +38,7 @@ int holWeekday(int y, int m, int d) {  // Sakamoto
   return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
 }
 
-void holEaster(int y, int *m, int *d) {  // algoritmo anonimo gregoriano
+void holEaster(int y, int *m, int *d) {  // anonymous Gregorian algorithm
   int a = y % 19, b = y / 100, c = y % 100, dd = b / 4, e = b % 4;
   int f = (b + 8) / 25, g = (b - f + 1) / 3, h = (19 * a + b - dd - g + 15) % 30;
   int i = c / 4, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
@@ -47,13 +47,13 @@ void holEaster(int y, int *m, int *d) {  // algoritmo anonimo gregoriano
   *d = ((h + l - 7 * mm + 114) % 31) + 1;
 }
 
-// dias desde una fecha fija (para restar fechas sin liarse con los meses)
+// days since a fixed date (to subtract dates without fussing over months)
 static long dayNum(int y, int m, int d) {
   if (m < 3) { y--; m += 12; }
   return 365L * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d;
 }
 
-// dia del n-esimo `wd` (0 = domingo) del mes
+// day of the n-th `wd` (0 = Sunday) of the month
 static int nthWeekday(int y, int m, int wd, int n) {
   int first = holWeekday(y, m, 1);
   return 1 + (wd - first + 7) % 7 + (n - 1) * 7;
@@ -80,7 +80,7 @@ uint8_t holidayOn(int y, int m, int d, int bdayM, int bdayD) {
   if (m == 6 && d == nthWeekday(y, 6, 0, 3)) return HOL_FATHER;
   if (m == 7 && d == 1) return HOL_CANADA;
   if (m == 10) {
-    int tg = nthWeekday(y, 10, 1, 2);  // 2o lunes
+    int tg = nthWeekday(y, 10, 1, 2);  // 2nd Monday
     if (d >= tg - 2 && d <= tg) return HOL_THANKSGIVING;
     if (d >= 25) return HOL_HALLOWEEN;
   }

@@ -1,8 +1,8 @@
-// Pruebas del sports day (sport.h): las juegan solas segun lo que es cada pokemon.
+// Sports day events (sport.h): they play by themselves depending on what each pokemon is.
 #include "framework.h"
 #include "../sport.h"
 
-// atleta de una especie con genes normales y sin entrenar
+// athlete of a species with normal genes and untrained
 static Athlete normal(int16_t dex) {
   Athlete a = athleteOf(dex);
   return a;
@@ -12,7 +12,7 @@ TEST(sport, etapa_de_evolucion) {
   CHECK_EQ((int)evoStage(4), 1);    // Charmander
   CHECK_EQ((int)evoStage(5), 2);    // Charmeleon
   CHECK_EQ((int)evoStage(6), 3);    // Charizard
-  CHECK_EQ((int)evoStage(150), 3);  // Mewtwo: legendario, como forma final
+  CHECK_EQ((int)evoStage(150), 3);  // Mewtwo: legendary, as a final form
   CHECK_EQ((int)evoStage(129), 1);  // Magikarp
   CHECK_EQ((int)evoStage(130), 2);  // Gyarados
 }
@@ -22,7 +22,7 @@ TEST(sport, evolucionado_y_rapido_corre_mas) {
     CHECK(athleteRating(normal(6), ev) > athleteRating(normal(5), ev));  // Charizard > Charmeleon
     CHECK(athleteRating(normal(5), ev) > athleteRating(normal(4), ev));  // Charmeleon > Charmander
   }
-  // cada prueba mira lo suyo: Snorlax (lento y fuerte) salta mejor que corre, comparado con Jolteon
+  // each event looks at its own thing: Snorlax (slow and strong) jumps better than it runs, compared with Jolteon
   CHECK(athleteRating(normal(135), EV_SPRINT) > athleteRating(normal(143), EV_SPRINT));
   CHECK(athleteRating(normal(143), EV_SWIM) > athleteRating(normal(143), EV_SPRINT));
 }
@@ -36,13 +36,13 @@ TEST(sport, el_tipo_de_cada_especie) {
 }
 
 TEST(sport, cada_prueba_favorece_a_unos_tipos) {
-  CHECK(typeBonus(EV_SWIM, TY_WATER) > 1.2f);       // nadar: agua
-  CHECK(typeBonus(EV_SWIM, TY_FIRE) < 1.0f);        // al fuego no le va el agua
+  CHECK(typeBonus(EV_SWIM, TY_WATER) > 1.2f);       // swimming: water
+  CHECK(typeBonus(EV_SWIM, TY_FIRE) < 1.0f);        // fire doesn't like water
   CHECK(typeBonus(EV_SPRINT, TY_ELECTRIC) > 1.0f);
   CHECK(typeBonus(EV_HIGHJUMP, TY_FLYING) > 1.2f);
   CHECK(typeBonus(EV_LONGJUMP, TY_FIGHTING) > 1.0f);
-  CHECK_EQ(typeBonus(EV_SWIM, TY_PSYCHIC), 1.0f);   // a los demas, ni bien ni mal
-  // Blastoise (agua) nada mejor que Charizard (fuego), aunque Charizard corre mas
+  CHECK_EQ(typeBonus(EV_SWIM, TY_PSYCHIC), 1.0f);   // for the rest, neither good nor bad
+  // Blastoise (water) swims better than Charizard (fire), although Charizard runs more
   CHECK(athleteRating(normal(9), EV_SWIM) > athleteRating(normal(6), EV_SWIM));
   CHECK(athleteRating(normal(6), EV_SPRINT) > athleteRating(normal(9), EV_SPRINT));
 }
@@ -59,8 +59,8 @@ TEST(sport, genes_entrenamiento_y_mega_suman) {
   CHECK(athleteRating(b, EV_SPRINT) > athleteRating(a, EV_SPRINT) * 1.1f);
 }
 
-// cada capacidad ayuda con lo suyo: fuerza al ataque, velocidad a la velocidad y resistencia a
-// PS y defensa, en lo que pesen en cada prueba; las tres a 100 son +12% en todas
+// each ability helps with its own thing: strength with attack, speed with speed and endurance with
+// HP and defence, as far as they weigh in each event; all three at 100 are +12% in all
 TEST(sport, cada_capacidad_ayuda_en_sus_pruebas) {
   const Athlete a = normal(6);
   Athlete fuerza = a, veloz = a, resiste = a, todo = a;
@@ -69,12 +69,12 @@ TEST(sport, cada_capacidad_ayuda_en_sus_pruebas) {
   resiste.trDef = 100;
   todo.trAtk = todo.trSpe = todo.trDef = 100;
   CHECK(athleteRating(fuerza, EV_LIFT) > athleteRating(a, EV_LIFT));
-  CHECK_EQ(athleteRating(fuerza, EV_SWIM), athleteRating(a, EV_SWIM));      // nadar: PS y velocidad
+  CHECK_EQ(athleteRating(fuerza, EV_SWIM), athleteRating(a, EV_SWIM));      // swimming: HP and speed
   CHECK(athleteRating(veloz, EV_SPRINT) > athleteRating(a, EV_SPRINT));
-  CHECK_EQ(athleteRating(veloz, EV_LIFT), athleteRating(a, EV_LIFT));        // pesas: sin velocidad
+  CHECK_EQ(athleteRating(veloz, EV_LIFT), athleteRating(a, EV_LIFT));        // weights: no speed
   CHECK(athleteRating(resiste, EV_TORCH) > athleteRating(a, EV_TORCH));
-  CHECK_EQ(athleteRating(resiste, EV_SPRINT), athleteRating(a, EV_SPRINT));  // 100 m: ni PS ni defensa
-  // en el 100 m pesa mas la velocidad (75%) que la fuerza (25%)
+  CHECK_EQ(athleteRating(resiste, EV_SPRINT), athleteRating(a, EV_SPRINT));  // 100 m: neither HP nor defence
+  // in the 100 m speed (75%) weighs more than strength (25%)
   CHECK(athleteRating(veloz, EV_SPRINT) > athleteRating(fuerza, EV_SPRINT));
   for (int ev = 0; ev < EV_COUNT; ev++) {
     float r = athleteRating(todo, ev) / athleteRating(a, ev);
@@ -82,23 +82,23 @@ TEST(sport, cada_capacidad_ayuda_en_sus_pruebas) {
   }
 }
 
-TEST(sport, marcas_razonables_y_mejores_cuanto_mas_fuerte) {  // en las 11 pruebas
+TEST(sport, marcas_razonables_y_mejores_cuanto_mas_fuerte) {  // in the 11 events
   for (int ev = 0; ev < EV_COUNT; ev++) {
     float flojo = eventMark(ev, 50), medio = eventMark(ev, 100), fuerte = eventMark(ev, 150);
     if (eventLowerWins(ev)) CHECK(flojo > medio && medio > fuerte);
     else CHECK(flojo < medio && medio < fuerte);
   }
   float t = eventMark(EV_SPRINT, 100);
-  CHECK(t > 10.5f && t < 13.5f);  // 100 m de un buen corredor: ~12 s
+  CHECK(t > 10.5f && t < 13.5f);  // 100 m of a good runner: ~12 s
   float m = eventMark(EV_LONGJUMP, 100);
   CHECK(m > 6.0f && m < 8.0f);
   float h = eventMark(EV_HIGHJUMP, 100);
   CHECK(h > 1.5f && h < 2.0f);
-  CHECK(fmodf(eventMark(EV_HIGHJUMP, 123) * 100 + 0.01f, 5.0f) < 0.1f);  // el liston va de 5 en 5 cm
+  CHECK(fmodf(eventMark(EV_HIGHJUMP, 123) * 100 + 0.01f, 5.0f) < 0.1f);  // the bar goes in 5 cm steps
 }
 
 TEST(sport, la_suerte_decide_entre_parecidos_y_no_entre_muy_distintos) {
-  // con la misma fuerza gana cada uno mas o menos la mitad; con mucha diferencia, casi siempre el fuerte
+  // with the same strength each wins about half; with a big difference, almost always the strong one
   int parejos = 0, distintos = 0;
   for (int i = 0; i < 400; i++) {
     float u1 = (i * 37 % 400) / 400.0f, u2 = (i * 113 % 400) / 400.0f;
@@ -110,7 +110,7 @@ TEST(sport, la_suerte_decide_entre_parecidos_y_no_entre_muy_distintos) {
 }
 
 TEST(sport, rivales_al_azar_no_siempre_flojos_ni_siempre_fuertes) {
-  // contra rivales sorteados, un Charizard normal gana unas veces y pierde otras
+  // against drawn rivals, a normal Charizard wins sometimes and loses others
   float yo = athleteRating(normal(6), EV_SPRINT);
   int gana = 0, pierde = 0;
   uint32_t s = 12345;
@@ -129,7 +129,7 @@ TEST(sport, cada_tipo_tiene_al_menos_una_prueba_a_su_favor) {
     bool alguna = false;
     for (int ev = 0; ev < EV_COUNT; ev++)
       if (typeBonus(ev, t) > 1.0f) alguna = true;
-    CHECK_MSG(alguna, "un tipo sin prueba a favor");
+    CHECK_MSG(alguna, "a type with no event in its favour");
   }
   CHECK(typeBonus(EV_LIFT, TY_FIGHTING) > 1.1f);
   CHECK(typeBonus(EV_CLIMB, TY_ROCK) > 1.1f);
@@ -143,18 +143,18 @@ TEST(sport, las_nuevas_pruebas_tienen_marcas_razonables) {
   CHECK_EQ((int)eventUnit(EV_TORCH), (int)UNIT_MINSEC);
   CHECK(!eventLowerWins(EV_LIFT) && !eventLowerWins(EV_DIVE));
   CHECK(eventLowerWins(EV_CLIMB) && eventLowerWins(EV_SKATE) && eventLowerWins(EV_TORCH) && eventLowerWins(EV_TRAIL));
-  CHECK(fmodf(eventMark(EV_LIFT, 117), 5.0f) == 0.0f);   // pesas de 5 en 5 kg
+  CHECK(fmodf(eventMark(EV_LIFT, 117), 5.0f) == 0.0f);   // weights in 5 kg steps
   float kg = eventMark(EV_LIFT, 100);
   CHECK(kg >= 150 && kg <= 170);
   float min = eventMark(EV_TORCH, 100) / 60;
-  CHECK(min > 11 && min < 15);                            // 3000 m en unos 13 minutos
+  CHECK(min > 11 && min < 15);                            // 3000 m in about 13 minutes
 }
 
 TEST(sport, puesto_con_empates_a_favor_del_jugador) {
-  CHECK_EQ((int)playerPlace(10, 11, 12, true), 1);   // carrera: el menor tiempo
+  CHECK_EQ((int)playerPlace(10, 11, 12, true), 1);   // race: the lowest time
   CHECK_EQ((int)playerPlace(12, 11, 13, true), 2);
   CHECK_EQ((int)playerPlace(14, 11, 13, true), 3);
-  CHECK_EQ((int)playerPlace(11, 11, 13, true), 1);   // empate: gana el jugador
-  CHECK_EQ((int)playerPlace(6.0f, 5.0f, 7.0f, false), 2);  // salto: el mayor
+  CHECK_EQ((int)playerPlace(11, 11, 13, true), 1);   // tie: the player wins
+  CHECK_EQ((int)playerPlace(6.0f, 5.0f, 7.0f, false), 2);  // jump: the highest
   CHECK_EQ((int)playerPlace(7.0f, 7.0f, 5.0f, false), 1);
 }

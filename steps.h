@@ -2,38 +2,38 @@
 #include <stdint.h>
 #include <math.h>
 
-// Pasos a partir del acelerometro (|a| en g), sin depender del hardware: el
-// sketch le pasa cada muestra de la FIFO del QMI8658 con su instante.
+// Steps from the accelerometer (|a| in g), without depending on the hardware: the
+// sketch passes it each sample from the QMI8658's FIFO with its instant.
 //
-// El podometro del propio QMI8658 no se usa: en esta placa se activa bien pero
-// nunca cuenta (probado con cinco configuraciones, entre ellas las de los
-// ejemplos de SensorLib; ShadowEnemyx/TamaPoke llego a lo mismo). La deteccion
-// es la de su imu.cpp (MIT): una linea base lenta de |a|; un paso es un impulso
-// positivo de mas de STEP_PEAK_G que luego vuelve por debajo de STEP_RESET_G
-// (el rebote del mismo paso no cuenta otra vez), con STEP_MIN_GAP_MS a
-// STEP_MAX_GAP_MS entre pasos. Hasta ver dos seguidos con ese ritmo no cuenta
-// nada (un golpe suelto no es andar); entonces cuentan los dos.
-// Aqui la linea base va por tiempo y no por muestra, para que de igual leer a
-// 25 Hz que a 62,5 Hz (alli se leia cada ~40 ms).
+// The QMI8658's own pedometer isn't used: on this board it enables fine but
+// never counts (tried with five configurations, among them those of the
+// SensorLib examples; ShadowEnemyx/TamaPoke reached the same conclusion). The detection
+// is the one from its imu.cpp (MIT): a slow baseline of |a|; a step is a positive
+// impulse of more than STEP_PEAK_G that then comes back below STEP_RESET_G
+// (the rebound of the same step doesn't count again), with STEP_MIN_GAP_MS to
+// STEP_MAX_GAP_MS between steps. Until two in a row at that rhythm are seen nothing
+// counts (a single knock isn't walking); then both count.
+// Here the baseline goes by time and not by sample, so it doesn't matter whether it reads at
+// 25 Hz or 62.5 Hz (there it was read every ~40 ms).
 #define STEP_PEAK_G 0.085f
 #define STEP_RESET_G 0.025f
-#define STEP_CALM_G 0.08f          // por debajo, la linea base sigue deprisa a |a|
-#define STEP_TAU_CALM_MS 310.0f    // constantes de tiempo de la linea base
+#define STEP_CALM_G 0.08f          // below this, the baseline follows |a| quickly
+#define STEP_TAU_CALM_MS 310.0f    // baseline time constants
 #define STEP_TAU_MOVE_MS 1580.0f
 #define STEP_MIN_GAP_MS 280
 #define STEP_MAX_GAP_MS 1400
-#define STEP_SETTLE_MS 400         // al empezar, solo se ajusta la linea base
+#define STEP_SETTLE_MS 400         // at the start, only the baseline is adjusted
 
 struct StepDetector {
   float base = 0;
   bool inPeak = false;
   bool started = false;
   uint32_t first = 0, lastT = 0, lastPeak = 0;
-  uint8_t cadence = 0;     // pasos seguidos con ritmo (1 = solo el primero)
-  uint32_t total = 0;      // pasos contados desde el arranque (diagnostico)
-  uint16_t pending = 0;    // contados y aun no recogidos con take()
+  uint8_t cadence = 0;     // consecutive steps with rhythm (1 = only the first)
+  uint32_t total = 0;      // steps counted since boot (diagnostics)
+  uint16_t pending = 0;    // counted and not yet collected with take()
 
-  // una muestra (|a| en g) en el instante ms; devuelve los pasos nuevos (0, 1 o 2)
+  // a sample (|a| in g) at instant ms; returns the new steps (0, 1 or 2)
   uint16_t feed(float mag, uint32_t ms) {
     if (!started) {
       started = true;
@@ -42,35 +42,35 @@ struct StepDetector {
       return 0;
     }
     int32_t dt = (int32_t)(ms - lastT);
-    if (dt < 0) dt = 0;  // instantes reconstruidos que se pisan: sin avance
+    if (dt < 0) dt = 0;  // reconstructed instants that overlap: no advance
     lastT = ms;
     float signal = mag - base;
     float tau = fabsf(signal) < STEP_CALM_G ? STEP_TAU_CALM_MS : STEP_TAU_MOVE_MS;
     base += (mag - base) * (1.0f - expf(-(float)dt / tau));
     if (ms - first < STEP_SETTLE_MS) return 0;
 
-    if (inPeak) {  // el impulso tiene que apagarse antes del siguiente
+    if (inPeak) {  // the impulse has to die down before the next one
       if (signal <= STEP_RESET_G) inPeak = false;
       return 0;
     }
-    if (signal < STEP_PEAK_G) return 0;  // solo el golpe positivo, no el rebote
+    if (signal < STEP_PEAK_G) return 0;  // only the positive knock, not the rebound
     inPeak = true;
 
     uint32_t gap = lastPeak ? ms - lastPeak : 0;
     if (lastPeak && gap < STEP_MIN_GAP_MS) return 0;
     lastPeak = ms;
-    if (!gap || gap > STEP_MAX_GAP_MS) {  // primero de una tanda: aun no es andar
+    if (!gap || gap > STEP_MAX_GAP_MS) {  // first of a run: not walking yet
       cadence = 1;
       return 0;
     }
-    uint16_t n = cadence == 1 ? 2 : 1;  // al confirmarse, el primero cuenta tambien
+    uint16_t n = cadence == 1 ? 2 : 1;  // once confirmed, the first counts too
     if (cadence < 255) cadence++;
     total += n;
     pending = pending + n > 60000 ? 60000 : (uint16_t)(pending + n);
     return n;
   }
 
-  // los pasos contados desde la ultima vez
+  // the steps counted since last time
   uint16_t take() {
     uint16_t n = pending;
     pending = 0;

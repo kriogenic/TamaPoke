@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Genera tools/dex_data_modern.py (Pokedex 387-1025) desde los CSV de PokeAPI.
+"""Generates tools/dex_data_modern.py (Pokedex 387-1025) from PokeAPI's CSVs.
 
   python3 tools/gen_dex_modern.py
 
-Las gen 1-3 (1-386) siguen siendo las de dex_data.py, curadas a mano. De aqui
-salen las gen 4-9 en el mismo formato, mas lo que estas cambian en las viejas:
-evoluciones nuevas de especies antiguas (Magneton -> Magnezone, Eevee ->
-Leafeon...) y preevoluciones nuevas (Budew -> Roselia...).
+Gens 1-3 (1-386) are still the ones in dex_data.py, curated by hand. From here
+come gens 4-9 in the same format, plus what these change in the old ones:
+new evolutions of old species (Magneton -> Magnezone, Eevee ->
+Leafeon...) and new pre-evolutions (Budew -> Roselia...).
 
-Reglas, las mismas que ya usaba dex_data.py:
-- evoluciones por nivel: su nivel real; por piedra/objeto ~30; por
-  intercambio ~40; amistad, hora, movimiento y demas condiciones ~25.
-- varias evoluciones desde la misma especie: la de numero mas bajo es la
-  principal y el resto van a BRANCHES (el juego elige al azar).
-- tipo: el primario de la forma por defecto.
-- especies sin sprite animado en tools/sdcard/mons: no salen de huevo ni son
-  destino de evolucion (SIN_SPRITE). Si falta una fase intermedia, la anterior
-  evoluciona directamente a la siguiente (Pidove -> Unfezant).
+Rules, the same ones dex_data.py already used:
+- level evolutions: their real level; by stone/item ~30; by
+  trade ~40; friendship, time, move and other conditions ~25.
+- several evolutions from the same species: the lowest-numbered one is the
+  main one and the rest go to BRANCHES (the game picks at random).
+- type: the primary one of the default form.
+- species without an animated sprite in tools/sdcard/mons: they don't hatch from eggs nor are
+  evolution targets (SIN_SPRITE). If an intermediate stage is missing, the previous one
+  evolves directly into the next (Pidove -> Unfezant).
 
-Los CSV se bajan una vez a tools/downloads/pokeapi/ (ignorado por git).
+The CSVs are downloaded once to tools/downloads/pokeapi/ (ignored by git).
 """
 import csv
 import os
@@ -28,7 +28,7 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from dex_data import DEX_GEN3 as DEX_OLD  # noqa: E402  (1-386, curado a mano)
+from dex_data import DEX_GEN3 as DEX_OLD  # noqa: E402  (1-386, curated by hand)
 
 CSV_DIR = os.path.join(HERE, 'downloads', 'pokeapi')
 CSV_URL = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/{}.csv'
@@ -48,7 +48,7 @@ TIPOS = {
 NIVEL_OBJETO = 30
 NIVEL_INTERCAMBIO = 40
 NIVEL_OTRO = 25
-# una linea es rara si su forma final llega a esta suma de stats base
+# a line is rare if its final form reaches this base stat total
 UMBRAL_RARO = 510
 
 
@@ -92,7 +92,7 @@ def main():
     for r in tabla('pokemon_stats'):
         stats.setdefault(int(r['pokemon_id']), {})[int(r['stat_id'])] = int(r['base_stat'])
     triggers = {r['id']: r['identifier'] for r in tabla('evolution_triggers')}
-    evo_fila = {}  # especie -> primera fila de evolucion (la mas antigua)
+    evo_fila = {}  # species -> first evolution row (the oldest)
     for r in tabla('pokemon_evolution'):
         n = int(r['evolved_species_id'])
         if n not in evo_fila or int(r['id']) < int(evo_fila[n]['id']):
@@ -101,9 +101,9 @@ def main():
     def con_sprite(n):
         return n <= OLD_MAX or os.path.exists(os.path.join(MONS, f'p{n:03d}.bin'))
 
-    # aristas padre -> [(hijo, nivel)] de todo el arbol 1-1025. Los niveles
-    # aproximados (objeto, amistad...) quedan al menos 5 por encima del nivel
-    # al que se llega al padre: Magneton sale a 30, Magnezone no puede ser a 25.
+    # parent -> [(child, level)] edges of the whole 1-1025 tree. The approximate
+    # levels (item, friendship...) stay at least 5 above the level
+    # at which the parent is reached: Magneton comes at 30, Magnezone can't be at 25.
     entrada_old = {d[4]: d[5] for d in DEX_OLD if d[4]}
     real = {}
     for n, r in species.items():
@@ -126,7 +126,7 @@ def main():
         hijos.setdefault(int(species[n]['evolves_from_species_id']), []).append((n, entrada(n)))
 
     def destinos(n):
-        """Hijos jugables de n: salta las fases sin sprite (Pidove -> Unfezant)."""
+        """Playable children of n: skips the stages without a sprite (Pidove -> Unfezant)."""
         out = []
         for h, lvl in sorted(hijos.get(n, [])):
             if con_sprite(h):
@@ -140,7 +140,7 @@ def main():
     for n in range(1, LAST + 1):
         ds = destinos(n)
         if n <= OLD_MAX:
-            # especie vieja: solo lo que apunta a especies nuevas
+            # old species: only what points to new species
             nuevos = [(h, lvl) for h, lvl in ds if h >= FIRST]
             for h, lvl in nuevos:
                 if old_evo[n] == 0 and not any(o[0] == n for o in old_evos):
@@ -153,9 +153,9 @@ def main():
         for h, _ in ds[1:]:
             branches.setdefault(n, []).append(h)
         if not con_sprite(n):
-            # sin sprite: no sale de huevo, asi que tampoco evoluciona. Si su
-            # evolucion si tiene sprite (Frillish -> Jellicent) queda como base
-            # y sale de huevo ella misma.
+            # without a sprite: it doesn't hatch from eggs, so it doesn't evolve either. If its
+            # evolution does have a sprite (Frillish -> Jellicent) it stays as a base
+            # and hatches from eggs itself.
             sin_sprite.add(n)
             evo, lvl = 0, 0
             branches.pop(n, None)
@@ -189,33 +189,33 @@ def main():
 
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write('# -*- coding: utf-8 -*-\n')
-        f.write('"""GENERADO por tools/gen_dex_modern.py desde PokeAPI - no editar a mano.\n\n')
-        f.write('Pokedex 387-1025 en el formato de dex_data.py, mas lo que estas\n')
-        f.write('generaciones cambian en las especies 1-386.\n"""\n\n')
-        f.write('# num, slug, display, tipo, evolucionaA, nivel\n')
+        f.write('"""GENERATED by tools/gen_dex_modern.py from PokeAPI - do not edit by hand.\n\n')
+        f.write('Pokedex 387-1025 in dex_data.py\'s format, plus what these\n')
+        f.write('generations change in species 1-386.\n"""\n\n')
+        f.write('# num, slug, display, type, evolvesTo, level\n')
         f.write('DEX_MODERN = [\n')
         for row in dex:
             f.write(f'    {row!r},\n')
         f.write(']\n\n')
-        f.write('# evoluciones nuevas de especies 1-386 que no evolucionaban: (de, a, nivel)\n')
+        f.write('# new evolutions of species 1-386 that didn\'t evolve: (from, to, level)\n')
         f.write(f'OLD_EVOS = {old_evos!r}\n\n')
-        f.write('# destinos extra (se suman a los BRANCHES de dex_data.py)\n')
+        f.write('# extra targets (added to dex_data.py\'s BRANCHES)\n')
         f.write('BRANCHES_MODERN = {\n')
         for k in sorted(branches):
             f.write(f'    {k}: {branches[k]!r},\n')
         f.write('}\n\n')
         f.write(f'RARE_MODERN = {sorted(rare)!r}\n\n')
         f.write(f'LEGENDARY_MODERN = {sorted(legendary)!r}\n\n')
-        f.write('# sin sprite animado (o inalcanzables): ni huevo ni evolucion\n')
+        f.write('# without an animated sprite (or unreachable): neither egg nor evolution\n')
         f.write(f'SIN_SPRITE = {sorted(sin_sprite)!r}\n\n')
-        f.write('# stats base (hp, atk, def, vel)\n')
+        f.write('# base stats (hp, atk, def, spe)\n')
         f.write('STATS_MODERN = {\n')
         for k in sorted(base_stats):
             f.write(f'    {k}: {base_stats[k]!r},\n')
         f.write('}\n')
-    print(f'guardado {os.path.normpath(OUT)}: {len(dex)} especies, {len(old_evos)} evoluciones '
-          f'nuevas de 1-386, {sum(map(len, branches.values()))} ramas, {len(rare)} raras, '
-          f'{len(legendary)} legendarias, {len(sin_sprite)} sin sprite')
+    print(f'saved {os.path.normpath(OUT)}: {len(dex)} species, {len(old_evos)} new '
+          f'evolutions of 1-386, {sum(map(len, branches.values()))} branches, {len(rare)} rare, '
+          f'{len(legendary)} legendary, {len(sin_sprite)} without a sprite')
 
 
 if __name__ == '__main__':

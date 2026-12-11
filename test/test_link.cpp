@@ -1,4 +1,4 @@
-// Enlace entre placas (linkproto.h): formato, versiones, duplicados, clave y emparejamiento.
+// Link between boards (linkproto.h): format, versions, duplicates, key and pairing.
 #include "framework.h"
 #include "../linkproto.h"
 #include <cstring>
@@ -45,9 +45,9 @@ TEST(link, cabe_en_un_paquete_v1) {
   CHECK_EQ(linkEncode(buf, sizeof(buf), h, body), (size_t)LINK_PKT_MAX);
   CHECK_EQ(LINK_PKT_MAX, 250);  // ESP_NOW_MAX_DATA_LEN (v1)
   h.len = LINK_BODY_MAX + 1;
-  CHECK_EQ(linkEncode(buf, sizeof(buf), h, body), (size_t)0);  // demasiado largo
+  CHECK_EQ(linkEncode(buf, sizeof(buf), h, body), (size_t)0);  // too long
   h.len = 10;
-  CHECK_EQ(linkEncode(buf, LINK_HDR + 9, h, body), (size_t)0);  // no cabe en el sitio dado
+  CHECK_EQ(linkEncode(buf, LINK_HDR + 9, h, body), (size_t)0);  // doesn't fit in the space given
 }
 
 TEST(link, se_rechaza_lo_que_no_es_nuestro) {
@@ -58,8 +58,8 @@ TEST(link, se_rechaza_lo_que_no_es_nuestro) {
   uint8_t body[4] = { 1, 2, 3, 4 };
   size_t n = linkEncode(buf, sizeof(buf), h, body);
   CHECK_EQ((int)linkDecode(buf, LINK_HDR - 1, g, b), (int)LINK_SHORT);
-  CHECK_EQ((int)linkDecode(buf, n - 1, g, b), (int)LINK_LEN);  // cortado
-  buf[16] = 0xFF;  // largo imposible
+  CHECK_EQ((int)linkDecode(buf, n - 1, g, b), (int)LINK_LEN);  // cut short
+  buf[16] = 0xFF;  // impossible length
   CHECK_EQ((int)linkDecode(buf, n, g, b), (int)LINK_LEN);
   buf[16] = 4;
   buf[0] = 'X';
@@ -67,7 +67,7 @@ TEST(link, se_rechaza_lo_que_no_es_nuestro) {
   buf[0] = 'T';
   uint8_t largo[LINK_PKT_MAX];
   memcpy(largo, buf, n);
-  CHECK_EQ((int)linkDecode(largo, n + 3, g, b), (int)LINK_OK);  // bytes de mas: se ignoran
+  CHECK_EQ((int)linkDecode(largo, n + 3, g, b), (int)LINK_OK);  // extra bytes: ignored
 }
 
 TEST(link, una_version_mayor_distinta_se_ve) {
@@ -77,7 +77,7 @@ TEST(link, una_version_mayor_distinta_se_ve) {
   h.major = LINK_VER_MAJOR + 1;
   h.minor = 7;
   size_t n = linkEncode(buf, sizeof(buf), h, nullptr);
-  CHECK_EQ((int)linkDecode(buf, n, g, b), (int)LINK_OK);  // se lee igual: la placa decide
+  CHECK_EQ((int)linkDecode(buf, n, g, b), (int)LINK_OK);  // reads the same: the board decides
   CHECK_EQ(g.major, (uint8_t)(LINK_VER_MAJOR + 1));
   CHECK_EQ(g.minor, (uint8_t)7);
 }
@@ -91,7 +91,7 @@ TEST(link, hello_y_uno_mas_largo_de_una_version_nueva) {
   uint8_t b[LINK_HELLO_LEN + 5] = {};
   CHECK_EQ(linkPutHello(b, h), (size_t)LINK_HELLO_LEN);
   LinkHello g;
-  CHECK(linkGetHello(b, LINK_HELLO_LEN + 5, g));  // campos nuevos al final: se ignoran
+  CHECK(linkGetHello(b, LINK_HELLO_LEN + 5, g));  // new fields at the end: ignored
   CHECK_EQ(g.caps, 0x80000001u);
   CHECK_EQ(g.species, (int16_t)1025);
   CHECK_EQ(g.shiny, (uint8_t)1);
@@ -104,7 +104,7 @@ TEST(link, el_ping_detecta_bytes_cambiados) {
   linkFillPing(b, sizeof(b), 77, 123456);
   CHECK_EQ(linkGet32(b), (uint32_t)123456);
   CHECK(linkCheckPing(b, sizeof(b), 77));
-  CHECK(!linkCheckPing(b, sizeof(b), 78));  // otro numero: otro relleno
+  CHECK(!linkCheckPing(b, sizeof(b), 78));  // another number: other padding
   b[100] ^= 1;
   CHECK(!linkCheckPing(b, sizeof(b), 77));
   CHECK(!linkCheckPing(b, 3, 77));
@@ -115,8 +115,8 @@ TEST(link, un_reenvio_se_reconoce) {
   CHECK(!d.dup(5));
   CHECK(d.dup(5));
   for (uint16_t s = 100; s < 100 + LINK_DEDUPE - 1; s++) CHECK(!d.dup(s));
-  CHECK(d.dup(5));    // aun en la ventana
-  CHECK(!d.dup(200)); // la llena: el 5 sale
+  CHECK(d.dup(5));    // still in the window
+  CHECK(!d.dup(200)); // fills it: 5 drops out
   CHECK(!d.dup(5));
   d.reset();
   CHECK(!d.dup(100));
@@ -128,7 +128,7 @@ TEST(link, sha256_vectores_conocidos) {
   CHECK(hex(h, 32) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   linkSha256((const uint8_t *)"", 0, h);
   CHECK(hex(h, 32) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-  const char *m = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";  // 56 bytes: dos bloques
+  const char *m = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";  // 56 bytes: two blocks
   linkSha256((const uint8_t *)m, strlen(m), h);
   CHECK(hex(h, 32) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
   uint8_t mil[1000];
@@ -148,12 +148,12 @@ TEST(link, las_dos_placas_sacan_la_misma_clave) {
   CHECK(memcmp(k1, k2, LINK_KEY) == 0);
   CHECK_EQ(linkPairCode(k1), linkPairCode(k2));
   CHECK(linkPairCode(k1) < 10000);
-  nb[0] ^= 1;  // otra mitad: otra clave
+  nb[0] ^= 1;  // another half: another key
   linkDeriveKey(111, na, 222, nb, k3);
   CHECK(memcmp(k1, k3, LINK_KEY) != 0);
 }
 
-// dos maquinas de emparejamiento que se hablan a mano (lo que haria la radio)
+// two pairing machines talking to each other by hand (what the radio would do)
 struct Two {
   LinkPair a, b;
   uint8_t na[LINK_NONCE], nb[LINK_NONCE];
@@ -167,22 +167,22 @@ struct Two {
 
 TEST(link, emparejar_normal) {
   Two t;
-  CHECK_EQ(t.a.ask(0xB, t.na, 0), (uint8_t)LPA_REQ);       // A: si a B
-  CHECK_EQ(t.b.onReq(0xA, t.na, 10), (uint8_t)LPQ_PROMPT); // B: le pregunta a su niño
-  t.b.ackSent(10);                                         // B confirma el REQ
+  CHECK_EQ(t.a.ask(0xB, t.na, 0), (uint8_t)LPA_REQ);       // A: yes to B
+  CHECK_EQ(t.b.onReq(0xA, t.na, 10), (uint8_t)LPQ_PROMPT); // B: asks its kid
+  t.b.ackSent(10);                                         // B confirms the REQ
   t.a.ackedMine();
-  CHECK(t.b.accept(t.nb, 3000));                           // el niño de B: si
+  CHECK(t.b.accept(t.nb, 3000));                           // B's kid: yes
   CHECK_EQ(t.b.st, (uint8_t)LP_KEYING);
-  CHECK(!t.b.readyToEncrypt(3001));                        // su OK aun sin ACK
+  CHECK(!t.b.readyToEncrypt(3001));                        // its OK still without an ACK
   CHECK(t.a.onOk(0xB, t.nb, 3010));
   t.a.ackSent(3010);
   t.b.ackedMine();
-  CHECK_EQ(t.a.code(), t.b.code());                        // mismo codigo en las dos pantallas
+  CHECK_EQ(t.a.code(), t.b.code());                        // same code on both screens
   CHECK(memcmp(t.a.key, t.b.key, LINK_KEY) == 0);
-  CHECK(t.b.readyToEncrypt(3012));                         // B: ya
-  CHECK(!t.a.readyToEncrypt(3100));                        // A espera por si B repite el OK
+  CHECK(t.b.readyToEncrypt(3012));                         // B: ready
+  CHECK(!t.a.readyToEncrypt(3100));                        // A waits in case B repeats the OK
   CHECK(t.a.readyToEncrypt(3010 + LINK_SETTLE_MS));
-  CHECK(!t.a.onCard());                                    // llega el de B; el suyo sin ACK
+  CHECK(!t.a.onCard());                                    // B's arrives; its own without an ACK
   CHECK(t.a.onCardAcked());
   CHECK_EQ(t.a.st, (uint8_t)LP_DONE);
   CHECK(!t.b.onCardAcked());
@@ -194,7 +194,7 @@ TEST(link, emparejar_a_la_vez) {
   Two t;
   CHECK_EQ(t.a.ask(0xB, t.na, 0), (uint8_t)LPA_REQ);
   CHECK_EQ(t.b.ask(0xA, t.nb, 5), (uint8_t)LPA_REQ);
-  CHECK_EQ(t.a.onReq(0xB, t.nb, 20), (uint8_t)LPQ_BOTH);  // sin preguntar otra vez
+  CHECK_EQ(t.a.onReq(0xB, t.nb, 20), (uint8_t)LPQ_BOTH);  // without asking again
   CHECK_EQ(t.b.onReq(0xA, t.na, 22), (uint8_t)LPQ_BOTH);
   t.a.ackSent(20);
   t.b.ackSent(22);
@@ -209,7 +209,7 @@ TEST(link, decir_que_si_a_quien_ya_lo_pedia_es_aceptar) {
   Two t;
   t.a.ask(0xB, t.na, 0);
   CHECK_EQ(t.b.onReq(0xA, t.na, 10), (uint8_t)LPQ_PROMPT);
-  CHECK_EQ(t.b.ask(0xA, t.nb, 500), (uint8_t)LPA_OK);  // B toca a A en la lista: es un si
+  CHECK_EQ(t.b.ask(0xA, t.nb, 500), (uint8_t)LPA_OK);  // B taps A in the list: it's a yes
   CHECK_EQ(t.b.st, (uint8_t)LP_KEYING);
 }
 
@@ -221,10 +221,10 @@ TEST(link, si_se_pierde_el_ack_del_ok_aun_se_entienden) {
   t.a.ackedMine();
   t.b.accept(t.nb, 2000);
   t.a.onOk(0xB, t.nb, 2005);
-  t.a.ackSent(2005);                      // este ACK se pierde
-  CHECK(!t.b.readyToEncrypt(2200));       // B no cifra
-  CHECK(!t.a.onOk(0xB, t.nb, 2205));      // B repite el OK: no es nuevo...
-  t.a.ackSent(2205);                      // ...pero se vuelve a confirmar, aun sin cifrar
+  t.a.ackSent(2005);                      // this ACK gets lost
+  CHECK(!t.b.readyToEncrypt(2200));       // B doesn't encrypt
+  CHECK(!t.a.onOk(0xB, t.nb, 2205));      // B repeats the OK: it isn't new...
+  t.a.ackSent(2205);                      // ...but it's confirmed again, still without encrypting
   CHECK(!t.a.readyToEncrypt(2205 + LINK_SETTLE_MS - 1));
   t.b.ackedMine();
   CHECK(t.b.readyToEncrypt(2210));
@@ -272,9 +272,9 @@ TEST(link, se_acaba_el_tiempo) {
   CHECK_EQ(t.a.tick(1000 + LINK_ASK_MS), (uint8_t)LP_ASKING);
   CHECK_EQ(t.a.st, (uint8_t)LP_FAILED);
   t.b.onReq(0xA, t.na, 0);
-  CHECK_EQ(t.b.tick(LINK_ASK_MS), (uint8_t)LP_PROMPT);  // nadie contesto: se manda un NO
+  CHECK_EQ(t.b.tick(LINK_ASK_MS), (uint8_t)LP_PROMPT);  // nobody answered: a NO is sent
   CHECK_EQ(t.b.st, (uint8_t)LP_IDLE);
-  // con la clave, pero sin llegar a cifrar (el ACK no llega nunca)
+  // with the key, but without getting to encrypt (the ACK never arrives)
   Two u;
   u.a.ask(0xB, u.na, 0);
   u.b.onReq(0xA, u.na, 0);
@@ -287,6 +287,6 @@ TEST(link, el_reloj_que_da_la_vuelta_no_rompe_los_plazos) {
   Two t;
   uint32_t casi = 0xFFFFFFFFu - 1000;
   t.a.ask(0xB, t.na, casi);
-  CHECK_EQ(t.a.tick(casi + 2000), (uint8_t)LP_IDLE);  // millis() dio la vuelta: aun no
+  CHECK_EQ(t.a.tick(casi + 2000), (uint8_t)LP_IDLE);  // millis() wrapped around: not yet
   CHECK_EQ(t.a.tick(casi + LINK_ASK_MS), (uint8_t)LP_ASKING);
 }
