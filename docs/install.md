@@ -33,13 +33,13 @@ off until you add your own `secrets.csv` and switch it on (see
 
 ## Build with Arduino
 
-Arduino core **esp32 3.3.x** (tested with 3.3.10) and these libraries
+Arduino core **esp32 4.0.0** and these libraries
 (tested versions):
 
 | Library | Version | Used for |
 |---|---|---|
-| GFX Library for Arduino | 1.6.9 | CO5300 display over QSPI, framebuffer in PSRAM |
-| SensorLib | 0.5.1 | CST9217 touch, PCF85063 RTC, QMI8658 IMU |
+| GFX Library for Arduino | 1.7.0 | CO5300 display over QSPI, framebuffer in PSRAM |
+| SensorLib | 0.5.2 | CST9217 touch, PCF85063 RTC, QMI8658 IMU |
 | XPowersLib | 0.3.3 | AXP2101 power management and PWR button |
 | U8g2 | 2.36.19 | font support |
 | ArduinoJson | 7.4.3 | chess.com, Open-Meteo, MCP |

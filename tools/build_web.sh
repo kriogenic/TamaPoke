@@ -6,7 +6,7 @@
 # config_private.h (name, chess.com user, location: it ships with the
 # neutral values from config.h) nor uncommitted changes.
 # Usage: bash tools/build_web.sh
-# Works on Linux, macOS and Windows Git Bash (there, set ARDUINO_CONFIG_FILE if
+# Works on Linux, macOS and Windows Git Bash (set ARDUINO_CONFIG_FILE if
 # arduino-cli uses a non-default config).
 # pipefail: if arduino-cli fails (with its output filtered by grep), stop here and don't continue
 set -eo pipefail
