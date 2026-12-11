@@ -114,7 +114,9 @@ the city the phone's time zone is named after (`America/Chicago` → Chicago). O
 a VPN or some phone hotspots the place can be wrong, and then a city entered
 here takes priority. The **Easy regions** box is for a faster game: a region
 opens the next one once any 10 of its Pokémon are registered, instead of every
-common and rare one (regions already open stay open if it's turned off). The last field, **Stack-chan voice control**, is only
+common and rare one (regions already open stay open if it's turned off). The
+**Pokémon GO Plus** section picks which `secrets.csv` device it uses and
+whether it catches and spins on its own (see [Pokémon GO Plus](pokemon-go-plus.md)). The last field, **Stack-chan voice control**, is only
 for a Stack-chan or another xiaozhi voice assistant (see
 [Stack-chan / xiaozhi](stack-chan.md)); otherwise leave it
 empty. Everything is stored on the board only and never shown again (the page

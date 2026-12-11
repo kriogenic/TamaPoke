@@ -105,7 +105,6 @@ static const ExpectedFmt EXPECTED[] = {
   { S_FR_TRADE_GOT_FMT, "%s" },
   { S_FR_TRADE_HAS_FMT, "%s" },
   { S_SHINY_NOW_FMT,   "%s" },
-  { S_PGO_DEVICE_FMT,  "%s" },
   { S_PGO_TODAY_FMT,   "%u,%u,%u" },
   { S_PGO_PTS_FMT,     "%u,%u,%u,%u" },
   { S_PGO_IDLE_FMT,    "%u,%u" },

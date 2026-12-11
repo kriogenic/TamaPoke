@@ -15,6 +15,7 @@
 #include "wifipick.h"
 #include "phonesteps.h"  // phone steps (server on the home network)
 #include "mailbox.h"     // mail with faraway friends
+#include "pgp.h"         // Pokemon GO Plus: catch, spin and device are set here
 #include <mbedtls/platform.h>
 #include <esp_heap_caps.h>
 
@@ -89,6 +90,7 @@ static const char PAGINA_EN[] PROGMEM = R"(<!doctype html><html><head><meta char
 <style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
+select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
 button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>Your Wi-Fi: the board uses it to sync chess.com points every night and to
 get the weather.</p>
@@ -115,6 +117,11 @@ username) only records your current results; earlier games don't pay.</small><br
 <small>For a faster game: the next region opens once 10 Pokémon of a region are registered,
 instead of every common and rare one. If you turn it off later, regions already open stay
 open.</small><br><br>
+<p><b>Pokémon GO Plus</b></p>{D}
+<label><input type="checkbox" name="pgc" value="1"{C}>Catch Pokémon</label><br>
+<label><input type="checkbox" name="pgs" value="1"{S}>Spin PokéStops</label><br>
+<small>What the GO Plus does on its own while it's on (switch it on from the GO PLUS page). The
+device list comes from secrets.csv on the SD card.</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan voice control (optional)</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>Only if you have a Stack-chan or another xiaozhi voice assistant: paste the MCP endpoint
@@ -130,6 +137,7 @@ static const char PAGINA_ZH[] PROGMEM = R"(<!doctype html><html><head><meta char
 <style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
+select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
 button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>填 Wi-Fi，用来每晚同步 chess.com 的积分和更新天气。</p>
 <form method="post" action="/save"><datalist id="redes">{L}</datalist><p><b>Wi-Fi 1</b>{1}</p>
@@ -147,6 +155,10 @@ button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><b
 <small>用来把 chess.com 上的对局换成积分。第一次同步（或换了用户名后）只记录当前成绩，不补发以前的分。</small><br><br>
 <label><input type="checkbox" name="easy" value="1"{E}>轻松地区</label><br>
 <small>想玩得快一点：一个地区登记 10 只宝可梦，下一个地区就开放，不用把普通和稀有的都登记齐。之后再取消，已经开放的地区也不会关上。</small><br><br>
+<p><b>Pokémon GO Plus</b></p>{D}
+<label><input type="checkbox" name="pgc" value="1"{C}>自动捕捉宝可梦</label><br>
+<label><input type="checkbox" name="pgs" value="1"{S}>自动转动补给站</label><br>
+<small>GO Plus 打开时自己做的事（在 GO PLUS 页面打开它）。设备列表来自 SD 卡上的 secrets.csv。</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan 语音控制（可选）</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>只有 Stack-chan 或其他小智语音设备才需要：把它 App 里 MCP 页面的接入点地址粘贴到这里。没有就留空。</small><br><br>
@@ -203,6 +215,22 @@ static void paginaPortal() {
   }
   page.replace("{P}", lugar);
   page.replace("{E}", easyPortal ? " checked" : "");
+  // Pokemon GO Plus: the devices in secrets.csv (read from the SD now; names are the user's, so escaped)
+  String dev;
+  int n = pgpDeviceCount();
+  if (n > 0) {
+    dev = zh ? "<label>设备</label><select name=\"pgd\">" : "<label>Device</label><select name=\"pgd\">";
+    for (int i = 0; i < n; i++) {
+      dev += "<option value=\"" + String(i) + "\"" + (i == pgpDevice() ? " selected>" : ">");
+      dev += htmlEsc(pgpDeviceName(i)) + " (" + pgpDeviceAdvName(i) + ")</option>";
+    }
+    dev += "</select>";
+  } else {
+    dev = zh ? "<small>SD 卡上没有 secrets.csv。</small><br>" : "<small>No secrets.csv on the SD card.</small><br>";
+  }
+  page.replace("{D}", dev);
+  page.replace("{C}", pgpAutoCatch() ? " checked" : "");
+  page.replace("{S}", pgpAutoSpin() ? " checked" : "");
   page.replace("{L}", redesCerca);
   server->send(200, "text/html; charset=utf-8", page);
 }
@@ -273,6 +301,15 @@ static void paginaGuardado() {
   }
 #endif
   easyPortal = server->arg("easy") == "1";  // the checkbox: unticked it doesn't arrive
+  if (server->hasArg("pg")) {  // the GO Plus section was on the form (an old page without it changes nothing)
+    bool c = server->arg("pgc") == "1", s = server->arg("pgs") == "1";
+    if (c != pgpAutoCatch()) pgpSetAutoCatch(c);
+    if (s != pgpAutoSpin()) pgpSetAutoSpin(s);
+    if (server->hasArg("pgd")) {
+      int d = server->arg("pgd").toInt();
+      if (d >= 0 && d < PGP_MAX_DEVICES) pgpSetDevice(d);  // restarts the radio if it's on and changed
+    }
+  }
   server->send(200, "text/html; charset=utf-8", msgLang(MSG_SAVED));
   guardado = true;
 }

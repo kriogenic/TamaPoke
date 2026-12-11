@@ -189,9 +189,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Waiting for phone",  // S_PGO_ST_WAITING
     "Pairing...",  // S_PGO_ST_HANDSHAKE
     "Connected",  // S_PGO_ST_CONNECTED
-    "Catch",  // S_PGO_CATCH
-    "Spin",  // S_PGO_SPIN
-    "Device: %s",  // S_PGO_DEVICE_FMT
     "Caught %u Spun %u Fled %u",  // S_PGO_TODAY_FMT
     "Points %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
     "Off in %u:%02u with no phone",  // S_PGO_IDLE_FMT
@@ -429,9 +426,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     nullptr,  // S_PGO_ST_WAITING (no glyphs in zhfont.h)
     "正在配对…",  // S_PGO_ST_HANDSHAKE
     nullptr,  // S_PGO_ST_CONNECTED (no glyphs in zhfont.h)
-    nullptr,  // S_PGO_CATCH (no glyphs in zhfont.h)
-    nullptr,  // S_PGO_SPIN (no glyphs in zhfont.h)
-    "设备：%s",  // S_PGO_DEVICE_FMT
     nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
     "积分%u/%u 道具%u/%u",  // S_PGO_PTS_FMT
     nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)
@@ -1012,9 +1006,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Esperando al m\242vil",  // S_PGO_ST_WAITING
     "Emparejando...",  // S_PGO_ST_HANDSHAKE
     "Conectado",  // S_PGO_ST_CONNECTED
-    "Capturar",  // S_PGO_CATCH
-    "Girar",  // S_PGO_SPIN
-    "Equipo: %s",  // S_PGO_DEVICE_FMT
     "Capt %u Giros %u Huyen %u",  // S_PGO_TODAY_FMT
     "Puntos %u/%u  Objetos %u/%u",  // S_PGO_PTS_FMT
     "Se apaga en %u:%02u",  // S_PGO_IDLE_FMT
@@ -1592,9 +1583,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "J'attends le t\202l\202phone",  // S_PGO_ST_WAITING
     "Appairage...",  // S_PGO_ST_HANDSHAKE
     "Connect\202",  // S_PGO_ST_CONNECTED
-    "Capturer",  // S_PGO_CATCH
-    "Tourner",  // S_PGO_SPIN
-    "Appareil: %s",  // S_PGO_DEVICE_FMT
     "Pris %u Tourn\202 %u Fuis %u",  // S_PGO_TODAY_FMT
     "Points %u/%u  Objets %u/%u",  // S_PGO_PTS_FMT
     "Arr\210t dans %u:%02u",  // S_PGO_IDLE_FMT
@@ -2172,9 +2160,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Warte aufs Handy",  // S_PGO_ST_WAITING
     "Koppeln...",  // S_PGO_ST_HANDSHAKE
     "Verbunden",  // S_PGO_ST_CONNECTED
-    "Fangen",  // S_PGO_CATCH
-    "Drehen",  // S_PGO_SPIN
-    "Ger\204t: %s",  // S_PGO_DEVICE_FMT
     "Gef. %u Gedr. %u Weg %u",  // S_PGO_TODAY_FMT
     "Punkte %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
     "Aus in %u:%02u ohne Handy",  // S_PGO_IDLE_FMT
@@ -2752,9 +2737,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Aspetto il telefono",  // S_PGO_ST_WAITING
     "Abbinamento...",  // S_PGO_ST_HANDSHAKE
     "Connesso",  // S_PGO_ST_CONNECTED
-    "Cattura",  // S_PGO_CATCH
-    "Gira",  // S_PGO_SPIN
-    "Dispositivo: %s",  // S_PGO_DEVICE_FMT
     "Presi %u Girati %u Fuggiti %u",  // S_PGO_TODAY_FMT
     "Punti %u/%u  Oggetti %u/%u",  // S_PGO_PTS_FMT
     "Si spegne tra %u:%02u",  // S_PGO_IDLE_FMT
@@ -3332,9 +3314,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Esperando o celular",  // S_PGO_ST_WAITING
     "Pareando...",  // S_PGO_ST_HANDSHAKE
     "Conectado",  // S_PGO_ST_CONNECTED
-    "Capturar",  // S_PGO_CATCH
-    "Girar",  // S_PGO_SPIN
-    "Aparelho: %s",  // S_PGO_DEVICE_FMT
     "Pegos %u Girados %u Fugas %u",  // S_PGO_TODAY_FMT
     "Pontos %u/%u  Itens %u/%u",  // S_PGO_PTS_FMT
     "Desliga em %u:%02u",  // S_PGO_IDLE_FMT
@@ -3912,9 +3891,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "スマホをまってる",  // S_PGO_ST_WAITING
     "せつぞく中…",  // S_PGO_ST_HANDSHAKE
     "つながった",  // S_PGO_ST_CONNECTED
-    "つかまえる",  // S_PGO_CATCH
-    "まわす",  // S_PGO_SPIN
-    "きき：%s",  // S_PGO_DEVICE_FMT
     "ゲット%u まわす%u にげた%u",  // S_PGO_TODAY_FMT
     "ポイント%u/%u どうぐ%u/%u",  // S_PGO_PTS_FMT
     "%u:%02uでオフ",  // S_PGO_IDLE_FMT
@@ -4492,9 +4468,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "폰을 기다리는 중",  // S_PGO_ST_WAITING
     "연결 중...",  // S_PGO_ST_HANDSHAKE
     "연결됨",  // S_PGO_ST_CONNECTED
-    nullptr,  // S_PGO_CATCH (no glyphs in zhfont.h)
-    "돌리기",  // S_PGO_SPIN
-    "기기: %s",  // S_PGO_DEVICE_FMT
     nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
     "포인트%u/%u 도구%u/%u",  // S_PGO_PTS_FMT
     nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)

@@ -42,10 +42,13 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
    [`secrets_to_csv.py`](https://github.com/spezifisch/pgpemu) converts a
    `secrets.yaml` dump into the older `name,mac,key,blob` layout. That still
    works and broadcasts as icon `0`.
-2. On the main screen, swipe **left** to the activities and tap **GO PLUS**.
-3. Tap the big **ON / OFF** toggle. The status line shows what it is doing:
+2. With several devices in `secrets.csv`, pick one on the
+   [Wi-Fi setup page](#settings-on-the-wi-fi-setup-page). Otherwise the first is
+   used.
+3. On the main screen, swipe **left** to the activities and tap **GO PLUS**.
+4. Tap the big **ON / OFF** toggle. The status line shows what it is doing:
    *Waiting for phone*, *Pairing...*, *Connected*.
-4. In the Pokémon GO app, open the connected devices settings and connect it
+5. In the Pokémon GO app, open the connected devices settings and connect it
    as a Pokémon GO Plus. The first time, the phone pairs and remembers the
    board.
 
@@ -54,8 +57,6 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
 | | |
 |---|---|
 | **ON / OFF** | turns the Go Plus on or off. The setting is remembered across reboots |
-| **Catch** / **Spin** | whether it throws Poké Balls at Pokémon, spins PokéStops, or both |
-| **Device** | with several lines in `secrets.csv`, tap to switch which device it pretends to be |
 | Counts | caught, spun and fled since you last turned it on or off |
 | Points / items | today's Go Plus points and items against their daily caps |
 
@@ -70,6 +71,20 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
 | Connected | ready: it will catch and spin |
 | Paused for friends | **MEET** is open (see below) |
 | Bluetooth failed | the Bluetooth stack didn't start; turn it off and on, or restart |
+
+## Settings on the Wi-Fi setup page
+
+Open the setup page as usual (swipe down to settings, tap **Wi-Fi**, and join
+the board's hotspot). Its **Pokémon GO Plus** section has:
+
+| | |
+|---|---|
+| **Device** | which line of `secrets.csv` it uses, with the name it broadcasts |
+| **Catch Pokémon** | throw Poké Balls at Pokémon on its own (on by default) |
+| **Spin PokéStops** | spin PokéStops on its own (on by default) |
+
+Changing the device while the Go Plus is on restarts its Bluetooth as the new
+one. The Wi-Fi fields can stay empty: saving keeps the networks already there.
 
 ## For the pet
 

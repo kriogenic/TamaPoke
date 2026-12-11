@@ -455,7 +455,6 @@ class TestBuffersDeTexto(unittest.TestCase):
         'S_ML_VISITED_FMT': ('dueño', 'nombre'),
         'S_MEGA_NAME_FMT': ('nombre_o_apodo', 'mega_tag'),  # the farm card (farm_ui.ino)
         'S_PGO_ITEM_FMT': ('objeto',),           # Pokemon GO Plus (pgo_ui.ino)
-        'S_PGO_DEVICE_FMT': ('equipo_pgo',),     # the name of the secrets.csv row
     }
     CIFRAS = {'u': 5, 'd': 5, 'lu': 10}
     ESPEC = re.compile(r'%0?\d*(lu|u|d|s)')
@@ -479,7 +478,6 @@ class TestBuffersDeTexto(unittest.TestCase):
         cls.LIT = {sid: [fila[k] if fila[k] is not None else en[k] for fila in filas]
                    for k, sid in enumerate(ids)}
         cls.ino = {f: leer(f).splitlines() for f in sorted(os.listdir(ROOT)) if f.endswith('.ino')}
-        cls.PGO_NOMBRE = int(re.search(r'#define\s+PGP_NAME_LEN\s+(\d+)', leer('pgp_proto.h')).group(1)) - 1
         cls.APODO = int(re.search(r'char\s+nick\[(\d+)\]', leer('pet.h')).group(1)) - 1
         cls.DUENO = int(re.search(r'sizeof\(OWNER_NAME\)\s*<=\s*(\d+)', leer('config.h')).group(1)) - 1
         # gyms.h: names of leaders (and of the league) and of badges in each language; the
@@ -552,8 +550,6 @@ class TestBuffersDeTexto(unittest.TestCase):
                 total += max(self.bytes_literal(self.LIT[s][li]) for s in self.ITEMS)
             elif arg == 'mega_tag':  # " X" / " Y" (tag[4])
                 total += 3
-            elif arg == 'equipo_pgo':  # name from secrets.csv: PGP_NAME_LEN with its terminator
-                total += self.PGO_NOMBRE
         return total
 
     def test_cada_texto_formateado_cabe_en_su_buffer_en_todos_los_idiomas(self):

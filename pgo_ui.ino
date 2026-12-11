@@ -1,5 +1,5 @@
-// Pokemon GO Plus (pgp.h): the page to turn it on, have it catch and spin by itself and pick which
-// /secrets.csv device it uses, with today's counts. And what the pet does with each catch: it cheers up, sometimes
+// Pokemon GO Plus (pgp.h): the page to turn it on, with its state and today's counts.
+// Catch, spin and which /secrets.csv device are set on the Wi-Fi setup page (wifisync.cpp). And what the pet does with each catch: it cheers up, sometimes
 // the stop brings something and, if the screen was off, it tells you in a speech bubble when you come back.
 // The accounting (capped points, items) is in Pet::pgoEvent (pet.cpp).
 // (a TamaPoke.ino tab: Arduino appends it after the main file)
@@ -7,15 +7,7 @@
 #define PGO_TOG_W 180
 #define PGO_TOG_H 56
 #define PGO_TOG_Y 84
-#define PGO_PILL_Y 186
-#define PGO_PILL_H 44
-#define PGO_PILL_W 155
-#define PGO_PILL_XL 73
-#define PGO_PILL_XR 238
-#define PGO_DEV_Y 246
 #define PGO_FULL_SAY_MS (10UL * 60 * 1000)  // "the bag is full": at most every 10 min
-
-static int8_t pgoDevN = 0;  // rows in secrets.csv (read on opening: the SD card is slow)
 
 // what happened with the screen off: told when you come back
 static uint16_t pgoAwayCatch = 0, pgoAwaySpin = 0;
@@ -27,7 +19,6 @@ static char pgoBubble[64];  // the speech bubble (bubbleBuf belongs to pickBubbl
 void openPgo() {
   if (pet.ceremony) return;
   pgoOpen = true;
-  pgoDevN = (int8_t)pgpDeviceCount();
 }
 
 static void closePgo() { pgoOpen = false; }
@@ -129,15 +120,6 @@ static uint16_t pgoStateColor(PgpState st) {
   return UI_BAR_BAD;
 }
 
-static void pgoPill(int x, bool on, const char *t) {
-  gfx->fillRoundRect(x, PGO_PILL_Y, PGO_PILL_W, PGO_PILL_H, 18, on ? C565(0xb8, 0xf0, 0xb8) : UI_TRACK);
-  gfx->drawRoundRect(x, PGO_PILL_Y, PGO_PILL_W, PGO_PILL_H, 18, UI_INK);
-  gfx->setTextColor(on ? UI_INK : UI_HINT);
-  setSize(2);
-  setCur(x + (PGO_PILL_W - textW(t, 2)) / 2, PGO_PILL_Y + 14);
-  printT(t);
-}
-
 void renderPgo() {
   uint32_t now = millis();
   bool on = pgpEnabled();
@@ -171,32 +153,15 @@ void renderPgo() {
   setCur(sx + 20, 152);
   printT(s);
 
-  pgoPill(PGO_PILL_XL, pgpAutoCatch(), T(S_PGO_CATCH));
-  pgoPill(PGO_PILL_XR, pgpAutoSpin(), T(S_PGO_SPIN));
-
-  // the device (from secrets.csv): tapping moves to the next one
-  char l[48];
-  if (pgoDevN > 0) {
-    snprintf(l, sizeof(l), T(S_PGO_DEVICE_FMT), pgpDeviceName(pgpDevice() < pgoDevN ? pgpDevice() : 0));
-    gfx->setTextColor(UI_INK);
-    setCur(centerX(l, 2), PGO_DEV_Y);
-    printT(l);
-    if (pgoDevN > 1) {
-      setCur(80, PGO_DEV_Y);
-      printT("<");
-      setCur(374, PGO_DEV_Y);
-      printT(">");
-    }
-  }
-
   // today's counts
+  char l[48];
   pet.pgoRollDay();
   gfx->setTextColor(C565(0x3c, 0x8a, 0x4c));
   snprintf(l, sizeof(l), T(S_PGO_TODAY_FMT), pet.pgoCatch, pet.pgoSpin, pet.pgoFled);
-  setCur(centerX(l, 2), 288);
+  setCur(centerX(l, 2), 222);
   printT(l);
   snprintf(l, sizeof(l), T(S_PGO_PTS_FMT), pet.pgoPts, PGO_PTS_MAX, pet.pgoItems, PGO_ITEMS_MAX);
-  setCur(centerX(l, 2), 312);
+  setCur(centerX(l, 2), 246);
   printT(l);
 
   // with no phone it turns itself off; and while on it uses more battery (the CPU doesn't sleep)
@@ -205,10 +170,10 @@ void renderPgo() {
   if (on && left) {
     uint32_t sec = (left + 999) / 1000;
     snprintf(l, sizeof(l), T(S_PGO_IDLE_FMT), (unsigned)(sec / 60), (unsigned)(sec % 60));
-    setCur(centerX(l, 2), 346);
+    setCur(centerX(l, 2), 290);
     printT(l);
   } else if (on) {
-    setCur(centerX(T(S_PGO_BATTERY), 2), 346);
+    setCur(centerX(T(S_PGO_BATTERY), 2), 290);
     printT(T(S_PGO_BATTERY));
   }
   setCur(centerX(T(S_SWIPE_R_BACK), 2), 392);
@@ -222,22 +187,6 @@ void pgoTap(int16_t x, int16_t y) {
     bool on = !pgpEnabled();
     sfxPlay(on ? SFX_TAP : SFX_DENY);
     pgpSetEnabled(on);  // if it doesn't start, the state says why (no SD, no secrets.csv...)
-    pgoDevN = (int8_t)pgpDeviceCount();  // the card may have changed
-    return;
-  }
-  if (y >= PGO_PILL_Y && y < PGO_PILL_Y + PGO_PILL_H) {
-    if (x >= PGO_PILL_XL && x < PGO_PILL_XL + PGO_PILL_W) {
-      sfxPlay(SFX_TAP);
-      pgpSetAutoCatch(!pgpAutoCatch());
-    } else if (x >= PGO_PILL_XR && x < PGO_PILL_XR + PGO_PILL_W) {
-      sfxPlay(SFX_TAP);
-      pgpSetAutoSpin(!pgpAutoSpin());
-    }
-    return;
-  }
-  if (y >= PGO_DEV_Y - 14 && y < PGO_DEV_Y + 30 && pgoDevN > 1) {
-    sfxPlay(SFX_TAP);
-    pgpSetDevice((pgpDevice() + 1) % pgoDevN);  // with the emulator on, it re-advertises as the other one
   }
 }
 
