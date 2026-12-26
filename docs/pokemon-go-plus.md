@@ -59,6 +59,7 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
 | **ON / OFF** | turns the Go Plus on or off. The setting is remembered across reboots |
 | Counts | caught, spun and fled since you last turned it on or off |
 | Points / items | today's Go Plus points and items against their daily caps |
+| LED slider | the brightness of the [optional LED](#optional-led); only there if the LED is switched on |
 
 ### Status messages
 
@@ -82,9 +83,25 @@ the board's hotspot). Its **Pokémon GO Plus** section has:
 | **Device** | which line of `secrets.csv` it uses, with the name it broadcasts |
 | **Catch Pokémon** | throw Poké Balls at Pokémon on its own (on by default) |
 | **Spin PokéStops** | spin PokéStops on its own (on by default) |
+| **LED on IO18** | use an [LED on the rear header](#optional-led) (off by default) |
 
 Changing the device while the Go Plus is on restarts its Bluetooth as the new
 one. The Wi-Fi fields can stay empty: saving keeps the networks already there.
+
+## Optional LED
+
+An LED on the rear 8-pin header can show that the Go Plus is running. Connect
+**IO18** (pin 7) → resistor (330 Ω is fine) → LED → **GND** (pin 2), and tick
+**LED on IO18** on the Wi-Fi setup page.
+
+- It is lit while the Go Plus is on, also with the screen off, and goes dark when
+  you turn it off, when it switches itself off, or if it couldn't start (no SD
+  card, no `secrets.csv`...).
+- The slider on the GO PLUS page sets its brightness as you drag it, from 5% to
+  100%. It is remembered.
+- While the setting is off, the firmware doesn't touch the pin. On the **-G**
+  board (with GPS), IO18 may be wired to the GPS module: check yours before
+  connecting anything there.
 
 ## For the pet
 
@@ -135,6 +152,7 @@ At 115200 baud:
 | `PGO DEV [n]` | list devices in `secrets.csv` with the name each broadcasts, or pick device `n` |
 | `PGO IDLE s` | set the no-phone timeout in seconds, for testing (`0` = back to 5 min) |
 | `PGO CATCH 0\|1`, `PGO SPIN 0\|1` | the Catch and Spin switches |
+| `PGO LED 0\|1` | the LED setting |
 | `PGO PAGE` | open the GO PLUS page |
 | `PGO EV caught\|spun\|fled\|bag\|box\|balls\|off [n]` | inject events without a phone; they **count for real** (points, items) |
 

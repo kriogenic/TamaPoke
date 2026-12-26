@@ -37,3 +37,7 @@
 #define SDMMC_CMD 1
 #define SDMMC_DATA 3
 #define SDMMC_CS 41
+
+// Optional GO Plus LED on the rear 8-pin header (pin 7): IO18 -> resistor -> LED -> GND.
+// Only driven if the LED is switched on in the Wi-Fi setup page (on the -G board the GPS may use this pin)
+#define GO_LED_PIN 18

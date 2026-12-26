@@ -468,3 +468,20 @@ TEST(pgp, idle_expires_after_five_minutes_without_phone) {
   // enabled from a tap later in the same loop pass: since is ahead of now
   CHECK(!pgpIdleExpired(1000, 1005, false, PGP_IDLE_OFF_MS));
 }
+
+TEST(pgp, led_brightness_and_slider) {
+  CHECK(pgpLedDuty(100) == 4095);
+  CHECK(pgpLedDuty(PGP_LED_MIN) > 0);
+  CHECK(pgpLedDuty(0) == pgpLedDuty(PGP_LED_MIN));  // a bad saved value never goes out of range
+  CHECK(pgpLedDuty(255) == 4095);
+  for (int p = PGP_LED_MIN; p < 100; p++) CHECK(pgpLedDuty(p + 1) > pgpLedDuty(p));
+  // the slider: its ends, past them, and every step reachable without going back
+  CHECK(pgpLedAt(-50, 220) == PGP_LED_MIN);
+  CHECK(pgpLedAt(0, 220) == PGP_LED_MIN);
+  CHECK(pgpLedAt(220, 220) == 100);
+  CHECK(pgpLedAt(400, 220) == 100);
+  for (int x = 0; x < 220; x++) {
+    int d = pgpLedAt(x + 1, 220) - pgpLedAt(x, 220);
+    CHECK(d == 0 || d == 1);
+  }
+}

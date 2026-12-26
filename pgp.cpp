@@ -6,6 +6,7 @@
 #include <SD_MMC.h>
 
 #include "pgp_ble.h"
+#include "pin_config.h"
 
 static const char *NS = "pgp";
 static const char *SECRETS_PATH = "/secrets.csv";
@@ -18,6 +19,8 @@ static PgpState gFail = PGP_ST_OFF;  // why it isn't running while on
 static uint32_t gSince = 0;          // idle countdown start
 static uint32_t gIdleMs = PGP_IDLE_OFF_MS;
 static bool gAutoOffPending = false;
+static bool gLed = false;  // there is an LED on GO_LED_PIN (off: the pin isn't touched)
+static uint8_t gLedPct = 50, gLedSaved = 50;
 
 static char gNames[PGP_MAX_DEVICES][PGP_NAME_LEN];
 static uint8_t gIcons[PGP_MAX_DEVICES];  // icon column: which name it advertises
@@ -29,6 +32,22 @@ static void saveBool(const char *k, bool v) {
     p.putBool(k, v);
     p.end();
   }
+}
+
+// the LED follows the state: lit while running (also paused for Meet), dark if off or it couldn't start.
+// In those dark states the CPU may light sleep, which stops the PWM: the pin is let go
+static void ledApply() {
+  static uint32_t cur = 0;  // duty now; 0 = the pin is free
+  uint32_t want = gLed && pgpState() >= PGP_ST_PAUSED ? pgpLedDuty(gLedPct) : 0;
+  if (want == cur) return;
+  if (!cur && !ledcAttach(GO_LED_PIN, 5000, PGP_LED_BITS)) log_e("pgp: no PWM for the LED");
+  if (want) {
+    ledcWrite(GO_LED_PIN, want);
+  } else {
+    ledcDetach(GO_LED_PIN);
+    pinMode(GO_LED_PIN, INPUT);
+  }
+  cur = want;
 }
 
 static bool sdPresent() { return SD_MMC.cardType() != CARD_NONE; }
@@ -106,6 +125,8 @@ void pgpBegin() {
     gCatch = p.getBool("catch", true);
     gSpin = p.getBool("spin", true);
     gDev = p.getUChar("dev", 0);
+    gLed = p.getBool("led", false);
+    gLedPct = gLedSaved = pgpLedClamp(p.getUChar("ledpct", 50));
     p.end();
   }
   if (gOn) {
@@ -144,6 +165,7 @@ PgpState pgpState() {
 }
 
 void pgpLoop(uint32_t now) {
+  ledApply();
   if (!gOn || gPaused) return;
   bool connected = pgpBleConnected() > 0;
   if (connected) gSince = now;  // after a disconnect the countdown starts again
@@ -197,6 +219,32 @@ void pgpSetAutoSpin(bool on) {
   pgpBleSetAuto(gCatch, gSpin);
 }
 
+bool pgpLed() { return gLed; }
+
+void pgpSetLed(bool on) {
+  if (on == gLed) return;
+  gLed = on;
+  saveBool("led", on);
+  ledApply();
+}
+
+uint8_t pgpLedLevel() { return gLedPct; }
+
+void pgpSetLedLevel(uint8_t pct) {
+  gLedPct = pgpLedClamp(pct);
+  ledApply();
+}
+
+void pgpSaveLedLevel() {
+  if (gLedPct == gLedSaved) return;
+  Preferences p;
+  if (p.begin(NS, false)) {
+    p.putUChar("ledpct", gLedPct);
+    p.end();
+    gLedSaved = gLedPct;
+  }
+}
+
 int pgpDeviceCount() {
   readCsv(-1, nullptr, nullptr);
   return gNameCount;
@@ -237,9 +285,9 @@ void pgpStatusLine(char *buf, int len) {
   uint8_t a[6];
   pgpBleAddr(a);
   snprintf(buf, len,
-           "PGO %s dev=%d catch=%d spin=%d links=%d done=%d adv=%d adv_err=%d idle_left=%us "
+           "PGO %s dev=%d catch=%d spin=%d led=%d/%u%% links=%d done=%d adv=%d adv_err=%d idle_left=%us "
            "mac=%02x:%02x:%02x:%02x:%02x:%02x heap=%u",
-           ST[pgpState()], gDev, gCatch, gSpin, pgpBleLinks(), pgpBleConnected(),
+           ST[pgpState()], gDev, gCatch, gSpin, gLed, gLedPct, pgpBleLinks(), pgpBleConnected(),
            pgpBleAdvertising(), pgpBleAdvError(), (unsigned)(pgpIdleLeftMs(millis()) / 1000), a[0], a[1], a[2], a[3],
            a[4], a[5], (unsigned)ESP.getFreeHeap());
 }

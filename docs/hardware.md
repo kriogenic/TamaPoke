@@ -6,6 +6,8 @@
 - A microSD card (FAT32) for the sprites, farm, album and backups.
 - Optional: a 3.7 V LiPo with an MX1.25 plug (check polarity), and a small
   speaker on the MX1.25 speaker connector.
+- Optional: an LED and a resistor on the rear header, lit while the GO Plus is
+  on ([wiring](pokemon-go-plus.md#optional-led)).
 - Optional: the 3D-printed Poké Ball case from upstream
   ([MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)),
   with 3 M2×4 mm screws and 4 disc magnets (6×2 mm). See

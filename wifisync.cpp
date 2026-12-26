@@ -17,7 +17,7 @@
 #include "mailbox.h"     // mail with faraway friends
 #include "backup.h"      // the date of the backup, on the reset page
 #include "sdmon.h"       // sdReady
-#include "pgp.h"         // Pokemon GO Plus: catch, spin and device are set here
+#include "pgp.h"         // Pokemon GO Plus: catch, spin, LED and device are set here
 #include <mbedtls/platform.h>
 #include <esp_heap_caps.h>
 
@@ -122,8 +122,10 @@ open.</small><br><br>
 <p><b>Pokémon GO Plus</b></p>{D}
 <label><input type="checkbox" name="pgc" value="1"{C}>Catch Pokémon</label><br>
 <label><input type="checkbox" name="pgs" value="1"{S}>Spin PokéStops</label><br>
+<label><input type="checkbox" name="pgl" value="1"{LED}>LED on IO18</label><br>
 <small>What the GO Plus does on its own while it's on (switch it on from the GO PLUS page). The
-device list comes from secrets.csv on the SD card.</small><br><br><input type="hidden" name="pg" value="1">
+device list comes from secrets.csv on the SD card. LED: only if you connected one to the rear header; it's lit
+while the GO Plus is on, and the GO PLUS page gets a brightness slider.</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan voice control (optional)</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>Only if you have a Stack-chan or another xiaozhi voice assistant: paste the MCP endpoint
@@ -163,7 +165,8 @@ button{width:100%;padding:12px;font-size:17px}small{color:#666}.r{color:#fff;bac
 <p><b>Pokémon GO Plus</b></p>{D}
 <label><input type="checkbox" name="pgc" value="1"{C}>自动捕捉宝可梦</label><br>
 <label><input type="checkbox" name="pgs" value="1"{S}>自动转动补给站</label><br>
-<small>GO Plus 打开时自己做的事（在 GO PLUS 页面打开它）。设备列表来自 SD 卡上的 secrets.csv。</small><br><br><input type="hidden" name="pg" value="1">
+<label><input type="checkbox" name="pgl" value="1"{LED}>IO18 上的 LED</label><br>
+<small>GO Plus 打开时自己做的事（在 GO PLUS 页面打开它）。设备列表来自 SD 卡上的 secrets.csv。LED：只有在背面排针上接了 LED 才需要；GO Plus 打开时亮，亮度在 GO PLUS 页面用滑条调。</small><br><br><input type="hidden" name="pg" value="1">
 <label>Stack-chan 语音控制（可选）</label>
 <input name="mcp" placeholder="wss://api.xiaozhi.me/mcp/?token=...">
 <small>只有 Stack-chan 或其他小智语音设备才需要：把它 App 里 MCP 页面的接入点地址粘贴到这里。没有就留空。</small><br><br>
@@ -269,6 +272,7 @@ static void paginaPortal() {
   page.replace("{D}", dev);
   page.replace("{C}", pgpAutoCatch() ? " checked" : "");
   page.replace("{S}", pgpAutoSpin() ? " checked" : "");
+  page.replace("{LED}", pgpLed() ? " checked" : "");
   page.replace("{L}", redesCerca);
   server->send(200, "text/html; charset=utf-8", page);
 }
@@ -343,6 +347,7 @@ static void paginaGuardado() {
     bool c = server->arg("pgc") == "1", s = server->arg("pgs") == "1";
     if (c != pgpAutoCatch()) pgpSetAutoCatch(c);
     if (s != pgpAutoSpin()) pgpSetAutoSpin(s);
+    pgpSetLed(server->arg("pgl") == "1");
     if (server->hasArg("pgd")) {
       int d = server->arg("pgd").toInt();
       if (d >= 0 && d < PGP_MAX_DEVICES) pgpSetDevice(d);  // restarts the radio if it's on and changed

@@ -14,7 +14,7 @@
 #define BK_TMP "/backup.tmp"
 #define BK_VER 1
 // "link": player number and friends from Meet (at the end: old backups still work)
-// "pgp": only Pokemon GO Plus settings (on, catch, spin, device); its secrets live only on the SD card
+// "pgp": only Pokemon GO Plus settings (on, catch, spin, device, LED); its secrets live only on the SD card
 static const char *const NS[] = { "tamapoke", "chess", "fest", "link", "mail", "pgp" };  // mail: long-distance mail
 #define NS_COUNT 6
 

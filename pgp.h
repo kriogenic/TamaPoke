@@ -46,6 +46,13 @@ const char *pgpDeviceAdvName(int i);  // the name it broadcasts (icon column)
 int pgpDevice();
 void pgpSetDevice(int i);  // restarts the radio if it is on
 
+// LED on the header (GO_LED_PIN): lit while the GO Plus is running, if it's switched on
+bool pgpLed();
+void pgpSetLed(bool on);
+uint8_t pgpLedLevel();           // %
+void pgpSetLedLevel(uint8_t pct);  // right away, without saving (the slider moves)
+void pgpSaveLedLevel();            // the finger lifted: saves it if it changed
+
 void pgpSetIdleTimeout(uint32_t ms);  // console testing; 0 = default 5 min
 uint32_t pgpIdleLeftMs(uint32_t now); // 0 when connected or off
 void pgpStatusLine(char *buf, int len);  // console

@@ -28,6 +28,8 @@ static uint32_t tapLayers() {
          (uint32_t)friendScreenOpen() << 21;  // su pagina sale bajo el dedo: un doble toque en "见面" abria 交换
 }
 
+static bool pgoSliding = false;  // the finger is on the LED slider (pgo_ui.ino)
+
 static bool tapGuarded() {
   if (!tapGuardMs) return false;
   if (millis() - tapGuardAt < tapGuardMs) return true;
@@ -147,6 +149,10 @@ void handleTouch() {
   if (screenOff) {
     gTouchIrq = false;
     wasPressed = false;
+    if (pgoSliding) {  // turned off with the finger on the slider
+      pgoSliding = false;
+      pgpSaveLedLevel();
+    }
     return;
   }
   if (!gTouchIrq && !wasPressed) return;
@@ -187,11 +193,14 @@ void handleTouch() {
     strokeLastX = strokeExt = x;
     swallowGesture = dimStage > 0;  // if it was dimmed, it only wakes
     wakeUI();
+    pgoSliding = !swallowGesture && pgoOnSlider(x, y) && !tapGuarded();
+    if (pgoSliding) pgoSlide(x);
     if (gTouchLog) Serial.printf("down %d,%d swallow=%d pet=%d\n", x, y, swallowGesture, inPetZone(x, y));
   } else if (pressed) {  // still pressed
     tXl = x;
     tYl = y;
     if (abs(x - tX0) > 30 || abs(y - tY0) > 30) gestureMoved = true;
+    if (pgoSliding) pgoSlide(x);
     if (!dragOn) strokeTrack(x, y);
     dragTrack(x, y);
     circleTrack(x, y);
@@ -215,7 +224,10 @@ void handleTouch() {
       walkSpeed = 30.0f;
     }
     bool sceneGone = touchInScene && !guestSceneOn();  // el juego acabo con el dedo puesto: nada en la principal
-    if (!holdFired && !swallowGesture && !strokeFired && !dragFired && !circFired && !sceneGone) {
+    if (pgoSliding) {
+      pgoSliding = false;
+      pgpSaveLedLevel();
+    } else if (!holdFired && !swallowGesture && !strokeFired && !dragFired && !circFired && !sceneGone) {
       if (abs(dx) > 80 && abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
       else if (abs(dy) > 80 && abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
       // tap: the finger didn't move during the whole gesture (not just at the end). A fast swipe

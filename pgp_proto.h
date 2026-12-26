@@ -127,3 +127,20 @@ struct PgpClients {
 // ---- idle auto-off ----------------------------------------------------------
 // since: when the emulator was enabled, resumed, or last lost its last phone
 bool pgpIdleExpired(uint32_t now, uint32_t since, bool connected, uint32_t timeoutMs);
+
+// ---- LED on the header --------------------------------------------------------
+#define PGP_LED_MIN 5  // %: the slider never leaves it completely dark (the switch does that)
+#define PGP_LED_BITS 12
+
+inline uint8_t pgpLedClamp(int pct) { return pct < PGP_LED_MIN ? PGP_LED_MIN : pct > 100 ? 100 : (uint8_t)pct; }
+// PWM duty for a brightness in %: squared, because the eye sees the low end much brighter
+inline uint32_t pgpLedDuty(uint8_t pct) {
+  uint32_t p = pgpLedClamp(pct);
+  return p * p * ((1u << PGP_LED_BITS) - 1) / 10000;
+}
+// brightness for a finger dx pixels along a slider w pixels long
+inline uint8_t pgpLedAt(int dx, int w) {
+  if (dx <= 0) return PGP_LED_MIN;
+  if (dx >= w) return 100;
+  return (uint8_t)(PGP_LED_MIN + (dx * (100 - PGP_LED_MIN) + w / 2) / w);
+}

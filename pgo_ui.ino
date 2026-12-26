@@ -1,5 +1,5 @@
 // Pokemon GO Plus (pgp.h): the page to turn it on, with its state and today's counts.
-// Catch, spin and which /secrets.csv device are set on the Wi-Fi setup page (wifisync.cpp). And what the pet does with each catch: it cheers up, sometimes
+// Catch, spin, the LED switch and which /secrets.csv device are set on the Wi-Fi setup page (wifisync.cpp). And what the pet does with each catch: it cheers up, sometimes
 // the stop brings something and, if the screen was off, it tells you in a speech bubble when you come back.
 // The accounting (capped points, items) is in Pet::pgoEvent (pet.cpp).
 // (a TamaPoke.ino tab: Arduino appends it after the main file)
@@ -7,6 +7,9 @@
 #define PGO_TOG_W 180
 #define PGO_TOG_H 56
 #define PGO_TOG_Y 84
+#define PGO_LED_W 220  // the LED's brightness slider
+#define PGO_LED_X (CX - PGO_LED_W / 2)
+#define PGO_LED_Y 354
 #define PGO_FULL_SAY_MS (10UL * 60 * 1000)  // "the bag is full": at most every 10 min
 
 // what happened with the screen off: told when you come back
@@ -176,10 +179,37 @@ void renderPgo() {
     setCur(centerX(T(S_PGO_BATTERY), 2), 290);
     printT(T(S_PGO_BATTERY));
   }
+
+  // the LED on the header (if it's switched on in the Wi-Fi setup page)
+  if (pgpLed()) {
+    uint8_t pct = pgpLedLevel();
+    int kn = PGO_LED_X + (pct - PGP_LED_MIN) * PGO_LED_W / (100 - PGP_LED_MIN);
+    gfx->setTextColor(UI_INK);
+    snprintf(l, sizeof(l), "LED %u%%", pct);
+    setCur(centerX(l, 2), 318);
+    printT(l);
+    gfx->fillRoundRect(PGO_LED_X - 6, PGO_LED_Y - 6, PGO_LED_W + 12, 12, 6, UI_TRACK);
+    gfx->fillRoundRect(PGO_LED_X - 6, PGO_LED_Y - 6, kn - PGO_LED_X + 12, 12, 6, UI_BAR_OK);
+    gfx->drawRoundRect(PGO_LED_X - 6, PGO_LED_Y - 6, PGO_LED_W + 12, 12, 6, UI_INK);
+    gfx->fillCircle(kn, PGO_LED_Y, 14, UI_WHITE);
+    gfx->drawCircle(kn, PGO_LED_Y, 14, UI_INK);
+    gfx->setTextColor(UI_HINT);
+  }
   setCur(centerX(T(S_SWIPE_R_BACK), 2), 392);
   printT(T(S_SWIPE_R_BACK));
   drawToast();
   gfx->flush();
+}
+
+// a finger landing here moves the slider (touch.ino): that gesture is no longer a tap or a swipe
+bool pgoOnSlider(int16_t x, int16_t y) {
+  return pgoOpen && pgpLed() && !wifiPortalActive() && !shopOpen && !farmOpen && !chOpen && !gymsOpen && !funOpen &&
+         !linkOpen && abs(y - PGO_LED_Y) <= 24 && x >= PGO_LED_X - 30 && x <= PGO_LED_X + PGO_LED_W + 30;
+}
+
+void pgoSlide(int16_t x) {
+  uint8_t pct = pgpLedAt(x - PGO_LED_X, PGO_LED_W);
+  if (pct != pgpLedLevel()) pgpSetLedLevel(pct);  // the LED changes right away; it's saved on lifting
 }
 
 void pgoTap(int16_t x, int16_t y) {
