@@ -62,11 +62,18 @@
       <span slot="unsupported"><span data-l="en">Browser not supported (use Chrome or Edge).</span><span data-l="zh">浏览器不支持（请用 Chrome 或 Edge）。</span></span>
       <span slot="not-allowed"><span data-l="en">This page must be opened over HTTPS.</span><span data-l="zh">本页需要通过 HTTPS 打开。</span></span>
     </esp-web-install-button>
+    <p class="note" id="fw" hidden><span data-l="en">Firmware version:</span><span data-l="zh">固件版本：</span> <b id="fwver"></b></p>
     <p class="warn" data-l="en"><b>Updating?</b> Leave <b>"Erase device"</b> unticked. The installer only writes the
        program, so your pet, points and Wi-Fi stay. Ticking it wipes the board, and your pet with it.
        Tick it only on a new board or one that ran other firmware.</p>
     <p class="warn" data-l="zh"><b>升级时</b>不要勾选 <b>"Erase device"（擦除设备）</b>。安装只写入程序，宠物、积分和 Wi-Fi
        设置都会保留；勾选会清空整块板子，宠物也会没了。只有新板子或之前刷过别的固件时才勾选。</p>
+    <p class="note" data-l="en"><b>New in 2026.12.26:</b> Pokémon GO Plus catches earn 5 points and spins 2, with no daily cap;
+       an optional LED on IO18 shows when GO Plus is on; and the Wi-Fi setup page can reset the board to a new game.
+       GO Plus needs your own device's keys on the microSD card. <a href="https://github.com/kriogenic/TamaPoke/blob/mods/docs/pokemon-go-plus.md">How it works</a>.</p>
+    <p class="note" data-l="zh"><b>2026.12.26 新增：</b>用 Pokémon GO Plus 每抓到一只宝可梦得 5 分，每转一次补给站得 2 分，每天不设上限；
+       可以在 IO18 接一个 LED，GO Plus 开启时会亮；Wi-Fi 设置页可以重置，重新开始游戏。
+       使用 GO Plus 需要把你自己设备的密钥放在 microSD 卡里。<a href="https://github.com/kriogenic/TamaPoke/blob/mods/docs/pokemon-go-plus.md">说明（英文）</a>。</p>
     <p class="note" data-l="en"><b>New in 2026.12.04:</b> invite a friend's Pokémon to stay for a whole day, a sleepover or
        a work day, and trades never bring in a species the board already has. Both boards need this version.
        <a href="https://mu-muu.github.io/TamaPoke/guide/#friends">How it works</a>.</p>
@@ -148,6 +155,11 @@ document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click
 let saved = null;
 try { saved = localStorage.getItem('lang'); } catch (e) {}
 setLang(saved || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'));
+// the version comes from the manifest that gets flashed, so the page can't fall behind it
+fetch('manifest.json', { cache: 'no-cache' }).then(r => r.json()).then(m => {
+  document.getElementById('fwver').textContent = m.version;
+  document.getElementById('fw').hidden = false;
+}).catch(() => {});
 if (!('serial' in navigator)) document.getElementById('unsupported').style.display = 'block';
 </script>
 </body>
