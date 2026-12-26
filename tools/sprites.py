@@ -692,6 +692,26 @@ ICON_LINK = [
     "................",
 ]
 
+# Pokemon GO Plus (pgo_ui.ino): the ball with the button in the middle
+ICON_PGO = [
+    "................",
+    ".....kkkkkk.....",
+    "...kkrrrrrrkk...",
+    "..krrrrrrrrrrk..",
+    "..krwwrrrrrrrk..",
+    ".krrwrrrrrrrrrk.",
+    ".krrrrrkkkrrrrk.",
+    ".kkkkkkwwwkkkkk.",
+    ".kwwwwkwbwkwwwk.",
+    ".kwwwwwkkkwwwwk.",
+    "..kwwwwwwwwwwk..",
+    "..kwwwwwwwwwsk..",
+    "...kkwwwwwwkk...",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+]
+
 SPRITES = {
     "CHARMANDER": charmander(),
     "CHARMELEON": charmeleon(),
@@ -718,6 +738,7 @@ SPRITES = {
     "ICON_FUN": ICON_FUN,
     "ICON_GYM": ICON_GYM,
     "ICON_LINK": ICON_LINK,
+    "ICON_PGO": ICON_PGO,
     "ICON_STAR": icon_star(),
     "EGG": egg(),
     "POOP": poop(),

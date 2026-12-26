@@ -714,7 +714,6 @@ static const char* const SPR_ICON_LINK[16] = {  // 16x16
   "................",
 };
 
-// Pokemon GO Plus (pgo_ui.ino): the ball with the button in the middle
 static const char* const SPR_ICON_PGO[16] = {  // 16x16
   "................",
   ".....kkkkkk.....",
