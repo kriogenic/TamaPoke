@@ -58,7 +58,7 @@ It is **off by default** and only uses Bluetooth while you have it switched on.
 |---|---|
 | **ON / OFF** | turns the Go Plus on or off. The setting is remembered across reboots |
 | Counts | caught, spun and fled since you last turned it on or off |
-| Points / items | today's Go Plus points and items against their daily caps |
+| Points / items | today's Go Plus points, and items against their daily cap |
 | LED slider | the brightness of the [optional LED](#optional-led); only there if the LED is switched on |
 
 ### Status messages
@@ -107,12 +107,12 @@ An LED on the rear 8-pin header can show that the Go Plus is running. Connect
 
 - A **catch** makes the pet happier (+2 joy) and adds 1 bond, within the usual
   daily bond cap. A Pokémon that **flees** makes it a little sad (−1 joy).
-- Every **5 catches or spins** earn **1 point**, up to **6 points a day**, so
-  chess stays the main way to earn. They show as **GO+** in the points book.
-- A **spin** sometimes brings an item (candy, medicine or, rarely, a potion), at
-  most **3 a day**.
-- Turning it off and on resets the counts on the page, but not the progress
-  toward the next point or the daily caps.
+- Every **catch** earns **5 points** and every **spin** **2 points**, with no
+  daily cap. They show as **GO Plus** in the points book.
+- About 1 **spin** in 25 brings an item (candy, medicine or, rarely, a potion),
+  at most **3 a day**.
+- Turning it off and on resets the counts on the page, but not today's points
+  or the daily item cap.
 - With the screen off it keeps counting, and the pet tells you what it caught
   in a speech bubble when you look again. A full bag or Pokémon box gets a hint
   too.

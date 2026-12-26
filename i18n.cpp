@@ -156,7 +156,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Hello!", "Miss you!", "Let's play!", "See you tomorrow!", "Good morning!", "Sweet dreams!",
     "Thank you!", "You can do it!", "Happy birthday!", "Had a great day!", "Won at chess today!", "My Pokemon evolved!",
     "BACKUP", "SAVE NOW", "Save a new backup?", "Backup saved", "Backup failed",
-    "REWARD", "+%u pts (%u today)", "Hockey +%u  Reward +%u",
+    "REWARD", "+%u pts (%u today)", "GO Plus +%u  Reward +%u",
     "Can't evolve while asleep", "Its next form is in the farm",
     "City updated", "City not found",
     "END POTION",
@@ -221,7 +221,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Pairing...",  // S_PGO_ST_HANDSHAKE
     "Connected",  // S_PGO_ST_CONNECTED
     "Caught %u Spun %u Fled %u",  // S_PGO_TODAY_FMT
-    "Points %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
+    "Points +%u  Items %u/%u",  // S_PGO_PTS_FMT
     "Off in %u:%02u with no phone",  // S_PGO_IDLE_FMT
     "Uses more battery",  // S_PGO_BATTERY
     "GO Plus off: no phone",  // S_PGO_AUTO_OFF
@@ -231,7 +231,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "No room for more!",  // S_SAY_PGO_BOX
     "Out of balls!",  // S_SAY_PGO_BALLS
     "Caught %u, spun %u!",  // S_SAY_PGO_AWAY_FMT
-    "Steps +%u GO+ +%u Other +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- ZH ----------------
   // Simplified Chinese. The specifiers go in the order of the English
@@ -424,7 +423,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "你好呀！", "想你了！", "一起玩吧！", "明天见！", "早上好！", "好梦！",
     "谢谢你！", "加油！", "生日快乐！", "今天很开心！", "今天下棋赢了！", "我的宝可梦进化了！",
     "备份", "立即备份", "保存一份新的备份？", "备份好了", "备份失败",
-    "家长加分", "+%u 分（今天已加 %u 分）", "冰球 +%u  家长 +%u",
+    "家长加分", "+%u 分（今天已加 %u 分）", "GO Plus +%u  家长 +%u",
     "睡着时不能进化", "进化形态在农场里",
     "城市已更新", "没查到这个城市",
     "耐力药剂",
@@ -489,7 +488,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "正在配对…",  // S_PGO_ST_HANDSHAKE
     nullptr,  // S_PGO_ST_CONNECTED (no glyphs in zhfont.h)
     nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
-    "积分%u/%u 道具%u/%u",  // S_PGO_PTS_FMT
+    "积分+%u 道具%u/%u",  // S_PGO_PTS_FMT
     nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)
     "更耗电",  // S_PGO_BATTERY
     nullptr,  // S_PGO_AUTO_OFF (no glyphs in zhfont.h)
@@ -499,7 +498,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "放不下了！",  // S_SAY_PGO_BOX
     "没有球了！",  // S_SAY_PGO_BALLS
     nullptr,  // S_SAY_PGO_AWAY_FMT (no glyphs in zhfont.h)
-    "步数+%u GO+ +%u 其他+%u",  // S_BOOK_IN_PGO_FMT
   },
   // The other languages: nullptr = not translated yet, T() gives the English.
   // The translations come from the 9-language version (before 0dce856) where
@@ -1031,7 +1029,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Copia fallida",  // S_BK_FAIL
     "PREMIO",  // S_REWARD_BANNER
     "+%u pts (%u hoy)",  // S_REWARD_FMT
-    "Hockey +%u  Premio +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  Premio +%u",  // S_BOOK_EXTRA_FMT
     "Dormido no puede evolucionar",  // S_EVO_ASLEEP
     "Su evoluci\242n est\240 en la granja",  // S_EVO_FARM
     "Ciudad guardada",  // S_PLACE_OK
@@ -1100,7 +1098,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Emparejando...",  // S_PGO_ST_HANDSHAKE
     "Conectado",  // S_PGO_ST_CONNECTED
     "Capt %u Giros %u Huyen %u",  // S_PGO_TODAY_FMT
-    "Puntos %u/%u  Objetos %u/%u",  // S_PGO_PTS_FMT
+    "Puntos +%u  Objetos %u/%u",  // S_PGO_PTS_FMT
     "Se apaga en %u:%02u",  // S_PGO_IDLE_FMT
     "Gasta m\240s bater\241a",  // S_PGO_BATTERY
     "GO Plus apagado: sin m\242vil",  // S_PGO_AUTO_OFF
@@ -1110,7 +1108,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "No caben m\240s!",  // S_SAY_PGO_BOX
     "No quedan bolas!",  // S_SAY_PGO_BALLS
     "Atrap\242 %u, gir\242 %u!",  // S_SAY_PGO_AWAY_FMT
-    "Pasos +%u GO+ +%u Otros +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- FR ----------------
   {
@@ -1639,7 +1636,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Copie rat\202e",  // S_BK_FAIL
     "BONUS",  // S_REWARD_BANNER
     "+%u pts (%u auj.)",  // S_REWARD_FMT
-    "Hockey +%u  Bonus +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  Bonus +%u",  // S_BOOK_EXTRA_FMT
     "Il dort: pas d'\202volution",  // S_EVO_ASLEEP
     "Sa forme suivante est \205 la ferme",  // S_EVO_FARM
     "Ville r\202gl\202e",  // S_PLACE_OK
@@ -1708,7 +1705,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Appairage...",  // S_PGO_ST_HANDSHAKE
     "Connect\202",  // S_PGO_ST_CONNECTED
     "Pris %u Tourn\202 %u Fuis %u",  // S_PGO_TODAY_FMT
-    "Points %u/%u  Objets %u/%u",  // S_PGO_PTS_FMT
+    "Points +%u  Objets %u/%u",  // S_PGO_PTS_FMT
     "Arr\210t dans %u:%02u",  // S_PGO_IDLE_FMT
     "Use plus la batterie",  // S_PGO_BATTERY
     "GO Plus \202teint: pas de t\202l",  // S_PGO_AUTO_OFF
@@ -1718,7 +1715,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Plus de place!",  // S_SAY_PGO_BOX
     "Plus de balls!",  // S_SAY_PGO_BALLS
     "Pris %u, tourn\202 %u!",  // S_SAY_PGO_AWAY_FMT
-    "Pas +%u GO+ +%u Autre +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- DE ----------------
   {
@@ -2247,7 +2243,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Backup-Fehler",  // S_BK_FAIL
     "BELOHNUNG",  // S_REWARD_BANNER
     "+%u Pkt. (heute %u)",  // S_REWARD_FMT
-    "Hockey +%u  Belohnung +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  Belohnung +%u",  // S_BOOK_EXTRA_FMT
     "Im Schlaf keine Entwicklung",  // S_EVO_ASLEEP
     "Die n\204chste Form ist auf der Farm",  // S_EVO_FARM
     "Stadt ge\204ndert",  // S_PLACE_OK
@@ -2316,7 +2312,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Koppeln...",  // S_PGO_ST_HANDSHAKE
     "Verbunden",  // S_PGO_ST_CONNECTED
     "Gef. %u Gedr. %u Weg %u",  // S_PGO_TODAY_FMT
-    "Punkte %u/%u  Items %u/%u",  // S_PGO_PTS_FMT
+    "Punkte +%u  Items %u/%u",  // S_PGO_PTS_FMT
     "Aus in %u:%02u ohne Handy",  // S_PGO_IDLE_FMT
     "Braucht mehr Akku",  // S_PGO_BATTERY
     "GO Plus aus: kein Handy",  // S_PGO_AUTO_OFF
@@ -2326,7 +2322,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Kein Platz mehr!",  // S_SAY_PGO_BOX
     "Keine B\204lle mehr!",  // S_SAY_PGO_BALLS
     "%u gefangen, %u gedreht!",  // S_SAY_PGO_AWAY_FMT
-    "Schritte +%u GO+ +%u Sonst +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- IT ----------------
   {
@@ -2855,7 +2850,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Backup fallito",  // S_BK_FAIL
     "PREMIO",  // S_REWARD_BANNER
     "+%u punti (%u oggi)",  // S_REWARD_FMT
-    "Hockey +%u  Premio +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  Premio +%u",  // S_BOOK_EXTRA_FMT
     "Non evolve mentre dorme",  // S_EVO_ASLEEP
     "La sua evoluzione \212 al ranch",  // S_EVO_FARM
     "Citt\205 salvata",  // S_PLACE_OK
@@ -2924,7 +2919,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Abbinamento...",  // S_PGO_ST_HANDSHAKE
     "Connesso",  // S_PGO_ST_CONNECTED
     "Presi %u Girati %u Fuggiti %u",  // S_PGO_TODAY_FMT
-    "Punti %u/%u  Oggetti %u/%u",  // S_PGO_PTS_FMT
+    "Punti +%u  Oggetti %u/%u",  // S_PGO_PTS_FMT
     "Si spegne tra %u:%02u",  // S_PGO_IDLE_FMT
     "Consuma pi\227 batteria",  // S_PGO_BATTERY
     "GO Plus spento: niente telefono",  // S_PGO_AUTO_OFF
@@ -2934,7 +2929,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Non c'\212 pi\227 posto!",  // S_SAY_PGO_BOX
     "Niente pi\227 ball!",  // S_SAY_PGO_BALLS
     "Presi %u, girati %u!",  // S_SAY_PGO_AWAY_FMT
-    "Passi +%u GO+ +%u Altro +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- PT ----------------
   {
@@ -3463,7 +3457,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Backup falhou",  // S_BK_FAIL
     "PREMIO",  // S_REWARD_BANNER
     "+%u pts (%u hoje)",  // S_REWARD_FMT
-    "H\242quei +%u  Pr\210mio +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  Pr\210mio +%u",  // S_BOOK_EXTRA_FMT
     "Nao evolui dormindo",  // S_EVO_ASLEEP
     "A pr\242xima forma est\240 na fazenda",  // S_EVO_FARM
     "Cidade salva",  // S_PLACE_OK
@@ -3532,7 +3526,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Pareando...",  // S_PGO_ST_HANDSHAKE
     "Conectado",  // S_PGO_ST_CONNECTED
     "Pegos %u Girados %u Fugas %u",  // S_PGO_TODAY_FMT
-    "Pontos %u/%u  Itens %u/%u",  // S_PGO_PTS_FMT
+    "Pontos +%u  Itens %u/%u",  // S_PGO_PTS_FMT
     "Desliga em %u:%02u",  // S_PGO_IDLE_FMT
     "Gasta mais bateria",  // S_PGO_BATTERY
     "GO Plus desligado: sem celular",  // S_PGO_AUTO_OFF
@@ -3542,7 +3536,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Sem espa\207o!",  // S_SAY_PGO_BOX
     "Sem bolas!",  // S_SAY_PGO_BALLS
     "Pegou %u, girou %u!",  // S_SAY_PGO_AWAY_FMT
-    "Passos +%u GO+ +%u Outros +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- JA ----------------
   {
@@ -4071,7 +4064,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "セーブしっぱい",  // S_BK_FAIL
     "ごほうび",  // S_REWARD_BANNER
     "+%uポイント (きょう%u)",  // S_REWARD_FMT
-    "ホッケー +%u  ごほうび +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  ごほうび +%u",  // S_BOOK_EXTRA_FMT
     "ねてるあいだは しんかできない",  // S_EVO_ASLEEP
     "つぎのすがたは まきばに いるよ",  // S_EVO_FARM
     "まちを かえたよ",  // S_PLACE_OK
@@ -4140,7 +4133,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "せつぞく中…",  // S_PGO_ST_HANDSHAKE
     "つながった",  // S_PGO_ST_CONNECTED
     "ゲット%u まわす%u にげた%u",  // S_PGO_TODAY_FMT
-    "ポイント%u/%u どうぐ%u/%u",  // S_PGO_PTS_FMT
+    "ポイント+%u どうぐ%u/%u",  // S_PGO_PTS_FMT
     "%u:%02uでオフ",  // S_PGO_IDLE_FMT
     "でんちをつかう",  // S_PGO_BATTERY
     "スマホがないのでオフ",  // S_PGO_AUTO_OFF
@@ -4150,7 +4143,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "もうはいらない！",  // S_SAY_PGO_BOX
     "ボールがない！",  // S_SAY_PGO_BALLS
     "%uひきゲット、%uかいまわした！",  // S_SAY_PGO_AWAY_FMT
-    "さんぽ +%u GO+ +%u そのた +%u",  // S_BOOK_IN_PGO_FMT
   },
   // ---------------- KO ----------------
   {
@@ -4679,7 +4671,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "백업 실패",  // S_BK_FAIL
     "보상",  // S_REWARD_BANNER
     "+%u점 (오늘 %u점)",  // S_REWARD_FMT
-    "하키 +%u  보상 +%u",  // S_BOOK_EXTRA_FMT
+    "GO Plus +%u  보상 +%u",  // S_BOOK_EXTRA_FMT
     "자는 중엔 진화 못 해요",  // S_EVO_ASLEEP
     "다음 진화형이 농장에 있어요",  // S_EVO_FARM
     "도시 변경됨",  // S_PLACE_OK
@@ -4748,7 +4740,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "연결 중...",  // S_PGO_ST_HANDSHAKE
     "연결됨",  // S_PGO_ST_CONNECTED
     nullptr,  // S_PGO_TODAY_FMT (no glyphs in zhfont.h)
-    "포인트%u/%u 도구%u/%u",  // S_PGO_PTS_FMT
+    "포인트+%u 도구%u/%u",  // S_PGO_PTS_FMT
     nullptr,  // S_PGO_IDLE_FMT (no glyphs in zhfont.h)
     "배터리를 더 써요",  // S_PGO_BATTERY
     nullptr,  // S_PGO_AUTO_OFF (no glyphs in zhfont.h)
@@ -4758,7 +4750,6 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "더 넣을 수 없어요!",  // S_SAY_PGO_BOX
     "볼이 없어요!",  // S_SAY_PGO_BALLS
     nullptr,  // S_SAY_PGO_AWAY_FMT (no glyphs in zhfont.h)
-    "걸음 +%u GO+ +%u 기타 +%u",  // S_BOOK_IN_PGO_FMT
   },
 };
 

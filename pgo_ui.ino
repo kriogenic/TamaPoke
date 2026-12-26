@@ -1,7 +1,7 @@
 // Pokemon GO Plus (pgp.h): the page to turn it on, with its state and today's counts.
 // Catch, spin, the LED switch and which /secrets.csv device are set on the Wi-Fi setup page (wifisync.cpp). And what the pet does with each catch: it cheers up, sometimes
 // the stop brings something and, if the screen was off, it tells you in a speech bubble when you come back.
-// The accounting (capped points, items) is in Pet::pgoEvent (pet.cpp).
+// The accounting (points, capped items) is in Pet::pgoEvent (pet.cpp).
 // (a TamaPoke.ino tab: Arduino appends it after the main file)
 
 #define PGO_TOG_W 180
@@ -52,7 +52,7 @@ static void pgoHandle(PgpEvent ev, uint8_t shakes, uint32_t now) {
       snprintf(pgoMsg, sizeof(pgoMsg), T(S_PGO_ITEM_FMT), T(ITEM_NAME[item]));
       toast(pgoMsg);
       sfxPlay(SFX_HEART);
-    } else if (pts) {
+    } else if (ev == PGP_EV_CAUGHT) {  // not on every stop: it'd never be quiet
       sfxPlay(SFX_MEDAL);
     }
     Serial.printf("go+: %s (%u) +%u pts, caught %u spun %u\n", pgpEventName(ev), shakes, pts, pet.pgoCatch, pet.pgoSpin);
@@ -163,7 +163,7 @@ void renderPgo() {
   snprintf(l, sizeof(l), T(S_PGO_TODAY_FMT), pet.pgoCatch, pet.pgoSpin, pet.pgoFled);
   setCur(centerX(l, 2), 222);
   printT(l);
-  snprintf(l, sizeof(l), T(S_PGO_PTS_FMT), pet.pgoPts, PGO_PTS_MAX, pet.pgoItems, PGO_ITEMS_MAX);
+  snprintf(l, sizeof(l), T(S_PGO_PTS_FMT), pet.pgoPts, pet.pgoItems, PGO_ITEMS_MAX);
   setCur(centerX(l, 2), 246);
   printT(l);
 

@@ -330,13 +330,11 @@ static void renderBook() {
   snprintf(l, sizeof(l), T(S_BOOK_CHESS_FMT), w.cat[PT_CHESS], w.wins);
   setCur(centerX(l, 2), 228);
   printT(l);
-  if (w.cat[PT_PGO])  // Pokemon GO Plus only shows if it gave something: otherwise, the usual line
-    snprintf(l, sizeof(l), T(S_BOOK_IN_PGO_FMT), w.cat[PT_STEPS], w.cat[PT_PGO], w.cat[PT_OTHER]);
-  else
-    snprintf(l, sizeof(l), T(S_BOOK_IN_FMT), w.cat[PT_STEPS], w.cat[PT_OTHER]);
+  // hockey has no place of its own on the page: it counts as "other"
+  snprintf(l, sizeof(l), T(S_BOOK_IN_FMT), w.cat[PT_STEPS], w.cat[PT_OTHER] + w.cat[PT_HOCKEY]);
   setCur(centerX(l, 2), 250);
   printT(l);
-  snprintf(l, sizeof(l), T(S_BOOK_EXTRA_FMT), w.cat[PT_HOCKEY], w.cat[PT_REWARD]);  // the two from the phone
+  snprintf(l, sizeof(l), T(S_BOOK_EXTRA_FMT), w.cat[PT_PGO], w.cat[PT_REWARD]);  // Pokemon GO Plus and the home reward
   setCur(centerX(l, 2), 272);
   printT(l);
   gfx->setTextColor(C565(0xb0, 0x60, 0x10));

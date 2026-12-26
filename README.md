@@ -50,7 +50,7 @@ off after 5 minutes with no phone.
 
 | | |
 |---|---|
-| Pokémon GO Plus | auto-catch and auto-spin with your phone, feeding the pet's mood and a capped share of points |
+| Pokémon GO Plus | auto-catch and auto-spin with your phone, feeding the pet's mood and earning points |
 | Species | Gen 1-9 (1025), one Pokédex page per region |
 | Languages | 9: English, Simplified Chinese, Spanish, French, German, Italian, Portuguese, Japanese, Korean, with the official Pokémon, gym leader and badge names of each |
 | Growing up | evolution by age with levels that match it, a day of Mega Evolution, natures, sickness, abilities, no battles |

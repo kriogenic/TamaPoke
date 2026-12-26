@@ -257,7 +257,6 @@ enum StrId : uint16_t {  // more than 256 strings
   S_SAY_PGO_BOX,
   S_SAY_PGO_BALLS,
   S_SAY_PGO_AWAY_FMT,
-  S_BOOK_IN_PGO_FMT,
   STR_COUNT
 };
 

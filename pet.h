@@ -119,12 +119,11 @@ enum : uint8_t { FRUIT_UP = 0, FRUIT_FULL, FRUIT_MAXED, FRUIT_NO };  // what eat
 // they're spent on (shop and accessories, leisure), in weeks from Monday to Sunday
 // (PT_PGO: Pokemon GO Plus, pgp.h. Earnings always go before PT_SHOP)
 enum : uint8_t { PT_CHESS = 0, PT_STEPS, PT_HOCKEY, PT_REWARD, PT_PGO, PT_OTHER, PT_SHOP, PT_FUN, PT_KINDS };
-// Pokemon GO Plus (pgp.h): every catch or stop counts; one point every PGO_ACT_PER_PT,
-// at most PGO_PTS_MAX a day (chess is still what gives the most). Stops
-// sometimes bring an item (1 in PGO_ITEM_ONE_IN), at most PGO_ITEMS_MAX a day
-#define PGO_ACT_PER_PT 5
-#define PGO_PTS_MAX 6
-#define PGO_ITEM_ONE_IN 8
+// Pokemon GO Plus (pgp.h): points for every catch and every stop, with no daily cap. Stops
+// rarely bring an item (1 in PGO_ITEM_ONE_IN), at most PGO_ITEMS_MAX a day
+#define PGO_CATCH_PTS 5
+#define PGO_SPIN_PTS 2
+#define PGO_ITEM_ONE_IN 25
 #define PGO_ITEMS_MAX 3
 // hockey practice (SuperDeker): a phone Shortcut sends the minutes (phonesteps.h).
 // One point every HOCKEY_MIN_PER_PT minutes of the day, at most HOCKEY_PTS_MAX a day
@@ -332,8 +331,8 @@ public:
   uint8_t rewardPts = 0;                   // and the points already given that day (stays at 255)
   uint16_t pgoDay = 0;                     // Pokemon GO Plus: day
   uint16_t pgoCatch = 0, pgoSpin = 0, pgoFled = 0;  // today's counts since it was turned on/off
-  uint16_t pgoActs = 0;                    // today's catches + spins, for the points (the toggle keeps it)
-  uint8_t pgoPts = 0, pgoItems = 0;        // points and items already given today
+  uint16_t pgoPts = 0;                     // points given today (stays at 65535)
+  uint8_t pgoItems = 0;                    // and items (the toggle keeps both)
   bool ptReport = false;                   // there's a summary of last week to show
   // for the animation: what it ate last (FOOD_*) and how many times it has played
   uint8_t lastFood = 0;

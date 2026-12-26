@@ -123,7 +123,7 @@ bag, then the **harvest** (what you get from [Fun](#fun)), then accessories, the
 Buying asks first (YES / NO), and so does anything in [Fun](#fun) that costs points.
 
 The **points book** is the last page of the shop (or tap the points at the top of the shop): this week
-day by day, points earned (green) and spent (orange), where they came from (chess, steps, hockey, rewards from home, other) and
+day by day, points earned (green) and spent (orange), where they came from (chess, steps, Pokémon GO Plus, rewards from home, other) and
 where they went (shop, fun), and last week. Every Monday the main screen shows a short summary of
 last week.
 
@@ -376,8 +376,8 @@ its own, so nothing is counted twice.
 
 A second shortcut sends minutes of hockey practice (on a SuperDeker or anything
 else): **1 point every 5 minutes, up to 6 a day**. Several sessions in a day add up,
-the main screen shows today's minutes and points, and the points book has a
-"hockey" line. Keep it on a parent's phone so the points stay honest.
+the main screen shows today's minutes and points, and the points book counts
+them under "other". Keep it on a parent's phone so the points stay honest.
 
 In the **Shortcuts** app, a new shortcut with:
 

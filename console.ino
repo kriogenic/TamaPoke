@@ -620,7 +620,7 @@ void handleSerial() {
 }
 
 // PGO ON | OFF | STATUS | DEV n | IDLE s (0 = 5 min) | CATCH 0/1 | SPIN 0/1 | LED 0/1 | PAGE | EV caught|spun|fled|bag|box|balls|hi|off
-// EV acts as if it came from the phone: it really counts (today's points and items, with their caps)
+// EV acts as if it came from the phone: it really counts (today's points and items; the items with their cap)
 void consolePgo(String a) {
   a.trim();
   a.toUpperCase();
@@ -662,8 +662,8 @@ void consolePgo(String a) {
         break;
       }
     if (!n) Serial.println("PGO EV caught|spun|fled|bag|box|balls|hi|off [n]");
-    Serial.printf("go+: since on %u caught, %u spun, %u fled; today %u/%u points, %u/%u items\n", pet.pgoCatch, pet.pgoSpin,
-                  pet.pgoFled, pet.pgoPts, PGO_PTS_MAX, pet.pgoItems, PGO_ITEMS_MAX);
+    Serial.printf("go+: since on %u caught, %u spun, %u fled; today %u points, %u/%u items\n", pet.pgoCatch, pet.pgoSpin,
+                  pet.pgoFled, pet.pgoPts, pet.pgoItems, PGO_ITEMS_MAX);
   } else if (a != "STATUS" && a.length()) {
     Serial.println("PGO ON | OFF | STATUS | DEV [n] | IDLE s | CATCH 0/1 | SPIN 0/1 | LED 0/1 | PAGE | EV caught|spun|fled|bag|box|balls|hi|off [n]");
   }

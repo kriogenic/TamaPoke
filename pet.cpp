@@ -1391,13 +1391,13 @@ void Pet::pgoRollDay() {
   uint16_t hoy = dayNow();
   if (pgoDay == hoy) return;
   pgoDay = hoy;
-  pgoCatch = pgoSpin = pgoFled = pgoActs = 0;
-  pgoPts = pgoItems = 0;
+  pgoCatch = pgoSpin = pgoFled = pgoPts = 0;
+  pgoItems = 0;
 }
 
 void Pet::pgoResetCounts() {
   if (!pgoCatch && !pgoSpin && !pgoFled) return;
-  pgoCatch = pgoSpin = pgoFled = 0;  // the points and items given today stay: the cap still holds
+  pgoCatch = pgoSpin = pgoFled = 0;  // the points and items given today stay: the items' cap still holds
   pendingSave = true;
 }
 
@@ -1418,14 +1418,12 @@ uint8_t Pet::pgoEvent(uint8_t ev, uint8_t &item) {
   }
   if (ev == PGP_EV_CAUGHT) {
     satInc(pgoCatch);
-    satInc(pgoActs);
     if (here) {
       joy = clamp100(joy + 2);
       addBond(1);  // already with its daily cap
     }
   } else {
     satInc(pgoSpin);
-    satInc(pgoActs);
     if (pgoItems < PGO_ITEMS_MAX && random(PGO_ITEM_ONE_IN) == 0) {
       int r = random(100);  // candy, medicine or, sometimes, a potion
       item = r < 50 ? ITEM_CANDY : r < 80 ? ITEM_MEDICINE : r < 90 ? ITEM_POTION_STR : ITEM_POTION_SPD;
@@ -1433,12 +1431,10 @@ uint8_t Pet::pgoEvent(uint8_t ev, uint8_t &item) {
       pgoItems++;
     }
   }
-  uint32_t total = (uint32_t)pgoActs / PGO_ACT_PER_PT;
-  if (total > PGO_PTS_MAX) total = PGO_PTS_MAX;
-  uint8_t nuevo = total > pgoPts ? (uint8_t)(total - pgoPts) : 0;
-  pgoPts = (uint8_t)total;
-  if (nuevo) earn(nuevo, PT_PGO);
-  return nuevo;
+  uint8_t pts = ev == PGP_EV_CAUGHT ? PGO_CATCH_PTS : PGO_SPIN_PTS;
+  ptAdd(pgoPts, pts);
+  earn(pts, PT_PGO);
+  return pts;
 }
 
 void Pet::addPoints(int32_t n) {
@@ -1751,8 +1747,7 @@ void Pet::save() {
   prefs.putUShort("pgcat", pgoCatch);
   prefs.putUShort("pgspn", pgoSpin);
   prefs.putUShort("pgfle", pgoFled);
-  prefs.putUShort("pgact", pgoActs);
-  prefs.putUChar("pgpts", pgoPts);
+  prefs.putUShort("pgptd", pgoPts);
   prefs.putUChar("pgitm", pgoItems);
   prefs.putBool("ptrep", ptReport);
   prefs.putUShort("sickm", sickMinutes);
@@ -1853,10 +1848,7 @@ void Pet::load() {
   pgoCatch = prefs.getUShort("pgcat", 0);
   pgoSpin = prefs.getUShort("pgspn", 0);
   pgoFled = prefs.getUShort("pgfle", 0);
-  // saved before "pgact" existed: the counts were the whole day's
-  uint32_t acts = (uint32_t)pgoCatch + pgoSpin;
-  pgoActs = prefs.getUShort("pgact", acts > 65535 ? 65535 : (uint16_t)acts);
-  pgoPts = prefs.getUChar("pgpts", 0);
+  pgoPts = prefs.getUShort("pgptd", prefs.getUChar("pgpts", 0));  // "pgpts": from when they were capped (a byte)
   pgoItems = prefs.getUChar("pgitm", 0);
   ptReport = prefs.getBool("ptrep", false);
   sickMinutes = prefs.getUShort("sickm", 0);

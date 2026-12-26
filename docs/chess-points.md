@@ -14,8 +14,9 @@ potions → the next morning the pet cheers about yesterday's games.**
   Blitz, bullet and games against bots don't. A win gives 10 points, a draw 7
   and a loss 5 (a lost game teaches as much as a won one), and new personal
   bests (rating, tactics, Puzzle Rush) give bonuses, so practice pays off.
-- Everything else gives only a trickle of points (steps, a small farm
-  harvest), so chess stays the main way to earn.
+- Steps and the small farm harvest give only a trickle of points, so chess
+  stays the main way to earn, unless you use the
+  [Pokémon GO Plus](pokemon-go-plus.md), which pays for every catch and spin.
 - Basic care (food, play, bath, sleep) is always free. Skipping chess never
   hurts the pet; playing just makes its life richer.
 - The board syncs once a night, and the next day the pet cheers about

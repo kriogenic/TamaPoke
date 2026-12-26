@@ -3141,71 +3141,83 @@ TEST(points, premio_de_casa_sin_tope_diario) {
   CHECK_EQ((int)b.rewardPts, 255);  // today's count (only for the banner) stays at 255
 }
 
-// Pokemon GO Plus: catches and spins give a point every 5, with a daily cap; flees don't
-TEST(points, pokemon_go_plus_un_punto_cada_5_y_tope_diario) {
+// Pokemon GO Plus: every catch and every spin pay, with no daily cap; flees don't
+TEST(points, pokemon_go_plus_pays_every_catch_and_spin_with_no_cap) {
   Pet p;
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.points = 0;
   uint8_t item;
-  int pts = 0;
-  for (int i = 0; i < 4; i++) pts += p.pgoEvent(PGP_EV_CAUGHT, item);
-  CHECK_EQ(pts, 0);
-  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);  // the fifth: a point
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_CAUGHT, item), 5);
+  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 2);
   CHECK_EQ((int)p.pgoEvent(PGP_EV_FLED, item), 0);  // fleeing doesn't count
   CHECK_EQ((int)p.pgoFled, 1);
-  for (int i = 0; i < 100; i++) pts += p.pgoEvent(PGP_EV_CAUGHT, item);
-  CHECK_EQ((int)p.points, PGO_PTS_MAX);  // today's cap
-  CHECK_EQ((int)p.ptNow.cat[PT_PGO], PGO_PTS_MAX);  // its line in the book
+  CHECK_EQ((int)p.points, 7);
+  for (int i = 0; i < 100; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  CHECK_EQ((int)p.points, 507);               // no cap
+  CHECK_EQ((int)p.pgoPts, 507);               // and today's total goes past a byte
+  CHECK_EQ((int)p.ptNow.cat[PT_PGO], 507);    // its place in the book
   CHECK_EQ((int)p.ptNow.cat[PT_OTHER], 0);
-  CHECK_EQ((int)p.ptNow.dayIn[5], PGO_PTS_MAX);   // counts as earned
-  CHECK_EQ((int)p.pgoCatch, 104);
+  CHECK_EQ((int)p.ptNow.dayIn[5], 507);       // counts as earned
+  CHECK_EQ((int)p.pgoCatch, 101);
   // another kind of event (pokemon nearby, bag full...) does nothing
   CHECK_EQ((int)p.pgoEvent(PGP_EV_MON_NEAR, item), 0);
   CHECK_EQ((int)p.pgoEvent(PGP_EV_BAG_FULL, item), 0);
   CHECK_EQ((int)item, 0xFF);
-  p.lastSeenEpoch += 86400;  // another day: counts again
-  for (int i = 0; i < 4; i++) p.pgoEvent(PGP_EV_SPUN, item);
-  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);
-  CHECK_EQ((int)p.pgoSpin, 5);
+  CHECK_EQ((int)p.points, 507);
   p.rename("X");  // saves
   Pet b;
   b.begin();
   b.lastSeenEpoch = p.lastSeenEpoch;
-  CHECK_EQ((int)b.pgoSpin, 5);
-  CHECK_EQ((int)b.pgoPts, 1);
-  for (int i = 0; i < 4; i++) b.pgoEvent(PGP_EV_CAUGHT, item);
-  CHECK_EQ((int)b.pgoEvent(PGP_EV_CAUGHT, item), 1);  // continues from what was saved
+  CHECK_EQ((int)b.pgoCatch, 101);
+  CHECK_EQ((int)b.pgoPts, 507);
+  b.pgoEvent(PGP_EV_SPUN, item);
+  CHECK_EQ((int)b.pgoPts, 509);  // continues from what was saved
+  b.lastSeenEpoch += 86400;      // another day: today's total starts over, the points stay
+  b.pgoEvent(PGP_EV_SPUN, item);
+  CHECK_EQ((int)b.pgoPts, 2);
+  CHECK_EQ((int)b.points, 511);
 }
 
-// turning Go Plus on or off zeroes caught/spun/fled, but today's points and cap carry on
-TEST(points, pokemon_go_plus_toggle_resets_counts_not_the_cap) {
+// a save from when the points were capped: today's total was a byte with another name
+TEST(points, pokemon_go_plus_reads_the_capped_total) {
+  Pet p;
+  makePet(p, 4);
+  p.lastSeenEpoch = SAB * 86400 + 43200;
+  uint8_t item;
+  p.pgoEvent(PGP_EV_SPUN, item);
+  p.rename("X");  // saves
+  Preferences pr;
+  pr.begin("tamapoke", false);
+  pr.remove("pgptd");
+  pr.putUChar("pgpts", 6);
+  pr.end();
+  Pet b;
+  b.begin();
+  CHECK_EQ((int)b.pgoPts, 6);
+}
+
+// turning Go Plus on or off zeroes caught/spun/fled, but not today's points or the items' cap
+TEST(points, pokemon_go_plus_toggle_resets_counts_not_the_item_cap) {
   Pet p;
   makePet(p, 4);
   p.lastSeenEpoch = SAB * 86400 + 43200;
   p.points = 0;
   uint8_t item;
-  for (int i = 0; i < 3; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
+  for (int i = 0; i < 2000; i++) p.pgoEvent(PGP_EV_SPUN, item);
   p.pgoEvent(PGP_EV_FLED, item);
+  CHECK_EQ((int)p.pgoItems, PGO_ITEMS_MAX);
   p.pgoResetCounts();
   CHECK_EQ((int)p.pgoCatch, 0);
   CHECK_EQ((int)p.pgoSpin, 0);
   CHECK_EQ((int)p.pgoFled, 0);
+  CHECK_EQ((int)p.pgoPts, 4000);
   CHECK(p.savePending());
-  p.pgoEvent(PGP_EV_SPUN, item);
-  CHECK_EQ((int)p.pgoEvent(PGP_EV_SPUN, item), 1);  // 3 before + 2 now: the fifth still gives the point
-  CHECK_EQ((int)p.pgoSpin, 2);
-  for (int i = 0; i < 100; i++) p.pgoEvent(PGP_EV_CAUGHT, item);
-  CHECK_EQ((int)p.points, PGO_PTS_MAX);
-  p.pgoResetCounts();  // toggling doesn't reopen today's cap
-  for (int i = 0; i < 20; i++) CHECK_EQ((int)p.pgoEvent(PGP_EV_CAUGHT, item), 0);
-  CHECK_EQ((int)p.points, PGO_PTS_MAX);
-  p.rename("X");  // saves
-  Pet b;
-  b.begin();
-  b.lastSeenEpoch = p.lastSeenEpoch;
-  CHECK_EQ((int)b.pgoCatch, 20);
-  CHECK_EQ((int)b.pgoActs, p.pgoActs);
+  for (int i = 0; i < 2000; i++) {
+    p.pgoEvent(PGP_EV_SPUN, item);
+    CHECK_EQ((int)item, 0xFF);  // toggling doesn't reopen today's items
+  }
+  CHECK_EQ((int)p.pgoSpin, 2000);
 }
 
 TEST(points, pokemon_go_plus_alegra_y_trae_objetos_con_tope) {
@@ -3221,14 +3233,14 @@ TEST(points, pokemon_go_plus_alegra_y_trae_objetos_con_tope) {
   uint16_t bag[ITEM_COUNT];
   memcpy(bag, p.bag, sizeof(bag));
   int traidos = 0;
-  for (int i = 0; i < 400; i++) {
+  for (int i = 0; i < 2000; i++) {
     p.pgoEvent(PGP_EV_SPUN, item);
     if (item != 0xFF) {
       traidos++;
       CHECK(item == ITEM_CANDY || item == ITEM_MEDICINE || item == ITEM_POTION_STR || item == ITEM_POTION_SPD);
     }
   }
-  CHECK_EQ(traidos, PGO_ITEMS_MAX);  // 400 spins: surely reaches the cap, and doesn't go past it
+  CHECK_EQ(traidos, PGO_ITEMS_MAX);  // 2000 spins: surely reaches the cap, and doesn't go past it
   int mas = 0;
   for (int k = 0; k < ITEM_COUNT; k++) mas += p.bag[k] - bag[k];
   CHECK_EQ(mas, PGO_ITEMS_MAX);
