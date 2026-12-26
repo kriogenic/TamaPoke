@@ -14,6 +14,8 @@ bool memoirAdd(const MemRec &r) {
   return ok;
 }
 
+bool memoirWipe() { return !sdReady || !SD_MMC.exists(MEMOIR_PATH) || SD_MMC.remove(MEMOIR_PATH); }
+
 int memoirCount() {
   if (!sdReady) return 0;
   File f = SD_MMC.open(MEMOIR_PATH, FILE_READ);

@@ -70,6 +70,8 @@ bool linkPeerSameMajor(const LinkPeer &p);
 uint8_t linkFriendCount();
 void linkFriendsLoad();  // without Meet open: friends from NVS (for the mail)
 const LinkFriend &linkFriendAt(uint8_t i);
+bool linkForgetAll();  // new game: no friends (the player number stays, so pairing again replaces
+                       // this board on theirs instead of taking another slot)
 bool linkFriendRam(uint8_t i);  // for testing (LINK PAIRTEST): not saved
 bool linkForget(uint8_t i);
 

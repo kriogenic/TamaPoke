@@ -535,6 +535,9 @@ public:
   bool awaitingStarter() const { return starterPick; }
   void chooseStarter(int16_t dex) { eggTarget = dex; starterPick = false; save(); }
   void factoryReset() { prefs.clear(); }  // erases NVS (test: serial command WIPE)
+  // new game from the setup page: erases the save but keeps the device settings that share its namespace.
+  // The game in RAM is still the old one: restart without saving anything else
+  bool eraseSave();
   void dbgRunawayReady() { fullness = joy = energy = hygiene = 0; neglectTicks = RUNAWAY_TICKS; }  // test
   void dbgHeal() {  // HEAL console: everything to max
     fullness = joy = energy = hygiene = 100;

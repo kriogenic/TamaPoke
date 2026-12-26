@@ -26,4 +26,5 @@ int farmCount();
 const FarmEntry &farmAt(int i);        // sorted by species
 bool farmPut(Pet &p, const PetRec &r); // stores (or replaces) and marks it in p.farmReg
 bool farmTake(Pet &p, int16_t dex, PetRec &out);  // reads it, deletes it and unmarks it
+bool farmWipe(Pet &p);                 // deletes every stored companion (new game); false if one couldn't be
 bool farmPeek(int16_t dex, PetRec &out);          // only reads it (gyms: genes and training)

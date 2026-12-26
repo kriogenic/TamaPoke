@@ -739,6 +739,21 @@ void linkFriendsLoad() {
 const LinkFriend &linkFriendAt(uint8_t i) { return fr[i]; }
 bool linkFriendRam(uint8_t i) { return i < frN && frRam[i]; }
 
+bool linkForgetAll() {
+  if (active) return false;  // Meet would save them again on closing
+  Preferences p;
+  if (!p.begin("link", false)) return false;
+  bool ok = true;
+  for (uint8_t i = 0; i < LINK_FRIENDS; i++) {
+    char k[4];
+    frKey(i, k);
+    if (p.isKey(k)) ok &= p.remove(k);
+  }
+  p.end();
+  loadFriends();
+  return ok;
+}
+
 bool linkForget(uint8_t i) {
   if (i >= frN) return false;
   bool ram = frRam[i];

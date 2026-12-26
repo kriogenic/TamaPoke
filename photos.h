@@ -15,3 +15,4 @@ struct FriendPhoto {
 bool photoAdd(const FriendPhoto &p);
 int photoCount();
 bool photoGet(int i, FriendPhoto &p);  // 0 = the most recent
+bool photoWipe();                      // new game: deletes them all

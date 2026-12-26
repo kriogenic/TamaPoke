@@ -25,10 +25,12 @@
 #define WIFI_AP_NAME "TamaPoke"
 
 bool wifiHasCreds();
-void wifiPortalStart(bool easyRegions);  // the easy-regions checkbox shows as it is now
+// the easy-regions checkbox shows as it is now; onReset erases the game when the page confirms it (true = done)
+void wifiPortalStart(bool easyRegions, bool (*onReset)());
 bool wifiPortalActive();
 bool wifiPortalLoop();  // serves the page; true right when a network was saved
 bool wifiPortalEasy();  // after saving: how they left the easy-regions checkbox (issue #13)
+bool wifiPortalReset();  // wifiPortalLoop was true because of a reset: restart now, without saving
 void wifiPortalStop();
 
 // sync now: true if it went well (rep = what was earned, already added to p.points)

@@ -14,6 +14,8 @@ bool photoAdd(const FriendPhoto &p) {
   return ok;
 }
 
+bool photoWipe() { return !sdReady || !SD_MMC.exists(PHOTO_PATH) || SD_MMC.remove(PHOTO_PATH); }
+
 int photoCount() {
   if (!sdReady) return 0;
   File f = SD_MMC.open(PHOTO_PATH, FILE_READ);

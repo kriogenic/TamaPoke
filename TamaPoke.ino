@@ -738,6 +738,7 @@ void loop() {
   // Wi-Fi setup portal: on saving, close and sync
   if (wifiPortalActive() && wifiPortalLoop()) {
     delay(1500);  // let the phone receive the "saved" page
+    if (wifiPortalReset()) ESP.restart();  // new game: without saving anything, the pet in RAM is the old one
     wifiPortalStop();
     pet.setEasyRegions(wifiPortalEasy());
     toast(T(S_WIFI_SAVED));

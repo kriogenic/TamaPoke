@@ -137,6 +137,38 @@ bool farmLoad(Pet &p) {
   return true;
 }
 
+// everything in /farm, and the half-saved card outside it (at boot it would bring its pokemon back).
+// The names are read in batches: deleting while walking a FAT folder can skip files
+bool farmWipe(Pet &p) {
+  if (!sdReady) return true;  // no card: nothing loaded
+  bool ok = !SD_MMC.exists(FARM_TMP) || SD_MMC.remove(FARM_TMP);
+  while (ok) {
+    String name[16];
+    int n = 0;
+    File dir = SD_MMC.open("/farm");  // farmLoad created it at boot
+    if (!dir) {
+      ok = false;
+      break;
+    }
+    while (n < 16) {
+      File f = dir.openNextFile();
+      if (!f) break;
+      if (!f.isDirectory()) name[n++] = String("/farm/") + f.name();
+      f.close();
+    }
+    dir.close();
+    if (!n) break;  // empty
+    for (int i = 0; i < n && ok; i++) ok = SD_MMC.remove(name[i]);
+  }
+  if (!ok) {
+    farmLoad(p);  // the index matches what is left on the card
+    return false;
+  }
+  count = 0;
+  memset(p.farmReg, 0, sizeof(p.farmReg));
+  return true;
+}
+
 int farmCount() { return count; }
 
 const FarmEntry &farmAt(int i) { return entries[i]; }

@@ -48,6 +48,23 @@ void Pet::begin() {
   lastTick = millis();
 }
 
+// device settings kept in the save's namespace (i18n.cpp, audio.cpp, screens.ino); all are stored as u8
+static const char *const DEVICE_KEYS[] = { "lang2", "snd", "vol", "bri", "tempf", "h12" };
+#define DEVICE_KEYS_N (sizeof(DEVICE_KEYS) / sizeof(DEVICE_KEYS[0]))
+
+bool Pet::eraseSave() {
+  uint8_t v[DEVICE_KEYS_N];
+  bool has[DEVICE_KEYS_N];
+  for (size_t i = 0; i < DEVICE_KEYS_N; i++) {
+    has[i] = prefs.isKey(DEVICE_KEYS[i]);
+    v[i] = has[i] ? prefs.getUChar(DEVICE_KEYS[i], 0) : 0;
+  }
+  if (!prefs.clear()) return false;
+  for (size_t i = 0; i < DEVICE_KEYS_N; i++)
+    if (has[i]) prefs.putUChar(DEVICE_KEYS[i], v[i]);
+  return true;
+}
+
 void Pet::newEgg(uint8_t kind) {
   if (kind >= EGG_KINDS) kind = EGG_COMMON;
   lvFloor = 0;

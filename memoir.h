@@ -7,3 +7,4 @@
 bool memoirAdd(const MemRec &r);
 int memoirCount();
 bool memoirGet(int i, MemRec &r);  // 0 = the most recent
+bool memoirWipe();                 // new game: deletes them all

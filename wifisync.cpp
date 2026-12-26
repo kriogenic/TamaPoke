@@ -15,6 +15,8 @@
 #include "wifipick.h"
 #include "phonesteps.h"  // phone steps (server on the home network)
 #include "mailbox.h"     // mail with faraway friends
+#include "backup.h"      // the date of the backup, on the reset page
+#include "sdmon.h"       // sdReady
 #include "pgp.h"         // Pokemon GO Plus: catch, spin and device are set here
 #include <mbedtls/platform.h>
 #include <esp_heap_caps.h>
@@ -91,7 +93,7 @@ static const char PAGINA_EN[] PROGMEM = R"(<!doctype html><html><head><meta char
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
 select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
-button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
+button{width:100%;padding:12px;font-size:17px}small{color:#666}.r{color:#fff;background:#c22;border:0}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>Your Wi-Fi: the board uses it to sync chess.com points every night and to
 get the weather.</p>
 <form method="post" action="/save"><datalist id="redes">{L}</datalist><p><b>Wi-Fi 1</b>{1}</p>
@@ -129,6 +131,9 @@ from its app. Otherwise leave this empty.</small><br><br>
 <small>Leave a field empty to keep what was saved before. To remove a Wi-Fi network (in its name),
 the city, the chess.com username or the voice control endpoint, enter a single -</small><br><br>
 <button>Save</button><input type="hidden" name="ptz" id="ptz"></form>
+<hr style="margin:28px 0"><p><b>Start over</b></p>
+<small>Erase the current game, farm, album and friends, and pick a starter again. It asks before erasing.</small><br><br>
+<form method="post" action="/reset"><button class="r">Reset TamaPoke...</button></form>
 <script>try{document.getElementById("ptz").value=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}</script>
 </body></html>)";
 
@@ -138,7 +143,7 @@ static const char PAGINA_ZH[] PROGMEM = R"(<!doctype html><html><head><meta char
 input{width:100%;padding:10px;margin:6px 0 14px;font-size:16px;box-sizing:border-box}
 input[type=checkbox]{width:auto;margin:0 8px 0 0}
 select{width:100%;padding:10px;margin:6px 0 14px;font-size:16px}
-button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><body>
+button{width:100%;padding:12px;font-size:17px}small{color:#666}.r{color:#fff;background:#c22;border:0}</style></head><body>
 <h2>TamaPoke Wi-Fi</h2><p>填 Wi-Fi，用来每晚同步 chess.com 的积分和更新天气。</p>
 <form method="post" action="/save"><datalist id="redes">{L}</datalist><p><b>Wi-Fi 1</b>{1}</p>
 <label>名称</label><input name="ssid" list="redes" autocapitalize="none" autocorrect="off"><label>密码</label><input name="pass" type="password">
@@ -164,6 +169,9 @@ button{width:100%;padding:12px;font-size:17px}small{color:#666}</style></head><b
 <small>只有 Stack-chan 或其他小智语音设备才需要：把它 App 里 MCP 页面的接入点地址粘贴到这里。没有就留空。</small><br><br>
 <small>不改的项留空就行（会保留原来的）。要删掉某个 Wi-Fi（在它的名称里填）、城市、chess.com 用户名或语音控制地址，填一个减号 -</small><br><br>
 <button>保存</button><input type="hidden" name="ptz" id="ptz"></form>
+<hr style="margin:28px 0"><p><b>重新开始</b></p>
+<small>清除当前的游戏、牧场、相册和好友，重新选择初始宝可梦。清除前会再问一次。</small><br><br>
+<form method="post" action="/reset"><button class="r">重置 TamaPoke…</button></form>
 <script>try{document.getElementById("ptz").value=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}</script>
 </body></html>)";
 
@@ -180,6 +188,36 @@ static const char *const MSG_BAD[LANG_COUNT] = {
 static const char *const MSG_SAVED[LANG_COUNT] = {
   "<meta charset=utf-8><h2>Saved</h2><p>You can leave this hotspot now.</p>",
   "<meta charset=utf-8><h2>已保存</h2><p>可以断开这个热点了。</p>",
+};
+// the reset's question. {B}: the backup on the card; {N}: the number that confirms it
+static const char *const MSG_RESET[LANG_COUNT] = {
+  R"(<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TamaPoke</title><style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
+button{width:100%;padding:12px;margin:6px 0;font-size:17px}.r{color:#fff;background:#c22;border:0}</style>
+<h2>Reset TamaPoke?</h2>
+<p><b>Erased:</b> your companion, Pok&eacute;dex, points, bag, medals and badges; every Pok&eacute;mon in the farm; the album; and your friends, with their photos and mail.</p>
+<p><b>Kept:</b> the backup, secrets.csv, Wi-Fi and the settings.</p>
+<p>{B}</p><p><b>The farm, the album and the friend photos are not part of the backup: they can't be recovered.</b></p>
+<form method="post" action="/reset"><input type="hidden" name="ok" value="{N}"><button class="r">Erase and restart</button></form>
+<form method="get" action="/"><button>Cancel</button></form>)",
+  R"(<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TamaPoke</title><style>body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px}
+button{width:100%;padding:12px;margin:6px 0;font-size:17px}.r{color:#fff;background:#c22;border:0}</style>
+<h2>要重置 TamaPoke 吗？</h2>
+<p><b>会清除：</b>现在的伙伴、图鉴、积分、背包、奖牌和徽章，牧场里的所有宝可梦，相册，以及好友（包括合影和信件）。</p>
+<p><b>会保留：</b>备份、secrets.csv、Wi-Fi 和各项设置。</p>
+<p>{B}</p><p><b>备份里没有牧场、相册和合影：清除后无法恢复。</b></p>
+<form method="post" action="/reset"><input type="hidden" name="ok" value="{N}"><button class="r">清除并重启</button></form>
+<form method="get" action="/"><button>取消</button></form>)",
+};
+static const char *const MSG_RESET_OK[LANG_COUNT] = {
+  "<meta charset=utf-8><h2>Reset done</h2><p>The board is restarting: choose your starter on its screen.</p>",
+  "<meta charset=utf-8><h2>已重置</h2><p>板子正在重启，请在屏幕上选择初始宝可梦。</p>",
+};
+static const char *const MSG_RESET_BAD[LANG_COUNT] = {
+  "<meta charset=utf-8><h2>Reset failed</h2><p>Your game was kept, but some of the farm, album or friends may already be erased. "
+  "Check the SD card and try again.</p>",
+  "<meta charset=utf-8><h2>重置失败</h2><p>游戏还在，但牧场、相册或好友可能已清除了一部分。请检查 SD 卡后再试。</p>",
 };
 static const char *msgLang(const char *const *m) { return m[gLang] ? m[gLang] : m[LANG_EN]; }
 
@@ -314,6 +352,47 @@ static void paginaGuardado() {
   guardado = true;
 }
 
+// POST /reset: the first time it asks, and only the answer to that question (its number) erases. Asked
+// by the board and not with confirm(): the phones' sign-in window doesn't always show it
+static bool (*resetFn)() = nullptr;
+static uint32_t resetNum = 0;
+static bool resetHecho = false;
+
+static void paginaReset() {
+  if (resetNum && resetFn && server->arg("ok") == String(resetNum)) {
+    resetNum = 0;  // reloading the page doesn't repeat it
+    if (!resetFn()) {
+      server->send(500, "text/html; charset=utf-8", msgLang(MSG_RESET_BAD));
+      return;
+    }
+    resetHecho = guardado = true;
+    server->send(200, "text/html; charset=utf-8", msgLang(MSG_RESET_OK));
+    return;
+  }
+  while (!(resetNum = esp_random())) {}
+  bool zh = gLang == LANG_ZH;
+  String b;
+  uint32_t bk;
+  if (!sdReady) {
+    b = zh ? "没有 SD 卡：卡上的牧场和相册不会被清除。" : "There is no SD card in the board: a farm and album stored on a card won't be erased.";
+  } else if (backupInfo(bk)) {
+    char d[16];
+    time_t t = bk;
+    struct tm tm;
+    gmtime_r(&t, &tm);  // wall time, like the RTC
+    strftime(d, sizeof(d), "%Y-%m-%d", &tm);
+    b = zh ? String("备份日期：") + d + "。可以在选择初始宝可梦的画面恢复。新游戏登记到第二只宝可梦后，每日备份会覆盖它。"
+           : String("Backup from ") + d + ": the starter screen offers to restore it. The new game's daily backup "
+             "replaces it once a second Pok&eacute;mon is registered.";
+  } else {
+    b = zh ? "SD 卡上没有备份：现在的游戏无法恢复。" : "There is no backup on the SD card: the current game can't be recovered.";
+  }
+  String page(msgLang(MSG_RESET));
+  page.replace("{B}", b);
+  page.replace("{N}", String(resetNum));
+  server->send(200, "text/html; charset=utf-8", page);
+}
+
 // Scan before opening the access point: afterwards, a sweep would cut off the phone
 static void escanearCerca() {
   redesCerca = "";
@@ -347,8 +426,11 @@ static void portalCleanup() {
 
 static void mcpStop();
 
-void wifiPortalStart(bool easyRegions) {
+void wifiPortalStart(bool easyRegions, bool (*onReset)()) {
   easyPortal = easyRegions;
+  resetFn = onReset;
+  resetNum = 0;
+  resetHecho = false;
   netLock();  // waits for the network task to let go of the radio
   portalOn = true;
   mcpStop();
@@ -363,6 +445,7 @@ void wifiPortalStart(bool easyRegions) {
   dns->start(53, "*", WiFi.softAPIP());  // any domain -> the page (captive portal)
   server = new WebServer(80);
   server->on("/save", HTTP_POST, paginaGuardado);
+  server->on("/reset", HTTP_POST, paginaReset);
   server->onNotFound(paginaPortal);
   server->begin();
   guardado = false;
@@ -371,6 +454,7 @@ void wifiPortalStart(bool easyRegions) {
 
 bool wifiPortalActive() { return server != nullptr; }
 bool wifiPortalEasy() { return easyPortal; }
+bool wifiPortalReset() { return resetHecho; }
 
 bool wifiPortalLoop() {
   if (!server) return false;

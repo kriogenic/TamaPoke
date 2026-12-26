@@ -351,6 +351,30 @@ void restoreBackupNow() {
   toast(T(S_NO_BACKUP));
 }
 
+// New game, confirmed on the setup page: the farm, the album, the friends (with their photos and mail) and the
+// save go; backup.bin, secrets.csv, Wi-Fi and the device settings stay. The save goes last: if anything
+// before it fails, the game is still there.
+// After true the board must restart without saving: the pet in RAM is the old one
+bool resetGameNow() {
+  if (!farmWipe(pet) || !memoirWipe() || !photoWipe()) {
+    Serial.println("reset: could not clear the SD card, save kept");
+    return false;
+  }
+  if (!linkForgetAll() || !mailWipe()) {
+    Serial.println("reset: could not clear the friends, save kept");
+    return false;
+  }
+  gst = GuestState();  // the stays were in the mail's namespace
+  if (!pet.eraseSave()) {
+    Serial.println("reset: could not erase the save");
+    pet.markDirty();  // whatever was lost is written again from RAM
+    pet.flushSave();
+    return false;
+  }
+  Serial.println("reset: new game");
+  return true;
+}
+
 void clockTap(int16_t x, int16_t y) {
   if (backupAsk) {  // any tap outside the buttons closes it
     uint8_t ask = backupAsk;
@@ -422,7 +446,7 @@ void clockTap(int16_t x, int16_t y) {
   } else if (row0 && col1) {  // set up wi-fi
     clockOpen = false;
     if (linkActive()) linkStop();  // the radio can't be on both things
-    wifiPortalStart(pet.easyRegions);
+    wifiPortalStart(pet.easyRegions, resetGameNow);
   } else if (row1 && col0) {  // cycles language
     setLang((Lang)((gLang + 1) % LANG_COUNT));
     applyLangFont();  // the font changes with the language

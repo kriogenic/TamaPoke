@@ -99,6 +99,25 @@ void mailBegin() {
   mailRefreshFriends();
 }
 
+bool mailWipe() {
+  lock();
+  Preferences p;
+  bool ok = p.begin("mail", false) && p.clear();
+  if (ok) {
+    p.putUChar("gk", 1);  // nothing from the old queues to convert (mailBegin)
+    memset(outq, 0, sizeof(outq));
+    memset(inq, 0, sizeof(inq));
+    inN = 0;
+    seen = MailSeen();
+    cursor = 0;
+    myBox[0] = 0;  // letters still on their way to the old mailbox don't reach the new game
+  }
+  p.end();
+  unlock();
+  mailRefreshFriends();
+  return ok;
+}
+
 void mailRefreshFriends() {
   linkFriendsLoad();
   lock();

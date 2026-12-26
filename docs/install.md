@@ -124,3 +124,18 @@ only marks which networks are saved, and shows the city it found). Leave a field
 saved before, or enter `-` to remove a network (in its name), the city (back to
 the default, or to the place found from the connection), the username or the voice control endpoint. After a new username, the next sync
 only records that account's current marks.
+
+### Start over
+
+**Reset TamaPoke...** at the bottom of the same page starts a new game. It asks
+on a second page first, then erases the current game, the farm, the album and
+your friends (with their photos and mail), and the board restarts on the starter
+screen. It keeps `backup.bin`, `secrets.csv`, Wi-Fi, the chess.com username, the
+GO Plus settings, and the language, sound, brightness and clock settings.
+
+- The starter screen still offers **RESTORE** if the card has a backup, but the
+  farm, the album and the friend photos are not part of the backup, so they
+  can't be recovered.
+- Your friends' boards still list you until you pair again on the Meet page.
+- The new game's daily backup replaces the old one once a second Pokémon is
+  registered. To keep the old one for good, copy `backup.bin` off the card.

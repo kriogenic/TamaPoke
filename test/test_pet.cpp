@@ -2375,6 +2375,31 @@ TEST(save, borrado_de_fabrica_deja_todo_como_nuevo) {
   CHECK_EQ(b.registeredCount(), (uint16_t)0);
 }
 
+TEST(save, a_new_game_keeps_the_device_settings) {
+  Pet a;
+  makePet(a, 4);
+  Preferences p;
+  p.begin("tamapoke", false);
+  p.putUChar("lang2", 2);
+  p.putBool("snd", false);
+  p.putBool("h12", true);
+  p.putUChar("bri", 1);
+  p.end();
+  CHECK(a.eraseSave());
+  Pet b;
+  b.begin();
+  CHECK(b.isEgg());
+  CHECK(b.awaitingStarter());
+  CHECK_EQ(b.registeredCount(), (uint16_t)0);
+  p.begin("tamapoke", true);
+  CHECK_EQ(p.getUChar("lang2", 9), (uint8_t)2);
+  CHECK(!p.getBool("snd", true));
+  CHECK(p.getBool("h12", false));
+  CHECK_EQ(p.getUChar("bri", 9), (uint8_t)1);
+  CHECK(!p.isKey("vol"));  // it was never set: not invented
+  p.end();
+}
+
 TEST(save, el_autoguardado_se_marca_y_se_vuelca) {
   Pet p;
   makePet(p, 4);

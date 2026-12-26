@@ -55,5 +55,6 @@ void mailInfo();                                 // console MAIL INFO
 
 // the mail lock, to read its NVS ("mail") without the network task changing it halfway
 // (the backup, backup.cpp)
+bool mailWipe();  // new game: no letters, queues, friends' mailboxes or stays; a new mailbox of its own
 void mailLock();
 void mailUnlock();
