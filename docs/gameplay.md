@@ -117,6 +117,8 @@ You start with 10 points. Basic care is free.
 | Common / rare / legendary egg | 10 / 30 / 100 |
 | Accessories (bow, flower, cap, witch hat, top hat, crown) | 15-80 |
 
+[Items](items.md) lists what each one does, where else it comes from and the odds.
+
 Eggs can only be opened when you have no partner. Swipe left in the shop for the
 bag, then the **harvest** (what you get from [Fun](#fun)), then accessories, then the points book.
 

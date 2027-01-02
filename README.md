@@ -82,6 +82,7 @@ To build it yourself, see [Build and flash](docs/install.md#build-with-arduino).
 | [Build and flash](docs/install.md) | web installer, Arduino build, personal settings, SD card, Wi-Fi |
 | [Hardware](docs/hardware.md) | the board, battery, speaker and the 3D-printed case |
 | [How to play](docs/gameplay.md) | screens, care, growing up, points and shop, Pokédex, tournament, gyms, friends, world |
+| [Items](docs/items.md) | what every item does, where it comes from and the odds |
 | [chess.com points](docs/chess-points.md) | how real chess games turn into points |
 | [Stack-chan / xiaozhi](docs/stack-chan.md) | optional voice control |
 | [Development](docs/development.md) | tests, tools, website, installer and releases |
